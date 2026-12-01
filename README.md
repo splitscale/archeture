@@ -51,6 +51,7 @@ The window shows the whole SAD as one document in a WYSIWYG block editor. The ed
 - Text, headings, lists, task lists, quotes, tables, code and Mermaid diagrams are edited in place. A block can also switch to its Markdown source.
 - The sidebar has an Outline tab with the document's headings.
 - Comment lines such as `<!-- blk_4f2a -->` mark where each block starts. Do not delete them. If a marker is missing, the save stops and nothing is written.
+- When the agent changes a block and you have no unsaved edits, the window shows the change at once and keeps your scroll position.
 - Ctrl+S writes only the blocks that changed, each with its rev check. If the agent changed a block after the window opened, that block is not overwritten, and a message names it. The other changes are saved.
 
 ## Commands
@@ -143,7 +144,7 @@ The generate tools do not change a block that the user edited. Pass `force: true
 - The Codex adapter follows the `codex exec --json` event format. It has no test against a real Codex install.
 - The `tui` command is not in v1.
 - The native window does not yet have the outline with status, comments, agent chat, Validate or Export. Use the CLI commands for those.
-- The window does not show agent writes while it is open. Close and open it again to see them.
+- Agent writes show in the window only while it has no unsaved edits. With unsaved edits, save first: the save keeps the agent's blocks and names them, and the window then shows them.
 - The block markers show as comment lines in the editor.
 - Code blocks have no syntax colours. Velotype's highlighter needs tree-sitter 0.27, and the code index needs 0.26. Only one version can be in the binary.
 - Velotype's File menu can open and save other Markdown files directly. Those saves do not go through the block rev check.
