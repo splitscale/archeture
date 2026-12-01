@@ -1,0 +1,6 @@
+/* Fit BlockNote into an archeture block: no outer padding, the app's text size. */
+.bn-container { --bn-font-family: 'Inter Variable', system-ui, sans-serif; }
+.bn-container .bn-editor { padding-inline: 0; background: transparent; }
+.bn-container .bn-editor .bn-inline-content { font-size: 14px; line-height: 1.55; }
+/* BlockNote's click-to-add strip after the last block: keep it, but short. */
+.bn-container .bn-trailing-block { height: 8px; min-height: 0; }

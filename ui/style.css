@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.55 system-ui, -apple-system, sans-serif; color: #333; background: #fff; }
+body { margin: 0; font: 14px/1.55 'Inter Variable', system-ui, -apple-system, sans-serif; color: #333; background: #fff; }
 button { font: inherit; height: 30px; padding: 0 12px; border: 1px solid #999; background: #fff; color: #333; cursor: pointer; }
 button:hover { background: #f2f2f2; }
 button:has(> .icon:only-child) { display: inline-flex; align-items: center; justify-content: center; }
@@ -40,6 +40,10 @@ article h1 { font-size: 30px; margin: 8px 0 16px; padding-bottom: 12px; border-b
 .block.selected > .body { outline: 2px solid #333; outline-offset: 3px; }
 .block.drop-before { box-shadow: 0 -3px 0 #333; }
 .body { min-height: 24px; cursor: text; overflow-x: auto; }
+.body.rich { overflow: visible; }
+.block:has(> .body.rich-mounted) > .handle { display: none; }
+.rich-conflict { display: flex; gap: 8px; align-items: center; margin-top: 6px; padding: 6px 8px; border: 1px solid #a00; font-size: 13px; }
+.rich-conflict span { flex: 1; }
 .body.empty-hint { color: #aaa; font-style: italic; }
 .body p:first-child { margin-top: 0; }
 .body table { border-collapse: collapse; width: 100%; }

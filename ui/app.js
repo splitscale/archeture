@@ -24,6 +24,13 @@ let active = null; // chat id, 'new', or null
 let minimized = false;
 
 const LABEL = { prose: 'Prose', table: 'Table', diagram: 'Diagram', sequence: 'Sequence', code: 'Code', adr: 'ADR', rows: 'Rows', cards: 'Cards', matrix: 'Matrix', deflist: 'Definition list', keyvalue: 'Key-value' };
+// Block types edited in place with BlockNote (ui/vendor/editor.js). The rest keep the source editor.
+const RICH_TYPES = ['prose', 'adr', 'rows', 'cards'];
+// Resolves to the editor module, or null when ui/vendor/ was not built (then every block uses the source editor).
+const editorModule = import('./vendor/editor.js').catch((e) => { console.warn('Rich editor not loaded:', e); return null; });
+const rich = new Map(); // block id -> { handle, saveTimer, conflict }
+let focusOnMount = null; // rich block to focus as soon as its editor mounts
+
 const TEXT_TYPES = ['prose', 'table', 'adr', 'rows', 'cards', 'matrix', 'deflist', 'keyvalue'];
 
 function sectionOf(id) { return D.sections.find((s) => s.id === id); }
@@ -112,6 +119,7 @@ function viewpoints() {
 }
 
 function renderDoc() {
+  for (const id of [...rich.keys()]) destroyRich(id);
   const art = $('doc');
   art.replaceChildren(el('h1', {}, 'Software Architecture Document'));
   const vps = viewpoints();
@@ -147,20 +155,24 @@ function blockEl(b) {
     selectBlock(b.id, false);
     showBlockMenu(b.id, { left: e.clientX, bottom: e.clientY, top: e.clientY });
   };
-  grip.ondragstart = (e) => e.dataTransfer.setData('text/plain', b.id);
-  wrap.ondragover = (e) => { e.preventDefault(); wrap.classList.add('drop-before'); };
+  // A private data type, so drags from inside an editor (text, BlockNote blocks) never move archeture blocks.
+  const DRAG = 'application/x-archeture-block';
+  grip.ondragstart = (e) => e.dataTransfer.setData(DRAG, b.id);
+  wrap.ondragover = (e) => { if (!e.dataTransfer.types.includes(DRAG)) return; e.preventDefault(); wrap.classList.add('drop-before'); };
   wrap.ondragleave = () => wrap.classList.remove('drop-before');
   wrap.ondrop = async (e) => {
+    if (!e.dataTransfer.types.includes(DRAG)) return;
     e.preventDefault();
     wrap.classList.remove('drop-before');
-    const id = e.dataTransfer.getData('text/plain');
-    if (id && id !== b.id) { await call('move_block', { id, section: b.section, before: b.id }); await reload(); }
+    const id = e.dataTransfer.getData(DRAG);
+    if (id && id !== b.id && blocks.has(id)) { await call('move_block', { id, section: b.section, before: b.id }); await reload(); }
   };
   wrap.append(el('div', { class: 'handle' }, add, grip), bodyEl(b));
   return wrap;
 }
 
 function bodyEl(b) {
+  if (RICH_TYPES.includes(b.render_as)) return richBodyEl(b);
   const body = el('div', { class: 'body rt-' + b.render_as });
   if (b.html) body.innerHTML = b.html; // Rendered in Rust: comrak with raw HTML off, or merman SVG.
   else { body.classList.add('empty-hint'); body.textContent = 'Empty. Click to write, or ask the agent.'; }
@@ -172,7 +184,97 @@ function bodyEl(b) {
   return body;
 }
 
+/// An always-editable BlockNote body. Shows the Rust HTML until the editor module has loaded.
+function richBodyEl(b) {
+  const body = el('div', { class: 'body rich rt-' + b.render_as });
+  if (b.html) body.innerHTML = b.html;
+  const host = el('div', { class: 'rich-host' });
+  editorModule.then(async (m) => {
+    if (!m || !body.isConnected) {
+      if (!m) { body.onclick = () => startEdit(b.id); }
+      return;
+    }
+    const handle = await m.mountEditor(host, {
+      markdown: b.content,
+      onChange: (md) => scheduleRichSave(b.id, md),
+      actions: [
+        { id: 'ask', label: 'Ask agent', run: (q) => { setTextContext(b.id, q); openCompose(); } },
+        { id: 'comment', label: 'Comment', run: (q) => showComposer(b.id, textRange(b.id, q)) },
+        { id: 'rewrite', label: 'Rewrite', run: (q) => { setTextContext(b.id, q); sendMessage(`Rewrite the selected text in block ${b.id}. Keep the meaning.`); } },
+      ],
+      // One handle per rich block: BlockNote's. Its menu opens archeture's block menu.
+      // Next tick: the click that chose this item would otherwise close the menu at once.
+      onBlockMenu: (rect) => setTimeout(() => { selectBlock(b.id, false); showBlockMenu(b.id, rect || body.getBoundingClientRect()); }, 0),
+    });
+    destroyRich(b.id);
+    rich.set(b.id, { handle, saveTimer: null, conflict: null });
+    body.replaceChildren(host);
+    body.classList.remove('empty-hint');
+    body.classList.add('rich-mounted');
+    if (focusOnMount === b.id) { focusOnMount = null; handle.focus(); }
+  });
+  return body;
+}
+
+function textRange(id, quote) {
+  const start = (blocks.get(id)?.content || '').indexOf(quote);
+  return { block: id, start: start >= 0 ? start : null, end: start >= 0 ? start + quote.length : null, quote };
+}
+function setTextContext(id, quote) {
+  ctx.text = quote ? [textRange(id, quote)] : [];
+  if (!ctx.blocks.includes(id) && !quote) ctx.blocks = [id];
+  pushCtx();
+}
+
+function destroyRich(id) {
+  const r = rich.get(id);
+  if (!r) return;
+  clearTimeout(r.saveTimer);
+  r.handle.destroy();
+  rich.delete(id);
+}
+
+/// Saves about a second after the last keystroke, with the block's rev.
+function scheduleRichSave(id, md) {
+  const r = rich.get(id);
+  if (!r) return;
+  clearTimeout(r.saveTimer);
+  r.saveTimer = setTimeout(() => saveRich(id, md), 900);
+}
+
+async function saveRich(id, md, force = false) {
+  const b = blocks.get(id);
+  const r = rich.get(id);
+  if (!b || !r || (r.conflict && !force)) return;
+  try {
+    const nb = await invoke('save_block', { id, rev: b.rev, content: md });
+    blocks.set(id, nb); // keep the editor; only rev, content and status change
+    const s = sectionOf(nb.section);
+    if (s) { const i = s.blocks.findIndex((x) => x.id === id); if (i >= 0) s.blocks[i] = nb; }
+    renderOutline();
+  } catch (e) {
+    if (!String(e).startsWith('Rev mismatch')) { toast(String(e), 7000); return; }
+    const fresh = await invoke('get_block', { id }).catch(() => null);
+    if (fresh) showRichConflict(id, fresh, md);
+  }
+}
+
+/// The agent changed a block while the user typed in it. Nothing is lost until the user picks.
+function showRichConflict(id, fresh, mine) {
+  const r = rich.get(id);
+  const wrap = $(id);
+  if (!r || !wrap) return;
+  r.conflict = fresh;
+  wrap.querySelector('.rich-conflict')?.remove();
+  const bar = el('div', { class: 'rich-conflict', role: 'alert' },
+    el('span', {}, `${fresh.origin === 'user' ? 'This block' : 'The agent'} changed this block (rev ${fresh.rev}) while you typed.`),
+    el('button', { onclick: () => { blocks.set(id, fresh); r.conflict = null; bar.remove(); saveRich(id, mine ?? r.handle.getMarkdown(), true); } }, 'Keep my text'),
+    el('button', { onclick: () => { blocks.set(id, fresh); r.conflict = null; bar.remove(); r.handle.setMarkdown(fresh.content); } }, 'Use the new text'));
+  wrap.append(bar);
+}
+
 function replaceBlock(b) {
+  destroyRich(b.id);
   blocks.set(b.id, b);
   const s = sectionOf(b.section);
   if (s) { const i = s.blocks.findIndex((x) => x.id === b.id); if (i >= 0) s.blocks[i] = b; }
@@ -183,6 +285,12 @@ function replaceBlock(b) {
 }
 
 function startEdit(id) {
+  if (RICH_TYPES.includes(blocks.get(id)?.render_as)) {
+    // Rich blocks are always editable: put the caret in the editor now, or when it mounts.
+    if (rich.has(id)) rich.get(id).handle.focus();
+    else focusOnMount = id;
+    return;
+  }
   if (editing === id) return;
   if (editing) finishEdit(editing);
   const b = blocks.get(id);
@@ -319,8 +427,9 @@ function showBlockMenu(id, rect) {
   m.replaceChildren(
     el('div', { class: 'menu-head' }, `Block · ${id} · ${b.render_as}`),
     menuItem('Ask agent', () => { ctx.blocks = [id]; pushCtx(); openCompose(); }),
+    menuItem('Insert block below', async () => { const nid = await call('insert_block', { after: id, renderAs: 'prose' }); await reload(); startEdit(nid); }),
     menuItem('Comment', () => showComposer(id, null)),
-    menuItem('Highlight', async () => replaceBlock(await call('highlight_range', { id, rev: b.rev, start: 0, end: b.content.length })), { disabled: !TEXT_TYPES.includes(b.render_as) || !b.content }),
+    menuItem('Highlight', async () => replaceBlock(await call('highlight_range', { id, rev: b.rev, start: 0, end: b.content.length })), { disabled: !TEXT_TYPES.includes(b.render_as) || RICH_TYPES.includes(b.render_as) || !b.content }),
     el('div', { role: 'menuitem', onclick: (e) => { e.stopPropagation(); showTurnMenu(id, m.getBoundingClientRect(), true); } }, 'Turn into', el('span', {}, '›')),
     menuItem('Regenerate from graph', async () => replaceBlock(await call('regenerate', { id })), { disabled: !b.generator }),
     el('hr'),
@@ -590,6 +699,13 @@ listen('block', async ({ payload: id }) => {
   const nb = await invoke('get_block', { id }).catch(() => null);
   const old = blocks.get(id);
   if (!nb || (old && nb.rev === old.rev)) return;
+  const r = rich.get(id);
+  if (r && RICH_TYPES.includes(nb.render_as) && nb.render_as === old?.render_as) {
+    // Typing in it: ask. Not typing: take the new text in place, without rebuilding the editor.
+    if ($(id)?.contains(document.activeElement)) showRichConflict(id, nb);
+    else { blocks.set(id, nb); r.handle.setMarkdown(nb.content); renderOutline(); }
+    return;
+  }
   if (editing === id) {
     const note = $(id)?.querySelector('.conflict');
     if (note) note.textContent = `Changed by ${nb.origin} (rev ${nb.rev}) while you edit. Your save will ask before it replaces that change.`;

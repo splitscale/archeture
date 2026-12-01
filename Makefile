@@ -5,18 +5,21 @@ DIR ?= .
 TAURI := npx --yes @tauri-apps/cli@2
 
 .DEFAULT_GOAL := help
-.PHONY: help build dev run test lint fmt bundle install uninstall release clean
+.PHONY: help editor build dev run test lint fmt bundle install uninstall release clean
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
-build: ## Build the release binary
+editor: ## Build the rich editor bundle into ui/vendor/ (Preact + BlockNote)
+	cd editor && npm ci && npm run build
+
+build: editor ## Build the release binary
 	cargo build --release
 
 dev: ## Dev mode: UI edits reload the window, Rust edits rebuild and restart (DIR=project)
 	$(TAURI) dev -- -- -C $(abspath $(DIR)) open
 
-run: ## Run the window from a debug build, without reload (DIR=project)
+run: editor ## Run the window from a debug build, without reload (DIR=project)
 	cargo run -- -C $(DIR) open
 
 test: ## Run the tests

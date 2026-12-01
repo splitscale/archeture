@@ -1,1 +1,3 @@
 target/
+ui/vendor/
+editor/node_modules/

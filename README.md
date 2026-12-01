@@ -20,13 +20,15 @@ To install only the command from source, run `cargo install --path .`. The binar
 
 ## Build
 
-To build, you need Rust 1.95 or later and Node.js. On Linux, you also need the WebKitGTK 4.1 and GTK 3 development packages.
+To build, you need Rust 1.95 or later and Node.js 20 or later. On Linux, you also need the WebKitGTK 4.1 and GTK 3 development packages.
 
-1. Build the binary:
+1. Build the rich editor bundle and the binary:
 
    ```sh
-   cargo build --release
+   make build
    ```
+
+   `make build` runs `npm ci` and `npm run build` in `editor/`, which writes `ui/vendor/`, then `cargo build --release`. A plain `cargo build` without `ui/vendor/` still works, but every block then uses the source editor.
 
 2. Build the packages:
 
@@ -51,7 +53,8 @@ The packages go to `target/release/bundle/`. To make the Windows `.msi`, run ste
 | --- | --- |
 | Header | Project name, agent CLI, number of running chats, Validate, Export. |
 | Outline | Sections with status (empty, draft, stale) and render type. Click a section to go to it. |
-| Blocks | Click a block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
+| Rich blocks | Prose, ADR, rows and cards blocks are always editable in BlockNote: formatting toolbar, slash menu (`/`), and a drag handle for the paragraphs inside the block. The handle menu has **Block actions…**, which opens the block menu. Changes save about a second after you stop typing. |
+| Blocks | Click a table, diagram, code, matrix, key-value or definition-list block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
 | Comments | Threads stay next to their block. Use ✓ to resolve. Use ⋯ to ask the agent to answer. |
@@ -92,12 +95,21 @@ Run `make` to list the tasks.
 | `make release V=0.1.1` | Sets the version, commits, tags `v0.1.1` and pushes. CI then builds the installers and publishes the release. |
 | `make clean` | Removes the build output. |
 
+## Rich editor
+
+`editor/` is a small Preact package with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. Vite builds it into `ui/vendor/editor.js` and `ui/vendor/editor.css`. `ui/app.js` loads it with `import('./vendor/editor.js')` and mounts one editor for each rich block.
+
+- The block's file stays Markdown. BlockNote's Markdown conversion is lossy: highlights (`==text==`), colors, underline and alignment have no Markdown form, so the toolbar and slash menu leave them out.
+- After you edit a rich block, BlockNote rewrites its Markdown in its own style, for example `*` for list items and padded table cells.
+- If the agent changes a block while you type in it, a bar asks whether to keep your text or use the new text.
+
 ## Dev mode
 
 `make dev DIR=../accounting` starts the Tauri CLI in dev mode on that project:
 
 - The CLI serves `ui/` from a dev server on port 1430. When you save a file in `ui/`, the window reloads. Rust does not rebuild.
 - When you save a Rust file, the CLI rebuilds the app and starts it again.
+- `npm run watch` in `editor/` rebuilds `ui/vendor/` when you change the rich editor, and the window reloads.
 - Debug builds have the web inspector. Right-click outside a block and select **Inspect Element**. A right-click on a block opens the block menu.
 
 `.taurignore` keeps `ui/` out of the Rust watcher.
