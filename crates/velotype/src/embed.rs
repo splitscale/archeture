@@ -6,9 +6,29 @@
 
 use std::borrow::Cow;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use gpui::{App, AssetSource, Global, SharedString};
+use futures::StreamExt as _;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use gpui::{App, AppContext as _, AssetSource, Global, SharedString};
+
+/// Window title set by the host. Replaces "Velotype - <file>".
+pub static TITLE: OnceLock<String> = OnceLock::new();
+
+/// New document text from the host, for example after an agent changed a block.
+/// `on_applied` runs only if the editor took the text (it had no unsaved edits).
+pub struct Reload {
+    pub markdown: String,
+    pub on_applied: Box<dyn FnOnce() + Send>,
+}
+
+/// The host's end of the reload channel.
+pub type ReloadSender = UnboundedSender<Reload>;
+
+/// A channel the host uses to send [`Reload`]s to the window.
+pub fn reload_channel() -> (UnboundedSender<Reload>, UnboundedReceiver<Reload>) {
+    unbounded()
+}
 
 /// Receives the serialized document on save. `Err` text is shown to the user,
 /// and the document stays marked as unsaved.
@@ -39,9 +59,10 @@ impl AssetSource for Assets {
 }
 
 /// Opens one editor window on `markdown` and runs the app until it quits.
-/// `path` names the document (window title, sidebar). With a sink installed,
-/// nothing is written to `path`.
-pub fn run(markdown: String, path: PathBuf, sink: SaveSink) {
+/// `path` names the document (sidebar); `title` is the window title. With a sink
+/// installed, nothing is written to `path`. `reloads` delivers host updates.
+pub fn run(markdown: String, path: PathBuf, title: String, sink: SaveSink, reloads: Option<UnboundedReceiver<Reload>>) {
+    let _ = TITLE.set(title);
     let app = gpui_platform::application().with_assets(Assets);
     app.run(move |cx: &mut App| {
         let preferences = crate::config::load_or_create_app_preferences().unwrap_or_else(|err| {
@@ -57,7 +78,20 @@ pub fn run(markdown: String, path: PathBuf, sink: SaveSink) {
         crate::app_menu::init(cx);
         crate::updater::init(cx, false, None);
         cx.set_global(sink);
-        crate::app_menu::open_editor_window(cx, markdown, Some(path));
+        let handle = crate::app_menu::open_editor_window(cx, markdown, Some(path));
+        if let Some(mut reloads) = reloads {
+            cx.spawn(async move |cx| {
+                while let Some(reload) = reloads.next().await {
+                    let applied = handle
+                        .update(cx, |editor, _window, cx| editor.host_reload(reload.markdown, cx))
+                        .unwrap_or(false);
+                    if applied {
+                        (reload.on_applied)();
+                    }
+                }
+            })
+            .detach();
+        }
         crate::app_menu::install_menus(cx);
         cx.refresh_windows();
     });

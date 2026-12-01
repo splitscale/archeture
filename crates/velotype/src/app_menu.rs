@@ -37,6 +37,9 @@ impl Global for AppMenuState {}
 
 /// Builds the initial window title from a filename, or uses the app name alone.
 fn window_title(file_path: Option<&Path>) -> SharedString {
+    if let Some(title) = crate::embed::TITLE.get() {
+        return title.clone().into();
+    }
     if let Some(path) = file_path {
         // OsStr::to_string_lossy returns Cow<str>; calling .to_string() on
         // it always allocates a fresh String, even for the valid-UTF-8 path

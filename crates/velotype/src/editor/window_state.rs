@@ -204,7 +204,9 @@ impl Editor {
         is_dirty: bool,
         strings: &crate::i18n::I18nStrings,
     ) -> String {
-        let base_title = if let Some(path) = file_path {
+        let base_title = if let Some(title) = crate::embed::TITLE.get() {
+            title.clone()
+        } else if let Some(path) = file_path {
             format!(
                 "Velotype - {}",
                 path.file_name().map_or_else(
