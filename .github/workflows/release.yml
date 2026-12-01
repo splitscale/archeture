@@ -31,6 +31,6 @@ jobs:
           tauriScript: npx --yes @tauri-apps/cli@2
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: archeture ${{ github.ref_name }}
-          releaseBody: Installers for archeture ${{ github.ref_name }}. Linux: .rpm, .deb, .AppImage. Windows: .msi, .exe.
+          releaseBody: "Installers for archeture ${{ github.ref_name }}. Linux: .rpm, .deb, .AppImage. Windows: .msi, .exe."
           releaseDraft: false
           prerelease: false
