@@ -20,8 +20,27 @@ struct Shown {
     loaded: HashMap<String, Loaded>,
 }
 
+/// Opens the window on the project at or above `start`. Outside a project, a folder
+/// dialog asks for one; a folder without a document is indexed and gets one first.
 pub fn open(start: PathBuf) -> Result<()> {
-    let doc = Doc::open(&start)?;
+    if Doc::open(&start).is_ok() {
+        let (markdown, path, host) = prepare(&start)?;
+        velotype::run(markdown, path, host);
+        return Ok(());
+    }
+    velotype::embed::run_picking(
+        "Open a project folder".into(),
+        Box::new(|dir| {
+            let ready = if Doc::open(&dir).is_ok() { Ok(()) } else { crate::init_project(&dir).map(|_| ()) };
+            ready.and_then(|_| prepare(&dir)).map_err(|e| format!("archeture: {e:#}"))
+        }),
+    );
+    Ok(())
+}
+
+/// The window's document, its sidebar path, and archeture's hooks.
+fn prepare(start: &Path) -> Result<(String, PathBuf, Host)> {
+    let doc = Doc::open(start)?;
     let root = doc.project_root().to_path_buf();
     let archeture_dir = doc.dir.clone();
     let (markdown, loaded) = compose::compose(&doc)?;
@@ -77,8 +96,7 @@ pub fn open(start: PathBuf) -> Result<()> {
         comments: Some(crate::host::comments(root.clone())),
         commands: Some(crate::host::commands(root.clone())),
     };
-    velotype::run(markdown, path, host);
-    Ok(())
+    Ok((markdown, path, host))
 }
 
 /// Section status for the Outline tab, keyed by the heading text the window shows:

@@ -33,3 +33,25 @@ strip = true
 
 [workspace]
 members = ["crates/velotype"]
+
+# Installers: `cargo packager --release` makes .deb and .AppImage on Linux, .exe and .msi
+# on Windows; `cargo generate-rpm` makes the .rpm. See the release workflow.
+[package.metadata.packager]
+product-name = "archeture"
+identifier = "com.splitscale.archeture"
+category = "DeveloperTool"
+before-packaging-command = "cargo build --release"
+binaries-dir = "target/release"
+out-dir = "target/packages"
+binaries = [{ path = "archeture", main = true }]
+icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"]
+
+[package.metadata.generate-rpm]
+# No project license has been chosen yet, so the rpm states the legal default. Replace it
+# (and add `license` to [package]) when archeture picks one.
+license = "LicenseRef-AllRightsReserved"
+assets = [
+    { source = "target/release/archeture", dest = "/usr/bin/archeture", mode = "755" },
+    { source = "packaging/archeture.desktop", dest = "/usr/share/applications/archeture.desktop", mode = "644" },
+    { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/archeture.png", mode = "644" },
+]

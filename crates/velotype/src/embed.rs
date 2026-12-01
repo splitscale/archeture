@@ -100,56 +100,99 @@ impl AssetSource for Assets {
 /// `path` names the document (sidebar). With the host's sink installed, nothing
 /// is written to `path`.
 pub fn run(markdown: String, path: PathBuf, host: Host) {
-    let Host { title, sink, reloads, actions, outline_status, chat, comments, commands } = host;
-    let _ = TITLE.set(title);
     let app = gpui_platform::application().with_assets(Assets);
     app.run(move |cx: &mut App| {
-        let preferences = crate::config::load_or_create_app_preferences().unwrap_or_else(|err| {
-            eprintln!("failed to initialize app preferences: {err}");
-            Default::default()
-        });
-        crate::i18n::I18nManager::init_with_language_id(cx, &preferences.default_language_id);
-        crate::theme::ThemeManager::init_with_theme_id(cx, &preferences.default_theme_id);
-        crate::fonts::FontSettings::init(cx, preferences.fonts.clone());
-        crate::config::EditorSettings::init(cx, preferences.show_table_headers);
-        crate::net::install_http_client(cx);
-        crate::components::init_with_keybindings(cx, &preferences.keybindings);
-        crate::app_menu::init(cx);
-        crate::updater::init(cx, false, None);
-        cx.set_global(sink);
-        if let Some(actions) = actions {
-            cx.set_global(actions);
-        }
-        if let Some(status) = outline_status {
-            cx.set_global(status);
-        }
-        if let Some(chat) = chat {
-            cx.set_global(chat);
-        }
-        if let Some(comments) = comments {
-            cx.set_global(comments);
-        }
-        if let Some(commands) = commands {
-            cx.set_global(commands);
-        }
-        crate::host_ui::init(cx);
-        let handle = crate::app_menu::open_editor_window(cx, markdown, Some(path));
-        if let Some(mut reloads) = reloads {
-            cx.spawn(async move |cx| {
-                while let Some(reload) = reloads.next().await {
-                    let applied = handle
-                        .update(cx, |editor, _window, cx| editor.host_reload(reload.markdown, cx))
-                        .unwrap_or(false);
-                    if applied {
-                        (reload.on_applied)();
-                    }
-                }
-            })
-            .detach();
-        }
-        crate::app_menu::install_menus(cx);
-        cx.refresh_windows();
+        init_app(cx);
+        open_host(cx, markdown, path, host);
     });
+}
+
+/// Prepares a picked folder: returns the document, its path, and the host.
+pub type Prepare = Box<dyn FnOnce(PathBuf) -> Result<(String, PathBuf, Host), String>>;
+
+/// Like [`run`], but first asks the user for a folder with the native dialog, then
+/// lets the host prepare it. Quits if the user cancels or the host fails.
+pub fn run_picking(prompt: String, prepare: Prepare) {
+    let app = gpui_platform::application().with_assets(Assets);
+    app.run(move |cx: &mut App| {
+        init_app(cx);
+        let picked = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(prompt.into()),
+        });
+        cx.spawn(async move |cx| {
+            let folder = match picked.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                _ => None,
+            };
+            let _ = cx.update(move |cx| match folder.map(prepare) {
+                Some(Ok((markdown, path, host))) => open_host(cx, markdown, path, host),
+                Some(Err(err)) => {
+                    eprintln!("{err}");
+                    cx.quit();
+                }
+                None => cx.quit(),
+            });
+        })
+        .detach();
+    });
+}
+
+/// Velotype's app setup, as its own `main` does it.
+fn init_app(cx: &mut App) {
+    let preferences = crate::config::load_or_create_app_preferences().unwrap_or_else(|err| {
+        eprintln!("failed to initialize app preferences: {err}");
+        Default::default()
+    });
+    crate::i18n::I18nManager::init_with_language_id(cx, &preferences.default_language_id);
+    crate::theme::ThemeManager::init_with_theme_id(cx, &preferences.default_theme_id);
+    crate::fonts::FontSettings::init(cx, preferences.fonts.clone());
+    crate::config::EditorSettings::init(cx, preferences.show_table_headers);
+    crate::net::install_http_client(cx);
+    crate::components::init_with_keybindings(cx, &preferences.keybindings);
+    crate::app_menu::init(cx);
+    crate::updater::init(cx, false, None);
+}
+
+/// Installs the host's hooks and opens the editor window on its document.
+fn open_host(cx: &mut App, markdown: String, path: PathBuf, host: Host) {
+    let Host { title, sink, reloads, actions, outline_status, chat, comments, commands } = host;
+    let _ = TITLE.set(title);
+    cx.set_global(sink);
+    if let Some(actions) = actions {
+        cx.set_global(actions);
+    }
+    if let Some(status) = outline_status {
+        cx.set_global(status);
+    }
+    if let Some(chat) = chat {
+        cx.set_global(chat);
+    }
+    if let Some(comments) = comments {
+        cx.set_global(comments);
+    }
+    if let Some(commands) = commands {
+        cx.set_global(commands);
+    }
+    crate::host_ui::init(cx);
+    let handle = crate::app_menu::open_editor_window(cx, markdown, Some(path));
+    if let Some(mut reloads) = reloads {
+        cx.spawn(async move |cx| {
+            while let Some(reload) = reloads.next().await {
+                let applied = handle
+                    .update(cx, |editor, _window, cx| editor.host_reload(reload.markdown, cx))
+                    .unwrap_or(false);
+                if applied {
+                    (reload.on_applied)();
+                }
+            }
+        })
+        .detach();
+    }
+    crate::app_menu::install_menus(cx);
+    cx.refresh_windows();
 }
 
 /// The installed sink, if any. Used by the editor's save path.

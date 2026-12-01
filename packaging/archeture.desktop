@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=archeture
+Comment=Writes a Software Architecture Document with an AI agent
+Exec=archeture
+Icon=archeture
+Terminal=false
+Categories=Development;

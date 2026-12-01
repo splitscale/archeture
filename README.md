@@ -8,7 +8,17 @@ archeture is one binary. It contains the native desktop window (GPUI, no web vie
 
 ## Install
 
-Installer packages for this native version are not built yet. To install from source, run `make install`. It builds the binary and links it to `~/.local/bin/archeture`.
+Pushing a `v*` tag makes the release workflow build the installers and attach them to the GitHub release: `.deb`, `.rpm` and `.AppImage` for Linux, `.exe` and `.msi` for Windows. Each installs the `archeture` command and an app menu entry. Started from the menu, or from a folder that is not a project, archeture asks for a project folder.
+
+To install from source, run `make install`. It builds the binary and links it to `~/.local/bin/archeture`.
+
+To build the Linux installers locally:
+
+```sh
+cargo install --locked cargo-packager cargo-generate-rpm
+cargo packager --release --formats deb
+cargo generate-rpm --output target/packages/
+```
 
 ## Build
 
