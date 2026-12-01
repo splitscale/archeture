@@ -4,61 +4,54 @@ archeture writes a Software Architecture Document (SAD) with an AI agent. The to
 
 The SAD follows ISO/IEC/IEEE 42010. The views follow the IEEE 1016 viewpoints. The threat model uses STRIDE per element.
 
-archeture is one binary. It contains the desktop window (Tauri 2), the MCP server, the code index (graphify-rs), the diagram renderer (merman) and the PDF engine (Typst). The only outside program is the agent CLI: Claude Code or Codex.
+archeture is one binary. It contains the native desktop window (GPUI, no web view), the MCP server, the code index (graphify-rs), the diagram renderer (merman) and the PDF engine (Typst). The only outside program is the agent CLI: Claude Code or Codex.
 
 ## Install
 
-Each package installs the `archeture` command and adds archeture to the app menu.
-
-| System | Package | Install |
-| --- | --- | --- |
-| Fedora, RHEL | `archeture-0.1.0-1.x86_64.rpm` | `sudo dnf install ./archeture-0.1.0-1.x86_64.rpm` |
-| Debian, Ubuntu | `archeture_0.1.0_amd64.deb` | `sudo apt install ./archeture_0.1.0_amd64.deb` |
-| Other Linux | `archeture_0.1.0_amd64.AppImage` | `chmod +x archeture_0.1.0_amd64.AppImage`, then run it |
-
-To install only the command from source, run `cargo install --path .`. The binary goes to `~/.cargo/bin`.
+Installer packages for this native version are not built yet. To install from source, run `make install`. It builds the binary and links it to `~/.local/bin/archeture`.
 
 ## Build
 
-To build, you need Rust 1.95 or later and Node.js. On Linux, you also need the WebKitGTK 4.1 and GTK 3 development packages.
+To build, you need Rust 1.95 or later. On Linux, GPUI also needs the X11, Wayland, xkbcommon and FreeType development packages. On Fedora:
 
-1. Build the binary:
+```sh
+sudo dnf install libxcb-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel freetype-devel fontconfig-devel
+```
 
-   ```sh
-   cargo build --release
-   ```
+Then run:
 
-2. Build the packages:
+```sh
+make build
+```
 
-   ```sh
-   npx @tauri-apps/cli@2 build
-   ```
-
-The packages go to `target/release/bundle/`. To make the Windows `.msi`, run step 2 on Windows, or push a `v*` tag so that `.github/workflows/release.yml` builds all the packages.
+The binary is `target/release/archeture`.
 
 ## Use
 
-1. Start archeture from the app menu, or run `archeture` in a project folder.
-2. If the window shows the start screen, click **Open folder…** and select the project folder. If the folder has no document, archeture indexes the code and creates `.archeture/`.
+1. Go to the project folder and create the document:
 
-3. Select a block or some text, then click **Ask agent**. You can also click **+ New chat** in the bar at the bottom right.
-4. To check the document, click **Validate**, or run `archeture validate`.
-5. To export, click **Export**, or run `archeture export --pdf`.
+   ```sh
+   archeture init
+   ```
+
+2. Open the window:
+
+   ```sh
+   archeture open
+   ```
+
+3. Edit the document. Press Ctrl+S to save.
+4. To check the document, run `archeture validate`.
+5. To export, run `archeture export --pdf`.
 
 ## The window
 
-| Area | What it does |
-| --- | --- |
-| Header | Project name, agent CLI, number of running chats, Validate, Export. |
-| Outline | Sections with status (empty, draft, stale) and render type. Click a section to go to it. |
-| Blocks | Click a block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
-| Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
-| Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
-| Comments | Threads stay next to their block. Use ✓ to resolve. Use ⋯ to ask the agent to answer. |
-| Agent chat | A floating window that shows the transcript and the tool calls. Agent replies show as formatted Markdown. Context chips show the selection that goes with the next message. Click × on a chip to remove it. |
-| Tab bar | One tab for each open chat. Minimize keeps the run going. × stops the run and closes the chat. |
+The window shows the whole SAD as one document in a WYSIWYG block editor. The editor is [Velotype](https://github.com/manyougz/velotype), built on GPUI, vendored in `crates/velotype`.
 
-If the agent changes a block while you edit it, your text stays in the editor. archeture does not replace the agent's change until you save again.
+- Text, headings, lists, task lists, quotes, tables, code and Mermaid diagrams are edited in place. A block can also switch to its Markdown source.
+- The sidebar has an Outline tab with the document's headings.
+- Comment lines such as `<!-- blk_4f2a -->` mark where each block starts. Do not delete them. If a marker is missing, the save stops and nothing is written.
+- Ctrl+S writes only the blocks that changed, each with its rev check. If the agent changed a block after the window opened, that block is not overwritten, and a message names it. The other changes are saved.
 
 ## Commands
 
@@ -66,7 +59,7 @@ If the agent changes a block while you edit it, your text stays in the editor. a
 | --- | --- |
 | `archeture init` | Indexes the repo and creates `.archeture/` with the SAD outline. Fills metadata from `Cargo.toml`, `package.json` or the git remote. |
 | `archeture index` | Rebuilds the code graph. |
-| `archeture` or `archeture open` | Opens the desktop window. If the folder has no document, the window shows the start screen. |
+| `archeture` or `archeture open` | Opens the native window on the project's document. Run `archeture init` first. |
 | `archeture mcp` | MCP server on stdio for an agent CLI. |
 | `archeture ask "<message>" [--block <id>]` | One headless agent run without the window. |
 | `archeture validate` | Finds views without a viewpoint, stale cites, empty required sections and diagrams that do not render. Exits with code 1 when it finds issues. |
@@ -81,12 +74,10 @@ Run `make` to list the tasks.
 | Task | What it does |
 | --- | --- |
 | `make build` | Builds the release binary. |
-| `make dev DIR=<project>` | Dev mode. Edits in `ui/` reload the window in place. Edits to Rust code rebuild and restart the app. |
-| `make run DIR=<project>` | Runs the window from a debug build, without reload. |
+| `make dev DIR=<project>` | Runs the window from a debug build on that project. |
 | `make test` | Runs the tests. |
 | `make lint` | Runs clippy and checks formatting. |
 | `make fmt` | Formats the code. |
-| `make bundle` | Builds the installers in `target/release/bundle/`. |
 | `make install` | Builds, then links the binary to `~/.local/bin/archeture`. |
 | `make uninstall` | Removes that link. |
 | `make release V=0.1.1` | Sets the version, commits, tags `v0.1.1` and pushes. CI then builds the installers and publishes the release. |
@@ -94,13 +85,7 @@ Run `make` to list the tasks.
 
 ## Dev mode
 
-`make dev DIR=../accounting` starts the Tauri CLI in dev mode on that project:
-
-- The CLI serves `ui/` from a dev server on port 1430. When you save a file in `ui/`, the window reloads. Rust does not rebuild.
-- When you save a Rust file, the CLI rebuilds the app and starts it again.
-- Debug builds have the web inspector. Right-click outside a block and select **Inspect Element**. A right-click on a block opens the block menu.
-
-`.taurignore` keeps `ui/` out of the Rust watcher.
+`make dev DIR=../accounting` runs the window from a debug build on that project.
 
 ## Agent
 
@@ -157,6 +142,11 @@ The generate tools do not change a block that the user edited. Pass `force: true
 - `archeture index` rebuilds the full graph each time.
 - The Codex adapter follows the `codex exec --json` event format. It has no test against a real Codex install.
 - The `tui` command is not in v1.
+- The native window does not yet have the outline with status, comments, agent chat, Validate or Export. Use the CLI commands for those.
+- The window does not show agent writes while it is open. Close and open it again to see them.
+- The block markers show as comment lines in the editor.
+- Code blocks have no syntax colours. Velotype's highlighter needs tree-sitter 0.27, and the code index needs 0.26. Only one version can be in the binary.
+- Velotype's File menu can open and save other Markdown files directly. Those saves do not go through the block rev check.
 
 ## Test
 
@@ -166,4 +156,4 @@ cargo test
 
 ## Credits
 
-The window uses icons from [Lucide](https://lucide.dev) (ISC license). `ui/icons.js` holds the icons the app uses and the license text.
+The window's editor is [Velotype](https://github.com/manyougz/velotype) by manyougz (Apache-2.0), vendored in `crates/velotype` with its license file. The archeture changes to it are `src/embed.rs`, `src/lib.rs`, one line in `src/main.rs`, and the save hook in `src/editor/persistence.rs`.

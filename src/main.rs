@@ -1,10 +1,11 @@
 mod agent;
-mod app;
+mod compose;
 mod doc;
 mod graph;
 mod local;
 mod mcp;
 mod render;
+mod window;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
@@ -42,6 +43,9 @@ enum Cmd {
     },
     /// Check views and viewpoints, stale cites, empty required sections and diagrams.
     Validate,
+    /// Print the document as the window loads it, with block markers. For debugging.
+    #[command(hide = true)]
+    Compose,
     /// Write the document as Markdown, HTML or PDF.
     Export {
         #[arg(long)]
@@ -71,7 +75,8 @@ fn main() -> Result<()> {
             let n = graph::index(doc.project_root(), &doc.graph_path().with_file_name(""))?;
             println!("Indexed {n} code files.");
         }
-        Cmd::Open => app::open(dir)?,
+        Cmd::Open => window::open(dir)?,
+        Cmd::Compose => print!("{}", compose::compose(&doc::Doc::open(&dir)?)?.0),
         Cmd::Mcp => mcp::serve(dir)?,
         Cmd::Ask { message, block } => {
             let doc = doc::Doc::open(&dir)?;

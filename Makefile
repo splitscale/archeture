@@ -2,10 +2,9 @@
 
 BIN := target/release/archeture
 DIR ?= .
-TAURI := npx --yes @tauri-apps/cli@2
 
 .DEFAULT_GOAL := help
-.PHONY: help build dev run test lint fmt bundle install uninstall release clean
+.PHONY: help build dev test lint fmt install uninstall release clean
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -13,11 +12,8 @@ help: ## List the tasks
 build: ## Build the release binary
 	cargo build --release
 
-dev: ## Dev mode: UI edits reload the window, Rust edits rebuild and restart (DIR=project)
-	$(TAURI) dev -- -- -C $(abspath $(DIR)) open
-
-run: ## Run the window from a debug build, without reload (DIR=project)
-	cargo run -- -C $(DIR) open
+dev: ## Run the native window from a debug build (DIR=project)
+	cargo run -- -C $(abspath $(DIR)) open
 
 test: ## Run the tests
 	cargo test
@@ -28,9 +24,6 @@ lint: ## Run clippy and check formatting
 
 fmt: ## Format the code
 	cargo fmt
-
-bundle: ## Build the installers (.rpm, .deb, .AppImage) in target/release/bundle/
-	$(TAURI) build
 
 install: build ## Link the release binary to ~/.local/bin/archeture
 	mkdir -p $(HOME)/.local/bin
@@ -44,7 +37,6 @@ release: ## Tag and push a version so CI publishes the installers (V=0.1.1)
 	@test -n "$(V)" || { echo "Give the version: make release V=0.1.1"; exit 1; }
 	@git diff --quiet && git diff --cached --quiet || { echo "Commit your changes first."; exit 1; }
 	sed -i 's/^version = ".*"/version = "$(V)"/' Cargo.toml
-	sed -i 's/"version": ".*"/"version": "$(V)"/' tauri.conf.json
 	cargo update -p archeture --offline
 	git commit -am "Release v$(V)"
 	git tag -a v$(V) -m "archeture v$(V)"

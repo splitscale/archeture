@@ -20,12 +20,8 @@ graphify-core = "0.8.0"
 comrak = { version = "1", default-features = false }
 typst-as-lib = { version = "0.18", features = ["typst-kit-fonts", "typst-kit-embed-fonts"] }
 typst-pdf = "0.15"
-tauri = { version = "2", features = [] }
-notify = "8"
-tauri-plugin-dialog = "2"
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
+# Native window: Velotype's block editor, vendored in crates/velotype (Apache-2.0).
+velotype = { path = "crates/velotype" }
 
 [profile.dev.package."*"]
 opt-level = 2

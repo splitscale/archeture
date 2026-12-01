@@ -25,11 +25,6 @@ pub fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Markdown to HTML. Raw HTML in the source is dropped.
-pub fn md_html(md: &str) -> String {
-    markdown_to_html(md, &opts())
-}
-
 /// HTML for one block's body.
 pub fn block_html(b: &Block) -> String {
     if b.content.trim().is_empty() {
