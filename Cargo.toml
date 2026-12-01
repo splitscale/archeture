@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Writes a Software Architecture Document with an AI agent"
+license = "MIT"
 
 [dependencies]
 anyhow = "1"
@@ -47,9 +48,6 @@ binaries = [{ path = "archeture", main = true }]
 icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"]
 
 [package.metadata.generate-rpm]
-# No project license has been chosen yet, so the rpm states the legal default. Replace it
-# (and add `license` to [package]) when archeture picks one.
-license = "LicenseRef-AllRightsReserved"
 assets = [
     { source = "target/release/archeture", dest = "/usr/bin/archeture", mode = "755" },
     { source = "packaging/archeture.desktop", dest = "/usr/share/applications/archeture.desktop", mode = "644" },

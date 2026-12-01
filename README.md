@@ -170,6 +170,12 @@ The generate tools do not change a block that the user edited. Pass `force: true
 cargo test
 ```
 
+## License
+
+archeture is licensed under the MIT License. See `LICENSE`.
+
+The vendored editor in `crates/velotype` keeps its own license, Apache-2.0, in `crates/velotype/LICENSE-APACHE`.
+
 ## Credits
 
 The window's editor is [Velotype](https://github.com/manyougz/velotype) by manyougz (Apache-2.0), vendored in `crates/velotype` with its license file. The archeture changes to it are `src/embed.rs`, `src/lib.rs`, one line in `src/main.rs`, and the save hook in `src/editor/persistence.rs`.
