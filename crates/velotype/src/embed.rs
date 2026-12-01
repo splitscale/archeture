@@ -5,8 +5,9 @@
 //! open the editor with the same app setup as Velotype's own `main`.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -20,6 +21,40 @@ pub static TITLE: OnceLock<String> = OnceLock::new();
 pub struct Reload {
     pub markdown: String,
     pub on_applied: Box<dyn FnOnce() + Send>,
+}
+
+/// An item the host adds to the right-click menu of one of its blocks.
+#[derive(Clone)]
+pub struct HostAction {
+    pub id: String,
+    pub label: String,
+}
+
+/// Right-click menu items for host blocks. A host block starts at a
+/// `<!-- blk_xxxx -->` marker. `run` gets the block ID, the action ID, and
+/// whether the document has unsaved edits; `Err` text is shown to the user.
+#[derive(Clone)]
+pub struct HostActions {
+    pub for_block: Arc<dyn Fn(&str) -> Vec<HostAction> + Send + Sync>,
+    pub run: Arc<dyn Fn(&str, &str, bool) -> Result<(), String> + Send + Sync>,
+}
+
+impl Global for HostActions {}
+
+/// Status per Outline heading label ("1.1 Purpose" -> "empty", "draft" or "stale").
+/// The host keeps a clone and updates it; the Outline tab reads it when it draws.
+#[derive(Clone, Default)]
+pub struct OutlineStatus(pub Arc<RwLock<HashMap<String, String>>>);
+
+impl Global for OutlineStatus {}
+
+/// Everything the host plugs into the window.
+pub struct Host {
+    pub title: String,
+    pub sink: SaveSink,
+    pub reloads: Option<UnboundedReceiver<Reload>>,
+    pub actions: Option<HostActions>,
+    pub outline_status: Option<OutlineStatus>,
 }
 
 /// The host's end of the reload channel.
@@ -59,9 +94,10 @@ impl AssetSource for Assets {
 }
 
 /// Opens one editor window on `markdown` and runs the app until it quits.
-/// `path` names the document (sidebar); `title` is the window title. With a sink
-/// installed, nothing is written to `path`. `reloads` delivers host updates.
-pub fn run(markdown: String, path: PathBuf, title: String, sink: SaveSink, reloads: Option<UnboundedReceiver<Reload>>) {
+/// `path` names the document (sidebar). With the host's sink installed, nothing
+/// is written to `path`.
+pub fn run(markdown: String, path: PathBuf, host: Host) {
+    let Host { title, sink, reloads, actions, outline_status } = host;
     let _ = TITLE.set(title);
     let app = gpui_platform::application().with_assets(Assets);
     app.run(move |cx: &mut App| {
@@ -78,6 +114,12 @@ pub fn run(markdown: String, path: PathBuf, title: String, sink: SaveSink, reloa
         crate::app_menu::init(cx);
         crate::updater::init(cx, false, None);
         cx.set_global(sink);
+        if let Some(actions) = actions {
+            cx.set_global(actions);
+        }
+        if let Some(status) = outline_status {
+            cx.set_global(status);
+        }
         let handle = crate::app_menu::open_editor_window(cx, markdown, Some(path));
         if let Some(mut reloads) = reloads {
             cx.spawn(async move |cx| {

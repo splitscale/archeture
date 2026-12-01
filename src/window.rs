@@ -1,16 +1,18 @@
 //! The native window: the whole SAD in Velotype's WYSIWYG block editor (GPUI, no web view).
 //! Saving splits the document back into blocks and writes the changed ones with their rev check.
-//! Agent writes reload the window when it has no unsaved edits.
+//! Agent writes reload the window when it has no unsaved edits. The Outline tab shows
+//! section status, and the right-click menu has archeture's block actions.
 
 use crate::compose::{self, Loaded};
 use crate::doc::Doc;
+use crate::graph::Graph;
 use crate::local::Local;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
-use velotype::embed::{Reload, ReloadSender, reload_channel};
+use velotype::embed::{Host, HostAction, HostActions, OutlineStatus, Reload, ReloadSender, reload_channel};
 
 /// What the window shows, and the block revs its next save checks against.
 struct Shown {
@@ -33,13 +35,17 @@ pub fn open(start: PathBuf) -> Result<()> {
     let path = dir.join(format!("{name} SAD.md"));
 
     let shown = Arc::new(Mutex::new(Shown { markdown: markdown.clone(), loaded }));
+    let status = OutlineStatus::default();
+    refresh_status(&doc, &status);
 
     let sink_shown = shown.clone();
     let sink_root = root.clone();
+    let sink_status = status.clone();
     let sink = velotype::SaveSink(Arc::new(move |markdown: &str| {
         let doc = Doc::open(&sink_root).map_err(|e| e.to_string())?;
         let mut s = sink_shown.lock().unwrap();
         let saved = compose::save(&doc, markdown, &mut s.loaded).map_err(|e| e.to_string())?;
+        refresh_status(&doc, &sink_status);
         if saved.conflicts.is_empty() {
             s.markdown = markdown.to_string();
             Ok(())
@@ -52,13 +58,85 @@ pub fn open(start: PathBuf) -> Result<()> {
     }));
 
     let (reloads_tx, reloads_rx) = reload_channel();
+    let actions = block_actions(&root);
+    let watch_root = root.clone();
+    let watch_status = status.clone();
     std::thread::spawn(move || {
-        if let Err(e) = watch(&archeture_dir, &root, &shown, &reloads_tx) {
+        if let Err(e) = watch(&archeture_dir, &watch_root, &shown, &watch_status, &reloads_tx) {
             eprintln!("archeture: live updates stopped: {e:#}");
         }
     });
 
-    velotype::run(markdown, path, format!("{name} · archeture"), sink, Some(reloads_rx));
+    let host = Host {
+        title: format!("{name} · archeture"),
+        sink,
+        reloads: Some(reloads_rx),
+        actions: Some(actions),
+        outline_status: Some(status),
+    };
+    velotype::run(markdown, path, host);
+    Ok(())
+}
+
+/// Section status for the Outline tab, keyed by the heading text the window shows:
+/// empty (no block has text), stale (a block cites code the graph no longer has), or draft.
+fn refresh_status(doc: &Doc, status: &OutlineStatus) {
+    let ids = Graph::load(&doc.graph_path(), doc.project_root()).map(|g| g.ids()).unwrap_or_default();
+    let mut map = HashMap::new();
+    for s in &doc.file.sections {
+        let blocks: Vec<_> = s.blocks.iter().filter_map(|id| doc.block(id).ok()).collect();
+        if blocks.is_empty() {
+            continue;
+        }
+        let each: Vec<&str> = blocks.iter().map(|b| Doc::status(b, &ids)).collect();
+        let st = if each.contains(&"stale") {
+            "stale"
+        } else if each.iter().all(|x| *x == "empty") {
+            "empty"
+        } else {
+            "draft"
+        };
+        let label = if s.num.is_empty() { s.title.clone() } else { format!("{} {}", s.num, s.title) };
+        map.insert(label, st.to_string());
+    }
+    if let Ok(mut m) = status.0.write() {
+        *m = map;
+    }
+}
+
+/// Right-click menu items for archeture blocks.
+fn block_actions(root: &Path) -> HostActions {
+    let list_root = root.to_path_buf();
+    let run_root = root.to_path_buf();
+    HostActions {
+        for_block: Arc::new(move |id| {
+            let generated = Doc::open(&list_root).and_then(|d| d.block(id)).map(|b| b.generator.is_some()).unwrap_or(false);
+            if generated {
+                vec![HostAction { id: "regenerate".into(), label: "Regenerate from graph".into() }]
+            } else {
+                Vec::new()
+            }
+        }),
+        run: Arc::new(move |id, action, dirty| {
+            if action != "regenerate" {
+                return Err(format!("Unknown action {action}."));
+            }
+            if dirty {
+                return Err("Save your changes first. Regenerating replaces this block's text.".into());
+            }
+            regenerate(&run_root, id).map_err(|e| e.to_string())
+        }),
+    }
+}
+
+/// Runs the block's generator again. The watcher then shows the new text in the window.
+fn regenerate(root: &Path, id: &str) -> Result<()> {
+    let doc = Doc::open(root)?;
+    let generator = doc.block(id)?.generator.context("This block was not generated from the graph.")?;
+    let mut parts = generator.splitn(3, ':');
+    let (tool, kind, scope) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let graph = Graph::load(&doc.graph_path(), doc.project_root())?;
+    crate::mcp::generate(&doc, &graph, id, tool, kind, scope, true)?;
     Ok(())
 }
 
@@ -68,6 +146,7 @@ fn watch(
     archeture_dir: &Path,
     root: &Path,
     shown: &Arc<Mutex<Shown>>,
+    status: &OutlineStatus,
     reloads: &ReloadSender,
 ) -> Result<()> {
     use notify::{RecursiveMode, Watcher};
@@ -85,6 +164,7 @@ fn watch(
         // An agent write is a temp file plus a rename; let the burst settle.
         while rx.recv_timeout(Duration::from_millis(250)).is_ok() {}
         let Ok(doc) = Doc::open(root) else { continue };
+        refresh_status(&doc, status);
         let Ok((markdown, loaded)) = compose::compose(&doc) else { continue };
         if shown.lock().unwrap().markdown == markdown {
             continue;

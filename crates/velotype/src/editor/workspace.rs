@@ -90,6 +90,8 @@ pub(super) struct WorkspaceState {
     expanded: HashSet<String>,
     /// Current file or heading selection.
     selected: Option<WorkspaceSelection>,
+    /// archeture: host status per heading label, copied from the host's map.
+    host_status: std::collections::HashMap<String, String>,
 }
 
 impl Editor {
@@ -183,6 +185,10 @@ impl Editor {
 
     /// Rebuilds the heading outline only when serialized source changed.
     fn sync_workspace_outline(&mut self, cx: &mut Context<Self>) {
+        // archeture: copy the host's status map; it can change while the text does not.
+        if let Some(status) = cx.try_global::<crate::embed::OutlineStatus>() {
+            self.workspace.host_status = status.0.read().map(|m| m.clone()).unwrap_or_default();
+        }
         let source = self.serialized_document_text(cx);
         if self.workspace.outline_source.as_deref() == Some(source.as_str()) {
             return;
@@ -515,10 +521,15 @@ impl Editor {
             WorkspaceTreeKind::Heading { .. } => None,
         };
 
+        // archeture: empty sections are dimmer, stale ones amber.
         let label_color = if selected {
             c.text_default
         } else {
-            c.dialog_muted
+            match self.workspace.host_status.get(&node.label).map(String::as_str) {
+                Some("empty") => c.dialog_muted.opacity(0.45),
+                Some("stale") => Hsla::from(rgba(0xd97706ff)),
+                _ => c.dialog_muted,
+            }
         };
 
         let mut arrow_el = div()
@@ -671,6 +682,20 @@ pub(super) fn workspace_panel_width_for_viewport(viewport_width: f32) -> f32 {
 }
 
 /// Removes expansion and selection IDs for headings absent from the new outline.
+/// archeture test helper: every heading label the Outline tab would show.
+#[cfg(test)]
+pub(super) fn outline_labels_for_test(markdown: &str) -> Vec<String> {
+    fn walk(nodes: &[WorkspaceTreeNode], out: &mut Vec<String>) {
+        for n in nodes {
+            out.push(n.label.clone());
+            walk(&n.children, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(&build_outline_tree(markdown), &mut out);
+    out
+}
+
 fn prune_outline_state(workspace: &mut WorkspaceState, outline: &[WorkspaceTreeNode]) {
     let mut current_ids = HashSet::new();
     collect_node_ids(outline, &mut current_ids);

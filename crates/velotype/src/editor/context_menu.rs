@@ -116,7 +116,7 @@ impl Editor {
     }
 
     /// Dismisses the active context menu and pending submenu-close task.
-    fn close_context_menu(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_context_menu(&mut self, cx: &mut Context<Self>) {
         let had_menu = self.context_menu.take().is_some();
         let had_submenu_close = self.context_menu_submenu_close_task.take().is_some();
         if had_menu || had_submenu_close {
@@ -742,6 +742,48 @@ impl Editor {
     }
 
     /// Renders the active insert or table-axis context menu, if any.
+    /// archeture: the host's items for the block that was right-clicked, after a divider.
+    fn host_menu_items(&self, target: TableInsertTarget, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(host) = cx.try_global::<crate::embed::HostActions>().cloned() else { return Vec::new() };
+        let TableInsertTarget::After(entity) = target else { return Vec::new() };
+        let Some(block) = self.host_block_id(entity, cx) else { return Vec::new() };
+        let actions = (host.for_block)(&block);
+        if actions.is_empty() {
+            return Vec::new();
+        }
+        let c = &theme.colors;
+        let d = &theme.dimensions;
+        let t = &theme.typography;
+        let mut items = vec![div().h(px(1.0)).my(px(2.0)).bg(c.dialog_border).into_any_element()];
+        for action in actions {
+            let (run, block, id) = (host.run.clone(), block.clone(), action.id.clone());
+            items.push(
+                div()
+                    .id(SharedString::from(format!("host-action-{}", action.id)))
+                    .h(px(d.menu_item_height))
+                    .px(px(d.menu_item_padding_x))
+                    .flex()
+                    .items_center()
+                    .rounded(px(d.menu_item_radius))
+                    .bg(c.dialog_surface)
+                    .hover(|this| this.bg(c.dialog_secondary_button_hover))
+                    .cursor_pointer()
+                    .text_size(px(d.menu_text_size))
+                    .font_weight(t.dialog_body_weight.to_font_weight())
+                    .text_color(c.dialog_secondary_button_text)
+                    .child(action.label)
+                    .on_click(cx.listener(move |this, _event, window, cx| {
+                        this.close_context_menu(cx);
+                        if let Err(message) = (run)(&block, &id, this.document_dirty) {
+                            let _ = window.prompt(PromptLevel::Warning, &message, None, &["OK"], cx);
+                        }
+                    }))
+                    .into_any_element(),
+            );
+        }
+        items
+    }
+
     pub(super) fn render_context_menu_overlay(
         &self,
         theme: &Theme,
@@ -757,8 +799,10 @@ impl Editor {
             ContextMenuState::Insert {
                 position,
                 submenu_open,
+                target,
                 ..
             } => {
+                let host_items = self.host_menu_items(*target, theme, cx);
                 let panel_x = position.x;
                 let panel_y = position.y;
                 let panel_width = px(d.context_menu_panel_width);
@@ -856,7 +900,8 @@ impl Editor {
                                     .child(s.context_menu_insert.clone())
                                     .child("›")
                                     .on_hover(cx.listener(Self::on_context_menu_insert_hover)),
-                            ),
+                            )
+                            .children(host_items),
                     );
 
                 Some(if let Some(submenu) = submenu {
