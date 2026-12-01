@@ -74,6 +74,23 @@ If the agent changes a block while you edit it, your text stays in the editor. a
 
 Use `-C DIR` with any command to run it in another folder.
 
+## Make tasks
+
+Run `make` to list the tasks.
+
+| Task | What it does |
+| --- | --- |
+| `make build` | Builds the release binary. |
+| `make dev DIR=<project>` | Runs the window from a debug build. |
+| `make test` | Runs the tests. |
+| `make lint` | Runs clippy and checks formatting. |
+| `make fmt` | Formats the code. |
+| `make bundle` | Builds the installers in `target/release/bundle/`. |
+| `make install` | Builds, then links the binary to `~/.local/bin/archeture`. |
+| `make uninstall` | Removes that link. |
+| `make release V=0.1.1` | Sets the version, commits, tags `v0.1.1` and pushes. CI then builds the installers and publishes the release. |
+| `make clean` | Removes the build output. |
+
 ## Agent
 
 Set the agent CLI in `.archeture/config.toml`:

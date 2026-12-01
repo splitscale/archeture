@@ -19,7 +19,10 @@ fn opts() -> Options<'static> {
 }
 
 pub fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// Markdown to HTML. Raw HTML in the source is dropped.
@@ -35,16 +38,28 @@ pub fn block_html(b: &Block) -> String {
     match b.render_as.as_str() {
         "diagram" | "sequence" => match check_mermaid(&b.content) {
             Ok(svg) => svg,
-            Err(e) => format!("<div class=\"render-error\">{}</div><pre><code>{}</code></pre>", esc(&e.to_string()), esc(&b.content)),
+            Err(e) => format!(
+                "<div class=\"render-error\">{}</div><pre><code>{}</code></pre>",
+                esc(&e.to_string()),
+                esc(&b.content)
+            ),
         },
-        "code" => format!("<pre><code class=\"lang-{}\">{}</code></pre>", esc(b.lang.as_deref().unwrap_or("")), esc(&b.content)),
+        "code" => format!(
+            "<pre><code class=\"lang-{}\">{}</code></pre>",
+            esc(b.lang.as_deref().unwrap_or("")),
+            esc(&b.content)
+        ),
         _ => markdown_to_html(&b.content, &opts()),
     }
 }
 
 fn project_name(doc: &Doc) -> Result<String> {
     let meta = doc.block(&doc.section("meta")?.blocks[0])?.content;
-    Ok(meta.lines().find_map(|l| l.strip_prefix("| Project | ")).map(|v| v.trim_end_matches(" |").to_string()).unwrap_or_default())
+    Ok(meta
+        .lines()
+        .find_map(|l| l.strip_prefix("| Project | "))
+        .map(|v| v.trim_end_matches(" |").to_string())
+        .unwrap_or_default())
 }
 
 const EXPORT_CSS: &str = "body{font:15px/1.6 system-ui,sans-serif;color:#222;max-width:860px;margin:40px auto;padding:0 24px}
@@ -59,12 +74,29 @@ pub fn export_html(doc: &Doc) -> Result<String> {
         esc(&name)
     );
     for s in &doc.file.sections {
-        let level = if s.num.is_empty() { 2 } else { (2 + s.num.matches('.').count()).min(6) };
-        let head = if s.num.is_empty() { s.title.clone() } else { format!("{} {}", s.num, s.title) };
-        h += &format!("<h{level} id=\"{}\">{}</h{level}>\n", esc(&s.id), esc(&head));
+        let level = if s.num.is_empty() {
+            2
+        } else {
+            (2 + s.num.matches('.').count()).min(6)
+        };
+        let head = if s.num.is_empty() {
+            s.title.clone()
+        } else {
+            format!("{} {}", s.num, s.title)
+        };
+        h += &format!(
+            "<h{level} id=\"{}\">{}</h{level}>\n",
+            esc(&s.id),
+            esc(&head)
+        );
         for id in &s.blocks {
             let b = doc.block(id)?;
-            h += &format!("<div class=\"rt-{}\" id=\"{}\">{}</div>\n", b.render_as, b.id, block_html(&b));
+            h += &format!(
+                "<div class=\"rt-{}\" id=\"{}\">{}</div>\n",
+                b.render_as,
+                b.id,
+                block_html(&b)
+            );
         }
     }
     Ok(h + "</body></html>\n")
@@ -72,11 +104,21 @@ pub fn export_html(doc: &Doc) -> Result<String> {
 
 /// Typst string literal, shown as text.
 fn ts(s: &str) -> String {
-    format!("#\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " "))
+    format!(
+        "#\"{}\"",
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', " ")
+    )
 }
 
 fn lit(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
+    format!(
+        "\"{}\"",
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+    )
 }
 
 /// Markdown to Typst markup. Every text run goes through a string literal, so no character needs escaping.
@@ -100,7 +142,13 @@ fn typ<'a>(n: &'a AstNode<'a>, out: &mut String, base: usize) {
     let v = n.data().value.clone();
     match v {
         NodeValue::Paragraph => *out += &format!("{}\n\n", kids(n, base)),
-        NodeValue::Heading(h) => *out += &format!("#heading(level: {}, outlined: false)[{}]\n\n", (h.level as usize + base).min(6), kids(n, base)),
+        NodeValue::Heading(h) => {
+            *out += &format!(
+                "#heading(level: {}, outlined: false)[{}]\n\n",
+                (h.level as usize + base).min(6),
+                kids(n, base)
+            )
+        }
         NodeValue::Text(t) => *out += &ts(&t),
         NodeValue::SoftBreak => *out += " ",
         NodeValue::LineBreak => *out += " \\\n",
@@ -109,31 +157,67 @@ fn typ<'a>(n: &'a AstNode<'a>, out: &mut String, base: usize) {
         NodeValue::Strikethrough(_) => *out += &format!("#strike[{}]", kids(n, base)),
         NodeValue::Highlight => *out += &format!("#highlight[{}]", kids(n, base)),
         NodeValue::Code(c) => *out += &format!("#raw({})", lit(&c.literal)),
-        NodeValue::CodeBlock(c) => *out += &format!("#raw(block: true, lang: {}, {})\n\n", lit(c.info.split_whitespace().next().unwrap_or("")), lit(c.literal.trim_end())),
+        NodeValue::CodeBlock(c) => {
+            *out += &format!(
+                "#raw(block: true, lang: {}, {})\n\n",
+                lit(c.info.split_whitespace().next().unwrap_or("")),
+                lit(c.literal.trim_end())
+            )
+        }
         NodeValue::Link(l) => *out += &format!("#link({})[{}]", lit(&l.url), kids(n, base)),
         NodeValue::List(l) => {
-            let items: Vec<String> = n.children().map(|i| format!("[{}]", kids(i, base).trim_end())).collect();
-            let f = if l.list_type == comrak::nodes::ListType::Ordered { format!("enum(start: {}, ", l.start) } else { "list(".into() };
+            let items: Vec<String> = n
+                .children()
+                .map(|i| format!("[{}]", kids(i, base).trim_end()))
+                .collect();
+            let f = if l.list_type == comrak::nodes::ListType::Ordered {
+                format!("enum(start: {}, ", l.start)
+            } else {
+                "list(".into()
+            };
             *out += &format!("#{f}{})\n\n", items.join(", "));
         }
-        NodeValue::TaskItem(t) => *out += &format!("{} {}", if t.symbol.is_some() { "☑" } else { "☐" }, kids(n, base)),
+        NodeValue::TaskItem(t) => {
+            *out += &format!(
+                "{} {}",
+                if t.symbol.is_some() { "☑" } else { "☐" },
+                kids(n, base)
+            )
+        }
         NodeValue::Table(t) => {
             let mut cells = vec![];
             for (ri, row) in n.children().enumerate() {
                 for c in row.children() {
                     let k = kids(c, base);
-                    cells.push(if ri == 0 { format!("[#strong[{k}]]") } else { format!("[{k}]") });
+                    cells.push(if ri == 0 {
+                        format!("[#strong[{k}]]")
+                    } else {
+                        format!("[{k}]")
+                    });
                 }
             }
-            *out += &format!("#table(columns: {}, stroke: 0.5pt + gray, inset: 5pt, {})\n\n", t.num_columns, cells.join(", "));
+            *out += &format!(
+                "#table(columns: {}, stroke: 0.5pt + gray, inset: 5pt, {})\n\n",
+                t.num_columns,
+                cells.join(", ")
+            );
         }
         NodeValue::BlockQuote => *out += &format!("#quote(block: true)[{}]\n\n", kids(n, base)),
         NodeValue::ThematicBreak(_) => *out += "#line(length: 100%)\n\n",
         NodeValue::DescriptionItem(_) => {
-            let parts: Vec<String> = n.children().map(|c| kids(c, base).trim().to_string()).collect();
-            *out += &format!("#strong[{}]: {}\n\n", parts.first().cloned().unwrap_or_default(), parts[1..].join(" "));
+            let parts: Vec<String> = n
+                .children()
+                .map(|c| kids(c, base).trim().to_string())
+                .collect();
+            *out += &format!(
+                "#strong[{}]: {}\n\n",
+                parts.first().cloned().unwrap_or_default(),
+                parts[1..].join(" ")
+            );
         }
-        NodeValue::HtmlBlock(_) | NodeValue::HtmlInline(_) | NodeValue::Image(_) => *out += &kids(n, base),
+        NodeValue::HtmlBlock(_) | NodeValue::HtmlInline(_) | NodeValue::Image(_) => {
+            *out += &kids(n, base)
+        }
         _ => *out += &kids(n, base),
     }
 }
@@ -141,12 +225,18 @@ fn typ<'a>(n: &'a AstNode<'a>, out: &mut String, base: usize) {
 /// Width and height from an SVG's viewBox.
 fn svg_size(svg: &str) -> Option<(f64, f64)> {
     let vb = svg.split("viewBox=\"").nth(1)?.split('"').next()?;
-    let v: Vec<f64> = vb.split([' ', ',']).filter_map(|x| x.parse().ok()).collect();
+    let v: Vec<f64> = vb
+        .split([' ', ','])
+        .filter_map(|x| x.parse().ok())
+        .collect();
     (v.len() == 4).then(|| (v[2], v[3]))
 }
 
+/// (file name, bytes) of a diagram the Typst source embeds.
+type SvgFile = (String, Vec<u8>);
+
 /// Typst source for the whole document, plus the diagram SVG files it embeds.
-pub fn typst_source(doc: &Doc) -> Result<(String, Vec<(String, Vec<u8>)>)> {
+pub fn typst_source(doc: &Doc) -> Result<(String, Vec<SvgFile>)> {
     let name = project_name(doc)?;
     let mut files = vec![];
     let mut t = String::from(
@@ -158,8 +248,16 @@ pub fn typst_source(doc: &Doc) -> Result<(String, Vec<(String, Vec<u8>)>)> {
         ts(&name)
     );
     for s in &doc.file.sections {
-        let level = if s.num.is_empty() { 1 } else { 1 + s.num.matches('.').count() };
-        let head = if s.num.is_empty() { s.title.clone() } else { format!("{} {}", s.num, s.title) };
+        let level = if s.num.is_empty() {
+            1
+        } else {
+            1 + s.num.matches('.').count()
+        };
+        let head = if s.num.is_empty() {
+            s.title.clone()
+        } else {
+            format!("{} {}", s.num, s.title)
+        };
         t += &format!("#heading(level: {level})[{}]\n\n", ts(&head));
         for id in &s.blocks {
             let b = doc.block(id)?;
@@ -180,7 +278,13 @@ pub fn typst_source(doc: &Doc) -> Result<(String, Vec<(String, Vec<u8>)>)> {
                     }
                     Err(e) => t += &format!("#text(fill: red)[{}]\n\n", ts(&e.to_string())),
                 },
-                "code" => t += &format!("#raw(block: true, lang: {}, {})\n\n", lit(b.lang.as_deref().unwrap_or("")), lit(b.content.trim_end())),
+                "code" => {
+                    t += &format!(
+                        "#raw(block: true, lang: {}, {})\n\n",
+                        lit(b.lang.as_deref().unwrap_or("")),
+                        lit(b.content.trim_end())
+                    )
+                }
                 _ => t += &md_typst(&b.content, level),
             }
         }
@@ -194,9 +298,16 @@ pub fn export_pdf(doc: &Doc) -> Result<Vec<u8>> {
     let engine = TypstEngine::builder()
         .main_file(("main.typ", src))
         .with_static_file_resolver(files.iter().map(|(n, b)| (n.as_str(), b.clone())))
-        .search_fonts_with(TypstKitFontOptions::default().include_system_fonts(false).include_embedded_fonts(true))
+        .search_fonts_with(
+            TypstKitFontOptions::default()
+                .include_system_fonts(false)
+                .include_embedded_fonts(true),
+        )
         .build();
-    let doc = engine.compile().output.map_err(|e| anyhow!("Typst could not compile the document: {e:?}"))?;
+    let doc = engine
+        .compile()
+        .output
+        .map_err(|e| anyhow!("Typst could not compile the document: {e:?}"))?;
     typst_pdf::pdf(&doc, &Default::default()).map_err(|e| anyhow!("PDF export failed: {e:?}"))
 }
 
@@ -206,8 +317,14 @@ mod tests {
 
     #[test]
     fn markdown_to_typst_keeps_text_safe() {
-        let t = md_typst("# Title\n\nUse `#x` and *em* with ==mark== and \"quotes\".\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- one\n- two\n", 1);
-        assert!(t.contains("#heading(level: 2, outlined: false)[#\"Title\"]"), "{t}");
+        let t = md_typst(
+            "# Title\n\nUse `#x` and *em* with ==mark== and \"quotes\".\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- one\n- two\n",
+            1,
+        );
+        assert!(
+            t.contains("#heading(level: 2, outlined: false)[#\"Title\"]"),
+            "{t}"
+        );
         assert!(t.contains("#raw(\"#x\")"), "{t}");
         assert!(t.contains("#highlight[#\"mark\"]"), "{t}");
         assert!(t.contains("\\\"quotes\\\".\""), "{t}");
@@ -217,7 +334,17 @@ mod tests {
 
     #[test]
     fn raw_html_is_not_rendered() {
-        let b = Block { id: "blk_1".into(), section: "s1".into(), render_as: "prose".into(), lang: None, cites: vec![], origin: "agent".into(), rev: 1, generator: None, content: "<script>alert(1)</script>\n\nSay ==hi==".into() };
+        let b = Block {
+            id: "blk_1".into(),
+            section: "s1".into(),
+            render_as: "prose".into(),
+            lang: None,
+            cites: vec![],
+            origin: "agent".into(),
+            rev: 1,
+            generator: None,
+            content: "<script>alert(1)</script>\n\nSay ==hi==".into(),
+        };
         let h = block_html(&b);
         assert!(!h.contains("<script>"), "{h}");
         assert!(h.contains("<mark>hi</mark>"), "{h}");

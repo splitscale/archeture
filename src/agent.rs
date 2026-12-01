@@ -36,10 +36,19 @@ pub fn display_name(agent: &str) -> &str {
 /// Finds an agent CLI. Apps started from a desktop menu often lack the shell's PATH,
 /// so the usual user install folders are tried after PATH.
 fn find_exe(name: &str) -> std::path::PathBuf {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
-        .chain([home.join(".local/bin"), home.join(".claude/local"), home.join(".npm-global/bin"), home.join(".bun/bin"), "/usr/local/bin".into(), "/opt/homebrew/bin".into()])
+        .chain([
+            home.join(".local/bin"),
+            home.join(".claude/local"),
+            home.join(".npm-global/bin"),
+            home.join(".bun/bin"),
+            "/usr/local/bin".into(),
+            "/opt/homebrew/bin".into(),
+        ])
         .map(|d| d.join(name))
         .find(|p| p.is_file())
         .unwrap_or_else(|| name.into())
@@ -48,14 +57,35 @@ fn find_exe(name: &str) -> std::path::PathBuf {
 /// Adapter: one command line for each agent CLI.
 pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>) -> Result<Command> {
     let exe = std::env::current_exe()?;
-    let (exe, dir) = (exe.to_string_lossy().into_owned(), project.to_string_lossy().into_owned());
+    let (exe, dir) = (
+        exe.to_string_lossy().into_owned(),
+        project.to_string_lossy().into_owned(),
+    );
     let mut c = match agent {
         "claude" => {
-            let mcp = json!({"mcpServers": {"archeture": {"command": exe, "args": ["-C", dir, "mcp"]}}}).to_string();
+            let mcp =
+                json!({"mcpServers": {"archeture": {"command": exe, "args": ["-C", dir, "mcp"]}}})
+                    .to_string();
             let mut c = Command::new(find_exe("claude"));
-            c.args(["-p", prompt, "--output-format", "stream-json", "--verbose", "--mcp-config", &mcp, "--strict-mcp-config"]);
+            c.args([
+                "-p",
+                prompt,
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--mcp-config",
+                &mcp,
+                "--strict-mcp-config",
+            ]);
             // No built-in tools: the agent gets facts from the graph tools only.
-            c.args(["--tools", "", "--allowedTools", "mcp__archeture", "--append-system-prompt", SYSTEM_PROMPT]);
+            c.args([
+                "--tools",
+                "",
+                "--allowedTools",
+                "mcp__archeture",
+                "--append-system-prompt",
+                SYSTEM_PROMPT,
+            ]);
             if let Some(r) = resume {
                 c.args(["--resume", r]);
             }
@@ -70,20 +100,34 @@ pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>) 
             let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
             c.args(["--json", "--skip-git-repo-check", "-s", "read-only"]);
             c.args(["-c", &format!("mcp_servers.archeture.command={}", q(&exe))]);
-            c.args(["-c", &format!("mcp_servers.archeture.args=[\"-C\",{},\"mcp\"]", q(&dir))]);
+            c.args([
+                "-c",
+                &format!("mcp_servers.archeture.args=[\"-C\",{},\"mcp\"]", q(&dir)),
+            ]);
             c.arg(format!("{SYSTEM_PROMPT}\n\n{prompt}"));
             c
         }
-        a => bail!("Agent {a} is not supported. Set agent = \"claude\" or \"codex\" in .archeture/config.toml."),
+        a => bail!(
+            "Agent {a} is not supported. Set agent = \"claude\" or \"codex\" in .archeture/config.toml."
+        ),
     };
-    c.current_dir(project).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.current_dir(project)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     Ok(c)
 }
 
 /// The message plus the user's selection.
 pub fn prompt(message: &str, ctx: &Value) -> String {
-    let empty = ctx["blocks"].as_array().is_none_or(Vec::is_empty) && ctx["text"].as_array().is_none_or(Vec::is_empty) && ctx["caret"].is_null();
-    if empty { message.to_string() } else { format!("{message}\n\nSelection (also from get_context):\n{ctx}") }
+    let empty = ctx["blocks"].as_array().is_none_or(Vec::is_empty)
+        && ctx["text"].as_array().is_none_or(Vec::is_empty)
+        && ctx["caret"].is_null();
+    if empty {
+        message.to_string()
+    } else {
+        format!("{message}\n\nSelection (also from get_context):\n{ctx}")
+    }
 }
 
 fn short_tool(name: &str) -> String {
@@ -93,14 +137,20 @@ fn short_tool(name: &str) -> String {
 fn result_text(c: &Value) -> String {
     match c {
         Value::String(s) => s.clone(),
-        Value::Array(a) => a.iter().filter_map(|x| x["text"].as_str()).collect::<Vec<_>>().join("\n"),
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|x| x["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
         _ => String::new(),
     }
 }
 
 /// One line of agent output to zero or more chat events.
 pub fn normalize(agent: &str, line: &str) -> Vec<Value> {
-    let Ok(v) = serde_json::from_str::<Value>(line) else { return vec![] };
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return vec![];
+    };
     let mut out = vec![];
     if agent == "codex" {
         let item = &v["item"];
@@ -141,8 +191,17 @@ pub type Handle = Arc<Mutex<Option<Child>>>;
 
 /// Starts the command and calls `on_event` for each event from a reader thread.
 /// Always ends with one "done" event.
-pub fn run(agent: &str, mut cmd: Command, on_event: impl Fn(Value) + Send + 'static) -> Result<Handle> {
-    let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("Could not start {}: {e}. Install it or change agent in .archeture/config.toml.", display_name(agent)))?;
+pub fn run(
+    agent: &str,
+    mut cmd: Command,
+    on_event: impl Fn(Value) + Send + 'static,
+) -> Result<Handle> {
+    let mut child = cmd.spawn().map_err(|e| {
+        anyhow::anyhow!(
+            "Could not start {}: {e}. Install it or change agent in .archeture/config.toml.",
+            display_name(agent)
+        )
+    })?;
     let stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let handle: Handle = Arc::new(Mutex::new(Some(child)));
@@ -163,9 +222,19 @@ pub fn run(agent: &str, mut cmd: Command, on_event: impl Fn(Value) + Send + 'sta
         let status = h.lock().unwrap().take().and_then(|mut c| c.wait().ok());
         if !done {
             let err = err.join().unwrap_or_default();
-            let tail: String = err.lines().rev().take(5).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+            let tail: String = err
+                .lines()
+                .rev()
+                .take(5)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join("\n");
             let ok = status.is_some_and(|s| s.success());
-            on_event(json!({"kind": "done", "ok": ok, "text": if ok { String::new() } else if tail.is_empty() { "Stopped.".into() } else { tail }}));
+            on_event(
+                json!({"kind": "done", "ok": ok, "text": if ok { String::new() } else if tail.is_empty() { "Stopped.".into() } else { tail }}),
+            );
         }
     });
     Ok(handle)
@@ -184,13 +253,22 @@ mod tests {
 
     #[test]
     fn claude_stream_maps_to_events() {
-        let e = normalize("claude", r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hi"},{"type":"tool_use","id":"t1","name":"mcp__archeture__get_outline","input":{}}]}}"#);
+        let e = normalize(
+            "claude",
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hi"},{"type":"tool_use","id":"t1","name":"mcp__archeture__get_outline","input":{}}]}}"#,
+        );
         assert_eq!(e[0]["text"], "Hi");
         assert_eq!(e[1]["name"], "get_outline");
-        let e = normalize("claude", r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"ok"}]}]}}"#);
+        let e = normalize(
+            "claude",
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":"ok"}]}]}}"#,
+        );
         assert_eq!(e[0]["ok"], true);
         assert_eq!(e[0]["text"], "ok");
-        let e = normalize("codex", r#"{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"Done"}}"#);
+        let e = normalize(
+            "codex",
+            r#"{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"Done"}}"#,
+        );
         assert_eq!(e[0]["text"], "Done");
     }
 }

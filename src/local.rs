@@ -45,7 +45,9 @@ pub struct Local {
 }
 
 pub fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 pub fn rand_hex() -> String {
@@ -57,7 +59,9 @@ fn data_dir() -> PathBuf {
     if cfg!(windows) {
         env("APPDATA").unwrap_or_default()
     } else if cfg!(target_os = "macos") {
-        env("HOME").unwrap_or_default().join("Library/Application Support")
+        env("HOME")
+            .unwrap_or_default()
+            .join("Library/Application Support")
     } else {
         env("XDG_DATA_HOME").unwrap_or_else(|| env("HOME").unwrap_or_default().join(".local/share"))
     }
@@ -70,15 +74,23 @@ impl Local {
         for b in root.to_string_lossy().bytes() {
             h = (h ^ u64::from(b)).wrapping_mul(0x100000001b3);
         }
-        let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let dir = data_dir().join("archeture").join(format!("{name}-{h:016x}"));
+        let name = root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let dir = data_dir()
+            .join("archeture")
+            .join(format!("{name}-{h:016x}"));
         fs::create_dir_all(dir.join("comments"))?;
         fs::create_dir_all(dir.join("sessions"))?;
         Ok(Local { dir })
     }
 
     pub fn context(&self) -> Value {
-        fs::read_to_string(self.dir.join("context.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| serde_json::json!({"blocks": [], "text": [], "caret": null}))
+        fs::read_to_string(self.dir.join("context.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| serde_json::json!({"blocks": [], "text": [], "caret": null}))
     }
 
     pub fn set_context(&self, ctx: &Value) -> Result<()> {
@@ -103,14 +115,24 @@ impl Local {
     }
 
     pub fn thread(&self, id: &str) -> Result<Thread> {
-        Ok(serde_json::from_str(&fs::read_to_string(self.thread_path(id)?).map_err(|_| anyhow!("Thread {id} does not exist."))?)?)
+        Ok(serde_json::from_str(
+            &fs::read_to_string(self.thread_path(id)?)
+                .map_err(|_| anyhow!("Thread {id} does not exist."))?,
+        )?)
     }
 
     pub fn save_thread(&self, t: &Thread) -> Result<()> {
         atomic_write(&self.thread_path(&t.id)?, &serde_json::to_string_pretty(t)?)
     }
 
-    pub fn add_thread(&self, block: &str, quote: &str, start: Option<usize>, end: Option<usize>, text: &str) -> Result<Thread> {
+    pub fn add_thread(
+        &self,
+        block: &str,
+        quote: &str,
+        start: Option<usize>,
+        end: Option<usize>,
+        text: &str,
+    ) -> Result<Thread> {
         let t = Thread {
             id: format!("c_{}", rand_hex()),
             block: block.into(),
@@ -119,7 +141,11 @@ impl Local {
             end,
             to_agent: false,
             resolved: false,
-            messages: vec![Message { author: "you".into(), text: text.into(), at: now() }],
+            messages: vec![Message {
+                author: "you".into(),
+                text: text.into(),
+                at: now(),
+            }],
         };
         self.save_thread(&t)?;
         Ok(t)
@@ -127,13 +153,20 @@ impl Local {
 
     pub fn reply(&self, id: &str, author: &str, text: &str) -> Result<Thread> {
         let mut t = self.thread(id)?;
-        t.messages.push(Message { author: author.into(), text: text.into(), at: now() });
+        t.messages.push(Message {
+            author: author.into(),
+            text: text.into(),
+            at: now(),
+        });
         self.save_thread(&t)?;
         Ok(t)
     }
 
     pub fn pending_line(&self) -> String {
-        let n = self.threads().map(|t| t.iter().filter(|t| t.pending()).count()).unwrap_or(0);
+        let n = self
+            .threads()
+            .map(|t| t.iter().filter(|t| t.pending()).count())
+            .unwrap_or(0);
         format!("[{n} user comment(s) wait for the agent. Read them with get_comments.]")
     }
 
@@ -143,12 +176,19 @@ impl Local {
 
     pub fn append_event(&self, sid: &str, ev: &Value) -> Result<()> {
         use std::io::Write;
-        let mut f = fs::OpenOptions::new().create(true).append(true).open(self.session_path(sid))?;
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.session_path(sid))?;
         writeln!(f, "{ev}")?;
         Ok(())
     }
 
     pub fn events(&self, sid: &str) -> Vec<Value> {
-        fs::read_to_string(self.session_path(sid)).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+        fs::read_to_string(self.session_path(sid))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect()
     }
 }

@@ -60,7 +60,11 @@ const OUTLINE: &[(&str, &str, &[&str])] = &[
     ("1", "Introduction", &[]),
     ("1.1", "Purpose", &["prose"]),
     ("1.2", "Scope", &["prose"]),
-    ("1.3", "Definitions, acronyms and abbreviations", &["deflist"]),
+    (
+        "1.3",
+        "Definitions, acronyms and abbreviations",
+        &["deflist"],
+    ),
     ("1.4", "References", &["prose"]),
     ("2", "Stakeholders and concerns", &["table"]),
     ("3", "Architecture viewpoints", &["table"]),
@@ -134,9 +138,16 @@ impl Doc {
             &dir.join("config.toml"),
             "# Agent CLI that archeture starts for a chat: \"claude\" or \"codex\".\nagent = \"claude\"\n",
         )?;
-        let mut doc = Doc { dir, file: DocFile::default() };
+        let mut doc = Doc {
+            dir,
+            file: DocFile::default(),
+        };
         for (num, title, types) in OUTLINE {
-            let id = if num.is_empty() { "meta".to_string() } else { format!("s{num}") };
+            let id = if num.is_empty() {
+                "meta".to_string()
+            } else {
+                format!("s{num}")
+            };
             doc.file.sections.push(Section {
                 id: id.clone(),
                 num: num.to_string(),
@@ -150,7 +161,11 @@ impl Doc {
                     ("3", _) => VIEWPOINTS.to_string(),
                     _ => String::new(),
                 };
-                let origin = if content.is_empty() { "agent" } else { "generated:init" };
+                let origin = if content.is_empty() {
+                    "agent"
+                } else {
+                    "generated:init"
+                };
                 doc.new_block(&id, t, content, origin)?;
             }
         }
@@ -159,7 +174,10 @@ impl Doc {
     }
 
     pub fn save(&self) -> Result<()> {
-        atomic_write(&self.dir.join("doc.json"), &serde_json::to_string_pretty(&self.file)?)
+        atomic_write(
+            &self.dir.join("doc.json"),
+            &serde_json::to_string_pretty(&self.file)?,
+        )
     }
 
     pub fn section(&self, id: &str) -> Result<&Section> {
@@ -180,8 +198,12 @@ impl Doc {
         }
         let raw = fs::read_to_string(self.block_path(id))
             .with_context(|| format!("Block {id} does not exist."))?;
-        let rest = raw.strip_prefix("+++\n").ok_or_else(|| anyhow!("Block {id} has no front matter."))?;
-        let (front, body) = rest.split_once("+++\n").ok_or_else(|| anyhow!("Block {id} has no front matter end."))?;
+        let rest = raw
+            .strip_prefix("+++\n")
+            .ok_or_else(|| anyhow!("Block {id} has no front matter."))?;
+        let (front, body) = rest
+            .split_once("+++\n")
+            .ok_or_else(|| anyhow!("Block {id} has no front matter end."))?;
         let mut b: Block = toml::from_str(front)?;
         b.content = body.strip_prefix('\n').unwrap_or(body).to_string();
         Ok(b)
@@ -193,12 +215,21 @@ impl Doc {
     }
 
     /// Adds a block at the end of a section and saves both.
-    pub fn new_block(&mut self, section: &str, render_as: &str, content: String, origin: &str) -> Result<Block> {
+    pub fn new_block(
+        &mut self,
+        section: &str,
+        render_as: &str,
+        content: String,
+        origin: &str,
+    ) -> Result<Block> {
         check_render_type(render_as)?;
         let sid = self.section(section)?.id.clone();
         let id = loop {
             // ponytail: 4 hex digits as in the plan, about 65k IDs. Widen if a project gets near that.
-            let id = format!("blk_{:04x}", RandomState::new().build_hasher().finish() & 0xffff);
+            let id = format!(
+                "blk_{:04x}",
+                RandomState::new().build_hasher().finish() & 0xffff
+            );
             if !self.block_path(&id).exists() && !self.file.deleted.contains(&id) {
                 break id;
             }
@@ -215,13 +246,25 @@ impl Doc {
             content,
         };
         self.save_block(&b)?;
-        self.file.sections.iter_mut().find(|s| s.id == sid).unwrap().blocks.push(id);
+        self.file
+            .sections
+            .iter_mut()
+            .find(|s| s.id == sid)
+            .unwrap()
+            .blocks
+            .push(id);
         self.save()?;
         Ok(b)
     }
 
     /// Changes one block. `rev` must match the stored rev, or the call fails with the current content.
-    pub fn write(&self, id: &str, rev: Option<u64>, origin: &str, f: impl FnOnce(&mut Block) -> Result<()>) -> Result<Block> {
+    pub fn write(
+        &self,
+        id: &str,
+        rev: Option<u64>,
+        origin: &str,
+        f: impl FnOnce(&mut Block) -> Result<()>,
+    ) -> Result<Block> {
         let mut b = self.block(id)?;
         if let Some(r) = rev
             && r != b.rev
@@ -240,19 +283,47 @@ impl Doc {
     }
 
     /// Adds a section after the last section under `parent`, with one block.
-    pub fn create_section(&mut self, parent: &str, title: &str, render_as: &str) -> Result<(Section, Block)> {
+    pub fn create_section(
+        &mut self,
+        parent: &str,
+        title: &str,
+        render_as: &str,
+    ) -> Result<(Section, Block)> {
         check_render_type(render_as)?;
         let p = self.section(parent)?.clone();
         let prefix = format!("{}.", p.num);
         let kids: Vec<usize> = (0..self.file.sections.len())
             .filter(|&i| self.file.sections[i].num.starts_with(&prefix))
             .collect();
-        let direct = kids.iter().filter(|&&i| !self.file.sections[i].num[prefix.len()..].contains('.')).count();
+        let direct = kids
+            .iter()
+            .filter(|&&i| !self.file.sections[i].num[prefix.len()..].contains('.'))
+            .count();
         let num = format!("{prefix}{}", direct + 1);
-        let at = kids.last().map_or_else(|| self.file.sections.iter().position(|s| s.id == p.id).unwrap(), |&i| i) + 1;
-        let s = Section { id: format!("s{num}"), num, title: title.into(), required: false, blocks: vec![] };
+        let at = kids.last().map_or_else(
+            || {
+                self.file
+                    .sections
+                    .iter()
+                    .position(|s| s.id == p.id)
+                    .unwrap()
+            },
+            |&i| i,
+        ) + 1;
+        let s = Section {
+            id: format!("s{num}"),
+            num,
+            title: title.into(),
+            required: false,
+            blocks: vec![],
+        };
         self.file.sections.insert(at, s);
-        let b = self.new_block(&format!("s{prefix}{}", direct + 1), render_as, String::new(), "agent")?;
+        let b = self.new_block(
+            &format!("s{prefix}{}", direct + 1),
+            render_as,
+            String::new(),
+            "agent",
+        )?;
         Ok((self.section(&b.section)?.clone(), b))
     }
 
@@ -271,7 +342,9 @@ impl Doc {
         let sid = self.section(section)?.id.clone();
         self.file.sections[si].blocks.remove(bi);
         let s = self.file.sections.iter_mut().find(|s| s.id == sid).unwrap();
-        let at = before.and_then(|b| s.blocks.iter().position(|x| x == b)).unwrap_or(s.blocks.len());
+        let at = before
+            .and_then(|b| s.blocks.iter().position(|x| x == b))
+            .unwrap_or(s.blocks.len());
         s.blocks.insert(at, id.into());
         self.save()?;
         let mut b = self.block(id)?;
@@ -350,8 +423,16 @@ impl Doc {
             .unwrap_or_default();
         md += &format!("# Software Architecture Document: {project}\n\n");
         for s in &self.file.sections {
-            let level = if s.num.is_empty() { 2 } else { 2 + s.num.matches('.').count() };
-            let head = if s.num.is_empty() { s.title.clone() } else { format!("{} {}", s.num, s.title) };
+            let level = if s.num.is_empty() {
+                2
+            } else {
+                2 + s.num.matches('.').count()
+            };
+            let head = if s.num.is_empty() {
+                s.title.clone()
+            } else {
+                format!("{} {}", s.num, s.title)
+            };
             md += &format!("{} {head}\n\n", "#".repeat(level));
             for id in &s.blocks {
                 let b = self.block(id)?;
@@ -361,7 +442,11 @@ impl Doc {
                 md += &format!("<!-- {} -->\n", b.id);
                 md += &match b.render_as.as_str() {
                     "diagram" | "sequence" => format!("```mermaid\n{}\n```", b.content.trim_end()),
-                    "code" => format!("```{}\n{}\n```", b.lang.as_deref().unwrap_or(""), b.content.trim_end()),
+                    "code" => format!(
+                        "```{}\n{}\n```",
+                        b.lang.as_deref().unwrap_or(""),
+                        b.content.trim_end()
+                    ),
                     _ => b.content.trim_end().to_string(),
                 };
                 md += "\n\n";
@@ -373,20 +458,39 @@ impl Doc {
     /// Finds views without a viewpoint, stale cites, empty required sections and broken diagrams.
     pub fn validate(&self, graph_ids: &HashSet<String>) -> Result<Vec<String>> {
         let mut issues = vec![];
-        let viewpoints = self.section("3")?.blocks.iter().map(|id| self.block(id).map(|b| b.content)).collect::<Result<String>>()?;
+        let viewpoints = self
+            .section("3")?
+            .blocks
+            .iter()
+            .map(|id| self.block(id).map(|b| b.content))
+            .collect::<Result<String>>()?;
         for s in &self.file.sections {
             if s.num.starts_with("4.") && !viewpoints.contains(&format!("{} {}", s.num, s.title)) {
-                issues.push(format!("§{} {}: no viewpoint in §3 names this view.", s.num, s.title));
+                issues.push(format!(
+                    "§{} {}: no viewpoint in §3 names this view.",
+                    s.num, s.title
+                ));
             }
-            let blocks: Vec<Block> = s.blocks.iter().map(|id| self.block(id)).collect::<Result<_>>()?;
+            let blocks: Vec<Block> = s
+                .blocks
+                .iter()
+                .map(|id| self.block(id))
+                .collect::<Result<_>>()?;
             if s.required && blocks.iter().all(|b| b.content.trim().is_empty()) {
-                issues.push(format!("§{} {}: required section is empty.", s.num, s.title));
+                issues.push(format!(
+                    "§{} {}: required section is empty.",
+                    s.num, s.title
+                ));
             }
             for b in &blocks {
                 for c in b.cites.iter().filter(|c| !graph_ids.contains(*c)) {
-                    issues.push(format!("{} (§{}): cite {c} is not in the graph.", b.id, s.num));
+                    issues.push(format!(
+                        "{} (§{}): cite {c} is not in the graph.",
+                        b.id, s.num
+                    ));
                 }
-                if matches!(b.render_as.as_str(), "diagram" | "sequence") && !b.content.trim().is_empty()
+                if matches!(b.render_as.as_str(), "diagram" | "sequence")
+                    && !b.content.trim().is_empty()
                     && let Err(e) = crate::graph::check_mermaid(&b.content)
                 {
                     issues.push(format!("{} (§{}): {e}", b.id, s.num));
@@ -401,7 +505,10 @@ pub fn check_render_type(t: &str) -> Result<()> {
     if RENDER_TYPES.contains(&t) {
         Ok(())
     } else {
-        bail!("Render type {t} is not valid. Use one of: {}.", RENDER_TYPES.join(", "))
+        bail!(
+            "Render type {t} is not valid. Use one of: {}.",
+            RENDER_TYPES.join(", ")
+        )
     }
 }
 
@@ -419,7 +526,10 @@ pub fn utf16_to_byte(s: &str, n: usize) -> usize {
 
 /// Wraps a range (UTF-16 offsets) in `==` highlight marks.
 pub fn highlight(content: &str, start: usize, end: usize) -> String {
-    let (a, b) = (utf16_to_byte(content, start.min(end)), utf16_to_byte(content, start.max(end)));
+    let (a, b) = (
+        utf16_to_byte(content, start.min(end)),
+        utf16_to_byte(content, start.max(end)),
+    );
     format!("{}=={}=={}", &content[..a], &content[a..b], &content[b..])
 }
 
@@ -428,7 +538,10 @@ pub fn md_table(rows: &[Vec<String>]) -> String {
     let esc = |c: &String| c.replace('|', "\\|").replace('\n', " ");
     let mut out = String::new();
     for (i, r) in rows.iter().enumerate() {
-        out += &format!("| {} |\n", r.iter().map(esc).collect::<Vec<_>>().join(" | "));
+        out += &format!(
+            "| {} |\n",
+            r.iter().map(esc).collect::<Vec<_>>().join(" | ")
+        );
         if i == 0 {
             out += &format!("|{}\n", " --- |".repeat(r.len()));
         }
@@ -455,7 +568,8 @@ mod tests {
     use super::*;
 
     fn tmp_doc(name: &str) -> Doc {
-        let root = std::env::temp_dir().join(format!("archeture-test-{name}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("archeture-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         Doc::init(&root, &[("Project".into(), "demo".into())]).unwrap()
@@ -471,11 +585,28 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        doc.create_section("4", "Deployment view", "diagram").unwrap();
+        doc.create_section("4", "Deployment view", "diagram")
+            .unwrap();
         let doc = Doc::open(doc.project_root()).unwrap();
         let md = doc.export_md().unwrap();
-        let heads: Vec<String> = md.lines().skip(1).filter(|l| l.starts_with("##")).map(|l| l.trim_start_matches('#').trim().to_string()).collect();
-        let want: Vec<String> = doc.file.sections.iter().map(|s| if s.num.is_empty() { s.title.clone() } else { format!("{} {}", s.num, s.title) }).collect();
+        let heads: Vec<String> = md
+            .lines()
+            .skip(1)
+            .filter(|l| l.starts_with("##"))
+            .map(|l| l.trim_start_matches('#').trim().to_string())
+            .collect();
+        let want: Vec<String> = doc
+            .file
+            .sections
+            .iter()
+            .map(|s| {
+                if s.num.is_empty() {
+                    s.title.clone()
+                } else {
+                    format!("{} {}", s.num, s.title)
+                }
+            })
+            .collect();
         assert_eq!(heads, want);
         assert!(want.contains(&"4.10 Deployment view".to_string()));
         assert!(md.contains(&format!("<!-- {id} -->\nExplains the system.")));
@@ -491,8 +622,17 @@ mod tests {
     fn stale_rev_is_refused() {
         let doc = tmp_doc("rev");
         let id = doc.section("1.2").unwrap().blocks[0].clone();
-        doc.write(&id, Some(1), "user", |b| { b.content = "a".into(); Ok(()) }).unwrap();
-        let err = doc.write(&id, Some(1), "agent", |b| { b.content = "b".into(); Ok(()) }).unwrap_err();
+        doc.write(&id, Some(1), "user", |b| {
+            b.content = "a".into();
+            Ok(())
+        })
+        .unwrap();
+        let err = doc
+            .write(&id, Some(1), "agent", |b| {
+                b.content = "b".into();
+                Ok(())
+            })
+            .unwrap_err();
         assert!(err.to_string().contains("Current content:\na"));
     }
 }

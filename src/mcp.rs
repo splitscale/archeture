@@ -3,8 +3,8 @@
 //! server needs resources, prompts or a second transport.
 
 use crate::doc::{Block, Doc, check_render_type, md_table};
-use crate::local::Local;
 use crate::graph::{Graph, check_mermaid};
+use crate::local::Local;
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -13,46 +13,176 @@ use std::time::SystemTime;
 
 fn tools() -> Value {
     let s = |t: &str, d: &str| json!({"type": t, "description": d});
-    let rev = s("integer", "The block's rev from get_block or get_outline. A stale rev is refused with the current content.");
+    let rev = s(
+        "integer",
+        "The block's rev from get_block or get_outline. A stale rev is refused with the current content.",
+    );
     let id = s("string", "Block ID, for example blk_4f2a");
-    let scope = s("string", "Path prefix to limit the graph, for example src/core/. Empty means the whole repo. For sequence: a method or function ID or name.");
-    let force = s("boolean", "Overwrite a block that the user edited (pinned). Default false.");
+    let scope = s(
+        "string",
+        "Path prefix to limit the graph, for example src/core/. Empty means the whole repo. For sequence: a method or function ID or name.",
+    );
+    let force = s(
+        "boolean",
+        "Overwrite a block that the user edited (pinned). Default false.",
+    );
     let tool = |name: &str, desc: &str, props: Value, req: &[&str]| json!({"name": name, "description": desc, "inputSchema": {"type": "object", "properties": props, "required": req}});
     json!([
-        tool("get_outline", "Sections, block IDs, render types, revs and status (empty, draft, stale).", json!({}), &[]),
-        tool("get_block", "Block content, render type, cites, origin and rev.", json!({"id": id}), &["id"]),
-        tool("query_graph", "Token-budgeted slice of the code graph that matches a question. Use it in place of reading source files.", json!({"question": s("string", "Words to match against symbol names and paths"), "budget": s("integer", "Token budget, default 2000")}), &["question"]),
-        tool("get_node", "Symbol details: file, line, callers, callees, defines, uses.", json!({"id": s("string", "Node ID from query_graph")}), &["id"]),
-        tool("generate_diagram", "Builds Mermaid from the graph and stores it in the block. Kinds: context (system, users, external packages), component, dependency, class (UML: interfaces, generalization, realization, association), sequence, dfd (data flow with trust boundary).", json!({"block_id": id, "kind": s("string", "context | component | dependency | class | sequence | dfd"), "scope": scope, "force": force}), &["block_id", "kind"]),
-        tool("generate_table", "Builds a table from the graph and stores it in the block. Kinds: module, interfaces, stride (STRIDE per DFD element), assets, traceability (§2 concerns against sections and components).", json!({"block_id": id, "kind": s("string", "module | interfaces | stride | assets | traceability"), "scope": scope, "force": force}), &["block_id", "kind"]),
-        tool("create_section", "Adds a numbered subsection under a parent section, with one empty block.", json!({"parent": s("string", "Parent section number or ID, for example 4"), "title": s("string", "Section title"), "render_as": s("string", "Render type of the first block")}), &["parent", "title", "render_as"]),
-        tool("write_text", "Writes Markdown to a block: replace, append, or insert before a line.", json!({"block_id": id, "rev": rev, "markdown": s("string", "Markdown text"), "mode": s("string", "replace | append | insert. Default replace."), "line": s("integer", "For insert: 1-based line to insert before")}), &["block_id", "rev", "markdown"]),
-        tool("write_diagram", "Stores Mermaid in a block. The source is rendered first and refused if it is not valid.", json!({"block_id": id, "rev": rev, "mermaid": s("string", "Mermaid source")}), &["block_id", "rev", "mermaid"]),
-        tool("write_table", "Stores a table in a block. The first row is the header.", json!({"block_id": id, "rev": rev, "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}}), &["block_id", "rev", "rows"]),
-        tool("write_code", "Stores source code in a block.", json!({"block_id": id, "rev": rev, "lang": s("string", "Language tag"), "src": s("string", "Source code")}), &["block_id", "rev", "lang", "src"]),
-        tool("add_adr", "Adds an architecture decision record as a new block in section 6.", json!({"title": s("string", ""), "status": s("string", "proposed | accepted | superseded"), "context": s("string", ""), "decision": s("string", ""), "rationale": s("string", ""), "consequences": s("string", "")}), &["title", "status", "context", "decision", "rationale", "consequences"]),
-        tool("set_render_type", "Turn into: same content, different render type.", json!({"block_id": id, "rev": rev, "render_as": s("string", crate::doc::RENDER_TYPES.join(" | ").as_str())}), &["block_id", "rev", "render_as"]),
-        tool("add_code_ref", "Records that a block cites a graph node, for stale-cite checks.", json!({"block_id": id, "rev": rev, "node_id": s("string", "Node ID from query_graph")}), &["block_id", "rev", "node_id"]),
-        tool("get_context", "The user's current selection: blocks, text ranges with quotes, caret block, line and column.", json!({}), &[]),
-        tool("get_comments", "Open comment threads, with quotes and messages. Threads with to_agent true are addressed to you.", json!({"block_id": s("string", "Only threads on this block")}), &[]),
-        tool("reply_comment", "Answers a comment in its thread.", json!({"thread_id": s("string", "Thread ID, for example c_1a2b3c4d"), "text": s("string", "Reply text")}), &["thread_id", "text"]),
-        tool("validate", "Finds views without a viewpoint, stale cites, empty required sections and diagrams that do not render.", json!({}), &[]),
+        tool(
+            "get_outline",
+            "Sections, block IDs, render types, revs and status (empty, draft, stale).",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "get_block",
+            "Block content, render type, cites, origin and rev.",
+            json!({"id": id}),
+            &["id"]
+        ),
+        tool(
+            "query_graph",
+            "Token-budgeted slice of the code graph that matches a question. Use it in place of reading source files.",
+            json!({"question": s("string", "Words to match against symbol names and paths"), "budget": s("integer", "Token budget, default 2000")}),
+            &["question"]
+        ),
+        tool(
+            "get_node",
+            "Symbol details: file, line, callers, callees, defines, uses.",
+            json!({"id": s("string", "Node ID from query_graph")}),
+            &["id"]
+        ),
+        tool(
+            "generate_diagram",
+            "Builds Mermaid from the graph and stores it in the block. Kinds: context (system, users, external packages), component, dependency, class (UML: interfaces, generalization, realization, association), sequence, dfd (data flow with trust boundary).",
+            json!({"block_id": id, "kind": s("string", "context | component | dependency | class | sequence | dfd"), "scope": scope, "force": force}),
+            &["block_id", "kind"]
+        ),
+        tool(
+            "generate_table",
+            "Builds a table from the graph and stores it in the block. Kinds: module, interfaces, stride (STRIDE per DFD element), assets, traceability (§2 concerns against sections and components).",
+            json!({"block_id": id, "kind": s("string", "module | interfaces | stride | assets | traceability"), "scope": scope, "force": force}),
+            &["block_id", "kind"]
+        ),
+        tool(
+            "create_section",
+            "Adds a numbered subsection under a parent section, with one empty block.",
+            json!({"parent": s("string", "Parent section number or ID, for example 4"), "title": s("string", "Section title"), "render_as": s("string", "Render type of the first block")}),
+            &["parent", "title", "render_as"]
+        ),
+        tool(
+            "write_text",
+            "Writes Markdown to a block: replace, append, or insert before a line.",
+            json!({"block_id": id, "rev": rev, "markdown": s("string", "Markdown text"), "mode": s("string", "replace | append | insert. Default replace."), "line": s("integer", "For insert: 1-based line to insert before")}),
+            &["block_id", "rev", "markdown"]
+        ),
+        tool(
+            "write_diagram",
+            "Stores Mermaid in a block. The source is rendered first and refused if it is not valid.",
+            json!({"block_id": id, "rev": rev, "mermaid": s("string", "Mermaid source")}),
+            &["block_id", "rev", "mermaid"]
+        ),
+        tool(
+            "write_table",
+            "Stores a table in a block. The first row is the header.",
+            json!({"block_id": id, "rev": rev, "rows": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}}),
+            &["block_id", "rev", "rows"]
+        ),
+        tool(
+            "write_code",
+            "Stores source code in a block.",
+            json!({"block_id": id, "rev": rev, "lang": s("string", "Language tag"), "src": s("string", "Source code")}),
+            &["block_id", "rev", "lang", "src"]
+        ),
+        tool(
+            "add_adr",
+            "Adds an architecture decision record as a new block in section 6.",
+            json!({"title": s("string", ""), "status": s("string", "proposed | accepted | superseded"), "context": s("string", ""), "decision": s("string", ""), "rationale": s("string", ""), "consequences": s("string", "")}),
+            &[
+                "title",
+                "status",
+                "context",
+                "decision",
+                "rationale",
+                "consequences"
+            ]
+        ),
+        tool(
+            "set_render_type",
+            "Turn into: same content, different render type.",
+            json!({"block_id": id, "rev": rev, "render_as": s("string", crate::doc::RENDER_TYPES.join(" | ").as_str())}),
+            &["block_id", "rev", "render_as"]
+        ),
+        tool(
+            "add_code_ref",
+            "Records that a block cites a graph node, for stale-cite checks.",
+            json!({"block_id": id, "rev": rev, "node_id": s("string", "Node ID from query_graph")}),
+            &["block_id", "rev", "node_id"]
+        ),
+        tool(
+            "get_context",
+            "The user's current selection: blocks, text ranges with quotes, caret block, line and column.",
+            json!({}),
+            &[]
+        ),
+        tool(
+            "get_comments",
+            "Open comment threads, with quotes and messages. Threads with to_agent true are addressed to you.",
+            json!({"block_id": s("string", "Only threads on this block")}),
+            &[]
+        ),
+        tool(
+            "reply_comment",
+            "Answers a comment in its thread.",
+            json!({"thread_id": s("string", "Thread ID, for example c_1a2b3c4d"), "text": s("string", "Reply text")}),
+            &["thread_id", "text"]
+        ),
+        tool(
+            "validate",
+            "Finds views without a viewpoint, stale cites, empty required sections and diagrams that do not render.",
+            json!({}),
+            &[]
+        ),
     ])
 }
 
 /// Runs a generate tool into a block and records how to regenerate it.
-pub fn generate(doc: &Doc, g: &Graph, id: &str, tool: &str, kind: &str, scope: &str, force: bool) -> Result<Block> {
+pub fn generate(
+    doc: &Doc,
+    g: &Graph,
+    id: &str,
+    tool: &str,
+    kind: &str,
+    scope: &str,
+    force: bool,
+) -> Result<Block> {
     if doc.block(id)?.origin == "user" && !force {
-        bail!("The user edited {id}, so it is pinned. Ask the user, then call again with force true.");
+        bail!(
+            "The user edited {id}, so it is pinned. Ask the user, then call again with force true."
+        );
     }
     let (content, cites, render) = match tool {
         "generate_diagram" => {
             let (m, c) = g.diagram(kind, scope)?;
             check_mermaid(&m)?;
-            (m, c, if kind == "sequence" { "sequence" } else { "diagram" })
+            (
+                m,
+                c,
+                if kind == "sequence" {
+                    "sequence"
+                } else {
+                    "diagram"
+                },
+            )
         }
-        "generate_table" if kind == "traceability" => (md_table(&traceability(doc, g, scope)?), vec![], "table"),
-        "generate_table" => (md_table(&g.table(kind, scope)?), vec![], if kind == "stride" { "matrix" } else { "table" }),
+        "generate_table" if kind == "traceability" => {
+            (md_table(&traceability(doc, g, scope)?), vec![], "table")
+        }
+        "generate_table" => (
+            md_table(&g.table(kind, scope)?),
+            vec![],
+            if kind == "stride" { "matrix" } else { "table" },
+        ),
         _ => bail!("Generator {tool} does not exist."),
     };
     doc.write(id, None, &format!("generated:{tool}"), |b| {
@@ -66,26 +196,55 @@ pub fn generate(doc: &Doc, g: &Graph, id: &str, tool: &str, kind: &str, scope: &
 
 /// Concerns from the §2 table against the document's sections and the DFD components.
 fn traceability(doc: &Doc, g: &Graph, scope: &str) -> Result<Vec<Vec<String>>> {
-    let s2 = doc.section("2")?.blocks.iter().map(|id| doc.block(id).map(|b| b.content)).collect::<Result<String>>()?;
+    let s2 = doc
+        .section("2")?
+        .blocks
+        .iter()
+        .map(|id| doc.block(id).map(|b| b.content))
+        .collect::<Result<String>>()?;
     let rows: Vec<Vec<String>> = s2
         .lines()
         .filter(|l| l.trim_start().starts_with('|') && !l.contains("---"))
-        .map(|l| l.trim().trim_matches('|').split('|').map(|c| c.trim().to_string()).collect())
+        .map(|l| {
+            l.trim()
+                .trim_matches('|')
+                .split('|')
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
         .collect();
-    let col = rows.first().and_then(|h| h.iter().position(|c| c.to_lowercase().starts_with("concern")));
+    let col = rows.first().and_then(|h| {
+        h.iter()
+            .position(|c| c.to_lowercase().starts_with("concern"))
+    });
     let concerns: Vec<String> = match col {
-        Some(i) => rows[1..].iter().filter_map(|r| r.get(i)).flat_map(|c| c.split(';')).map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect(),
+        Some(i) => rows[1..]
+            .iter()
+            .filter_map(|r| r.get(i))
+            .flat_map(|c| c.split(';'))
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty())
+            .collect(),
         None => vec![],
     };
     if concerns.is_empty() {
-        bail!("§2 has no concerns. Fill the stakeholders and concerns table first (a column named Concerns).");
+        bail!(
+            "§2 has no concerns. Fill the stakeholders and concerns table first (a column named Concerns)."
+        );
     }
     let mut sections = vec![];
     for s in doc.file.sections.iter().filter(|s| !s.num.is_empty()) {
-        let body = s.blocks.iter().map(|id| doc.block(id).map(|b| b.content.to_lowercase())).collect::<Result<String>>()?;
+        let body = s
+            .blocks
+            .iter()
+            .map(|id| doc.block(id).map(|b| b.content.to_lowercase()))
+            .collect::<Result<String>>()?;
         sections.push((format!("{} {}", s.num, s.title), body));
     }
-    let comps = g.dfd(scope).map(|d| [d.procs, d.stores].concat()).unwrap_or_default();
+    let comps = g
+        .dfd(scope)
+        .map(|d| [d.procs, d.stores].concat())
+        .unwrap_or_default();
     Ok(crate::graph::traceability(&concerns, &sections, &comps))
 }
 
@@ -102,7 +261,9 @@ impl Server {
 
     /// Reloads graph.json when `archeture index` rewrote it.
     fn refresh(&mut self, doc: &Doc) -> Result<()> {
-        let m = std::fs::metadata(doc.graph_path()).and_then(|m| m.modified()).ok();
+        let m = std::fs::metadata(doc.graph_path())
+            .and_then(|m| m.modified())
+            .ok();
         if m != self.graph_mtime {
             self.graph = Graph::load(&doc.graph_path(), doc.project_root())?;
             self.graph_mtime = m;
@@ -113,19 +274,39 @@ impl Server {
     fn call(&mut self, name: &str, a: &Value) -> Result<String> {
         let mut doc = Doc::open(&self.start)?;
         self.refresh(&doc)?;
-        let str_ = |k: &str| a[k].as_str().ok_or_else(|| anyhow!("Argument {k} is missing."));
-        let rev = || a["rev"].as_u64().ok_or_else(|| anyhow!("Argument rev is missing. Get it from get_block."));
+        let str_ = |k: &str| {
+            a[k].as_str()
+                .ok_or_else(|| anyhow!("Argument {k} is missing."))
+        };
+        let rev = || {
+            a["rev"]
+                .as_u64()
+                .ok_or_else(|| anyhow!("Argument rev is missing. Get it from get_block."))
+        };
         let done = |b: Block| format!("Stored {} at rev {}.", b.id, b.rev);
         Ok(match name {
             "get_outline" => serde_json::to_string_pretty(&doc.outline(&self.graph.ids())?)?,
             "get_block" => {
                 let b = doc.block(str_("id")?)?;
-                serde_json::to_string_pretty(&json!({"id": b.id, "section": b.section, "render_as": b.render_as, "lang": b.lang, "cites": b.cites, "origin": b.origin, "rev": b.rev, "content": b.content}))?
+                serde_json::to_string_pretty(
+                    &json!({"id": b.id, "section": b.section, "render_as": b.render_as, "lang": b.lang, "cites": b.cites, "origin": b.origin, "rev": b.rev, "content": b.content}),
+                )?
             }
-            "query_graph" => self.graph.query(str_("question")?, a["budget"].as_u64().unwrap_or(2000) as usize),
+            "query_graph" => self.graph.query(
+                str_("question")?,
+                a["budget"].as_u64().unwrap_or(2000) as usize,
+            ),
             "get_node" => serde_json::to_string_pretty(&self.graph.node_detail(str_("id")?)?)?,
             "generate_diagram" | "generate_table" => {
-                let b = generate(&doc, &self.graph, str_("block_id")?, name, str_("kind")?, a["scope"].as_str().unwrap_or(""), a["force"].as_bool().unwrap_or(false))?;
+                let b = generate(
+                    &doc,
+                    &self.graph,
+                    str_("block_id")?,
+                    name,
+                    str_("kind")?,
+                    a["scope"].as_str().unwrap_or(""),
+                    a["force"].as_bool().unwrap_or(false),
+                )?;
                 format!("Stored {} at rev {}.\n\n{}", b.id, b.rev, b.content)
             }
             "get_context" => serde_json::to_string_pretty(&self.local(&doc)?.context())?,
@@ -135,12 +316,18 @@ impl Server {
                 serde_json::to_string_pretty(&t)?
             }
             "reply_comment" => {
-                let t = self.local(&doc)?.reply(str_("thread_id")?, "agent", str_("text")?)?;
+                let t = self
+                    .local(&doc)?
+                    .reply(str_("thread_id")?, "agent", str_("text")?)?;
                 format!("Replied in {} on {}.", t.id, t.block)
             }
             "create_section" => {
-                let (s, b) = doc.create_section(str_("parent")?, str_("title")?, str_("render_as")?)?;
-                format!("Created §{} {} with block {} (rev {}).", s.num, s.title, b.id, b.rev)
+                let (s, b) =
+                    doc.create_section(str_("parent")?, str_("title")?, str_("render_as")?)?;
+                format!(
+                    "Created §{} {} with block {} (rev {}).",
+                    s.num, s.title, b.id, b.rev
+                )
             }
             "write_text" => {
                 let md = str_("markdown")?;
@@ -148,10 +335,14 @@ impl Server {
                 done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
                     b.content = match mode {
                         "replace" => md.to_string(),
-                        "append" => format!("{}\n\n{md}", b.content.trim_end()).trim_start().to_string(),
+                        "append" => format!("{}\n\n{md}", b.content.trim_end())
+                            .trim_start()
+                            .to_string(),
                         "insert" => {
                             let mut lines: Vec<&str> = b.content.lines().collect();
-                            let at = (a["line"].as_u64().unwrap_or(1) as usize).saturating_sub(1).min(lines.len());
+                            let at = (a["line"].as_u64().unwrap_or(1) as usize)
+                                .saturating_sub(1)
+                                .min(lines.len());
                             lines.insert(at, md);
                             lines.join("\n")
                         }
@@ -165,12 +356,18 @@ impl Server {
                 check_mermaid(m)?;
                 done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
                     b.content = m.to_string();
-                    b.render_as = if m.trim_start().starts_with("sequenceDiagram") { "sequence" } else { "diagram" }.into();
+                    b.render_as = if m.trim_start().starts_with("sequenceDiagram") {
+                        "sequence"
+                    } else {
+                        "diagram"
+                    }
+                    .into();
                     Ok(())
                 })?)
             }
             "write_table" => {
-                let rows: Vec<Vec<String>> = serde_json::from_value(a["rows"].clone()).map_err(|_| anyhow!("Argument rows must be an array of string arrays."))?;
+                let rows: Vec<Vec<String>> = serde_json::from_value(a["rows"].clone())
+                    .map_err(|_| anyhow!("Argument rows must be an array of string arrays."))?;
                 done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
                     b.content = md_table(&rows);
                     if !["table", "matrix", "keyvalue"].contains(&b.render_as.as_str()) {
@@ -189,22 +386,39 @@ impl Server {
                 })?)
             }
             "add_adr" => {
-                let blocks = doc.section("6")?.blocks.iter().map(|id| doc.block(id)).collect::<Result<Vec<_>>>()?;
+                let blocks = doc
+                    .section("6")?
+                    .blocks
+                    .iter()
+                    .map(|id| doc.block(id))
+                    .collect::<Result<Vec<_>>>()?;
                 let empty = blocks.iter().find(|b| b.content.trim().is_empty());
                 let md = format!(
                     "### ADR-{:03}: {}\n\n**Status:** {}\n\n**Context:** {}\n\n**Decision:** {}\n\n**Rationale:** {}\n\n**Consequences:** {}\n",
-                    blocks.len() + 1 - usize::from(empty.is_some()), str_("title")?, str_("status")?, str_("context")?, str_("decision")?, str_("rationale")?, str_("consequences")?
+                    blocks.len() + 1 - usize::from(empty.is_some()),
+                    str_("title")?,
+                    str_("status")?,
+                    str_("context")?,
+                    str_("decision")?,
+                    str_("rationale")?,
+                    str_("consequences")?
                 );
                 // The outline starts §6 with one empty ADR block. Fill it before adding more.
                 match empty {
-                    Some(b) => done(doc.write(&b.id, Some(b.rev), "agent", |b| { b.content = md; Ok(()) })?),
+                    Some(b) => done(doc.write(&b.id, Some(b.rev), "agent", |b| {
+                        b.content = md;
+                        Ok(())
+                    })?),
                     None => done(doc.new_block("6", "adr", md, "agent")?),
                 }
             }
             "set_render_type" => {
                 let t = str_("render_as")?;
                 check_render_type(t)?;
-                done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| { b.render_as = t.into(); Ok(()) })?)
+                done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
+                    b.render_as = t.into();
+                    Ok(())
+                })?)
             }
             "add_code_ref" => {
                 let node = str_("node_id")?;
@@ -220,7 +434,11 @@ impl Server {
             }
             "validate" => {
                 let issues = doc.validate(&self.graph.ids())?;
-                if issues.is_empty() { "No issues.".into() } else { issues.join("\n") }
+                if issues.is_empty() {
+                    "No issues.".into()
+                } else {
+                    issues.join("\n")
+                }
             }
             _ => bail!("Tool {name} does not exist."),
         })
@@ -228,7 +446,11 @@ impl Server {
 }
 
 pub fn serve(start: PathBuf) -> Result<()> {
-    let mut srv = Server { start, graph: Graph::default(), graph_mtime: None };
+    let mut srv = Server {
+        start,
+        graph: Graph::default(),
+        graph_mtime: None,
+    };
     let stdout = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
         let line = line?;
@@ -236,10 +458,16 @@ pub fn serve(start: PathBuf) -> Result<()> {
             continue;
         }
         let Ok(req) = serde_json::from_str::<Value>(&line) else {
-            writeln!(stdout.lock(), "{}", json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}}))?;
+            writeln!(
+                stdout.lock(),
+                "{}",
+                json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}})
+            )?;
             continue;
         };
-        let Some(id) = req.get("id").cloned() else { continue }; // notification
+        let Some(id) = req.get("id").cloned() else {
+            continue;
+        }; // notification
         let p = &req["params"];
         let result = match req["method"].as_str().unwrap_or("") {
             "initialize" => Ok(json!({

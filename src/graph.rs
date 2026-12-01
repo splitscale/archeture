@@ -43,6 +43,9 @@ pub struct Graph {
     root: PathBuf,
 }
 
+/// ((from group, to group), number of edges).
+type GroupEdge = ((String, String), usize);
+
 const TYPES: &[&str] = &["class", "interface", "trait", "struct", "enum"];
 
 /// Runs graphify-rs on `root` and writes `out/graph.json`. AST only, so no LLM cost.
@@ -67,7 +70,10 @@ pub fn check_mermaid(src: &str) -> Result<String> {
 /// `text_labels` draws labels as SVG text in place of HTML, for renderers without a browser (Typst).
 pub fn mermaid_svg(src: &str, text_labels: bool) -> Result<String> {
     use merman::{OperationControl, RenderOutput, RenderRequest, Renderer, SvgRequest};
-    let req = SvgRequest { pipeline: text_labels.then(merman::svg::SvgPipeline::resvg_safe), ..Default::default() };
+    let req = SvgRequest {
+        pipeline: text_labels.then(merman::svg::SvgPipeline::resvg_safe),
+        ..Default::default()
+    };
     let out = Renderer::new()
         .render(RenderRequest::svg(src, OperationControl::new(), req))
         .map_err(|e| anyhow!("Mermaid is not valid: {e}"))?;
@@ -78,7 +84,9 @@ pub fn mermaid_svg(src: &str, text_labels: bool) -> Result<String> {
 }
 
 fn mid(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
 }
 
 fn q(s: &str) -> String {
@@ -92,7 +100,10 @@ impl Graph {
             Ok(s) => serde_json::from_str(&s)?,
             Err(_) => RawGraph::default(),
         };
-        let mut g = Graph { root: root.into(), ..Default::default() };
+        let mut g = Graph {
+            root: root.into(),
+            ..Default::default()
+        };
         for mut n in raw.nodes {
             n.source_file = n.source_file.trim_start_matches("./").to_string();
             g.idx.insert(n.id.clone(), g.nodes.len());
@@ -119,11 +130,23 @@ impl Graph {
     }
 
     fn outs<'a>(&'a self, id: &str, rel: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
-        self.out.get(id).into_iter().flatten().map(|&i| &self.edges[i]).filter(move |e| e.relation == rel).filter_map(|e| self.node(&e.target))
+        self.out
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(|&i| &self.edges[i])
+            .filter(move |e| e.relation == rel)
+            .filter_map(|e| self.node(&e.target))
     }
 
     fn ins<'a>(&'a self, id: &str, rel: &'a str) -> impl Iterator<Item = &'a Node> + 'a {
-        self.inc.get(id).into_iter().flatten().map(|&i| &self.edges[i]).filter(move |e| e.relation == rel).filter_map(|e| self.node(&e.source))
+        self.inc
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(|&i| &self.edges[i])
+            .filter(move |e| e.relation == rel)
+            .filter_map(|e| self.node(&e.source))
     }
 
     fn in_scope(n: &Node, scope: &str) -> bool {
@@ -131,7 +154,16 @@ impl Graph {
     }
 
     fn short(n: &Node) -> String {
-        format!("{} [{}] {}{}", n.label, n.node_type, n.source_file, n.source_location.as_deref().map(|l| format!(":{}", l.trim_start_matches('L'))).unwrap_or_default())
+        format!(
+            "{} [{}] {}{}",
+            n.label,
+            n.node_type,
+            n.source_file,
+            n.source_location
+                .as_deref()
+                .map(|l| format!(":{}", l.trim_start_matches('L')))
+                .unwrap_or_default()
+        )
     }
 
     /// Token-budgeted slice of the graph: nodes that match the question words, then their edges.
@@ -139,7 +171,14 @@ impl Graph {
         let words: Vec<String> = question
             .to_lowercase()
             .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| w.len() > 2 && !["the", "and", "for", "how", "what", "does", "with", "from", "which", "where", "that", "this"].contains(w))
+            .filter(|w| {
+                w.len() > 2
+                    && ![
+                        "the", "and", "for", "how", "what", "does", "with", "from", "which",
+                        "where", "that", "this",
+                    ]
+                    .contains(w)
+            })
             .map(String::from)
             .collect();
         let mut hits: Vec<(usize, usize, &Node)> = self
@@ -148,16 +187,30 @@ impl Graph {
             .filter(|n| n.node_type != "module")
             .filter_map(|n| {
                 let (l, f) = (n.label.to_lowercase(), n.source_file.to_lowercase());
-                let s: usize = words.iter().map(|w| 3 * usize::from(l.contains(w.as_str())) + usize::from(f.contains(w.as_str()))).sum();
+                let s: usize = words
+                    .iter()
+                    .map(|w| {
+                        3 * usize::from(l.contains(w.as_str()))
+                            + usize::from(f.contains(w.as_str()))
+                    })
+                    .sum();
                 (s > 0).then(|| (s, self.degree(&n.id), n))
             })
             .collect();
-        hits.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+        hits.sort_by_key(|h| std::cmp::Reverse((h.0, h.1)));
         let limit = budget.max(200) * 4; // ponytail: 4 chars per token, swap in a tokenizer if budgets must be exact
         let mut out = format!("{} matching nodes for: {question}\n", hits.len());
         for (_, _, n) in hits {
             let mut s = format!("\n{} (id {})\n", Self::short(n), n.id);
-            for e in self.out.get(&n.id).into_iter().flatten().map(|&i| &self.edges[i]).filter(|e| e.relation != "imports").take(8) {
+            for e in self
+                .out
+                .get(&n.id)
+                .into_iter()
+                .flatten()
+                .map(|&i| &self.edges[i])
+                .filter(|e| e.relation != "imports")
+                .take(8)
+            {
                 if let Some(t) = self.node(&e.target) {
                     s += &format!("  -{}-> {} [{}]\n", e.relation, t.label, t.node_type);
                 }
@@ -172,8 +225,14 @@ impl Graph {
     }
 
     pub fn node_detail(&self, id: &str) -> Result<Value> {
-        let n = self.node(id).ok_or_else(|| anyhow!("Node {id} is not in the graph. Use query_graph to find IDs."))?;
-        let list = |it: Box<dyn Iterator<Item = &Node> + '_>| it.take(30).map(|n| json!({"id": n.id, "label": n.label, "type": n.node_type})).collect::<Vec<_>>();
+        let n = self.node(id).ok_or_else(|| {
+            anyhow!("Node {id} is not in the graph. Use query_graph to find IDs.")
+        })?;
+        let list = |it: Box<dyn Iterator<Item = &Node> + '_>| {
+            it.take(30)
+                .map(|n| json!({"id": n.id, "label": n.label, "type": n.node_type}))
+                .collect::<Vec<_>>()
+        };
         Ok(json!({
             "id": n.id, "label": n.label, "type": n.node_type, "file": n.source_file,
             "line": n.source_location.as_deref().map(|l| l.trim_start_matches('L')),
@@ -191,7 +250,12 @@ impl Graph {
         self.ins(&n.id, "defines")
             .find(|o| TYPES.contains(&o.node_type.as_str()))
             .map(|o| o.label.clone())
-            .unwrap_or_else(|| Path::new(&n.source_file).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
+            .unwrap_or_else(|| {
+                Path::new(&n.source_file)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
     }
 
     /// Folder key of a file at `depth` path parts, or its parent folder when the path is shorter.
@@ -202,10 +266,18 @@ impl Graph {
 
     /// Picks the shallowest folder depth that gives at least 3 groups (at most 25).
     fn component_depth(&self, files: &[&Node], scope: &str) -> usize {
-        let base = scope.trim_end_matches('/').split('/').filter(|s| !s.is_empty()).count();
+        let base = scope
+            .trim_end_matches('/')
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .count();
         let mut best = base + 1;
         for d in base + 1..base + 12 {
-            let n = files.iter().map(|f| Self::group(&f.source_file, d)).collect::<HashSet<_>>().len();
+            let n = files
+                .iter()
+                .map(|f| Self::group(&f.source_file, d))
+                .collect::<HashSet<_>>()
+                .len();
             if n > 25 {
                 break;
             }
@@ -218,18 +290,35 @@ impl Graph {
     }
 
     /// Weighted edges between folder groups, from calls and uses.
-    fn group_edges(&self, scope: &str, depth: usize) -> (BTreeMap<String, usize>, Vec<((String, String), usize)>) {
+    fn group_edges(
+        &self,
+        scope: &str,
+        depth: usize,
+    ) -> (BTreeMap<String, usize>, Vec<GroupEdge>) {
         let mut sizes = BTreeMap::new();
-        for n in self.nodes.iter().filter(|n| n.node_type == "file" && Self::in_scope(n, scope)) {
+        for n in self
+            .nodes
+            .iter()
+            .filter(|n| n.node_type == "file" && Self::in_scope(n, scope))
+        {
             *sizes.entry(Self::group(&n.source_file, depth)).or_insert(0) += 1;
         }
         let mut w: HashMap<(String, String), usize> = HashMap::new();
-        for e in self.edges.iter().filter(|e| e.relation == "calls" || e.relation == "uses") {
-            let (Some(a), Some(b)) = (self.node(&e.source), self.node(&e.target)) else { continue };
+        for e in self
+            .edges
+            .iter()
+            .filter(|e| e.relation == "calls" || e.relation == "uses")
+        {
+            let (Some(a), Some(b)) = (self.node(&e.source), self.node(&e.target)) else {
+                continue;
+            };
             if !Self::in_scope(a, scope) || !Self::in_scope(b, scope) {
                 continue;
             }
-            let (ga, gb) = (Self::group(&a.source_file, depth), Self::group(&b.source_file, depth));
+            let (ga, gb) = (
+                Self::group(&a.source_file, depth),
+                Self::group(&b.source_file, depth),
+            );
             if ga != gb && sizes.contains_key(&ga) && sizes.contains_key(&gb) {
                 *w.entry((ga, gb)).or_insert(0) += 1;
             }
@@ -239,11 +328,20 @@ impl Graph {
         (sizes, w)
     }
 
-    fn flowchart(sizes: &BTreeMap<String, usize>, edges: &[((String, String), usize)], strip: &str) -> String {
+    fn flowchart(
+        sizes: &BTreeMap<String, usize>,
+        edges: &[((String, String), usize)],
+        strip: &str,
+    ) -> String {
         let mut m = String::from("flowchart LR\n");
         for (g, n) in sizes {
             let name = g.strip_prefix(strip).unwrap_or(g).trim_start_matches('/');
-            m += &format!("  {}[\"{}<br/>{} files\"]\n", mid(g), q(if name.is_empty() { g } else { name }), n);
+            m += &format!(
+                "  {}[\"{}<br/>{} files\"]\n",
+                mid(g),
+                q(if name.is_empty() { g } else { name }),
+                n
+            );
         }
         for ((a, b), n) in edges.iter().take(60) {
             m += &format!("  {} -->|{n}| {}\n", mid(a), mid(b));
@@ -253,9 +351,15 @@ impl Graph {
 
     /// Mermaid source and the node IDs it cites.
     pub fn diagram(&self, kind: &str, scope: &str) -> Result<(String, Vec<String>)> {
-        let files: Vec<&Node> = self.nodes.iter().filter(|n| n.node_type == "file" && Self::in_scope(n, scope)).collect();
+        let files: Vec<&Node> = self
+            .nodes
+            .iter()
+            .filter(|n| n.node_type == "file" && Self::in_scope(n, scope))
+            .collect();
         if files.is_empty() && matches!(kind, "component" | "dependency" | "context") {
-            bail!("No files in scope {scope:?}. Run `archeture index` or use a path prefix from query_graph.");
+            bail!(
+                "No files in scope {scope:?}. Run `archeture index` or use a path prefix from query_graph."
+            );
         }
         let common = common_prefix(&files);
         Ok(match kind {
@@ -264,32 +368,66 @@ impl Graph {
                 (Self::flowchart(&s, &e, &common), vec![])
             }
             "dependency" => {
-                let deepest = files.iter().map(|f| f.source_file.matches('/').count()).max().unwrap_or(1);
+                let deepest = files
+                    .iter()
+                    .map(|f| f.source_file.matches('/').count())
+                    .max()
+                    .unwrap_or(1);
                 let (mut s, e) = self.group_edges(scope, deepest);
                 // ponytail: keeps the 30 busiest packages; pass a narrower scope for the rest
-                let mut busy: Vec<_> = s.keys().cloned().map(|k| (e.iter().filter(|((a, b), _)| *a == k || *b == k).map(|x| x.1).sum::<usize>(), k)).collect();
+                let mut busy: Vec<_> = s
+                    .keys()
+                    .cloned()
+                    .map(|k| {
+                        (
+                            e.iter()
+                                .filter(|((a, b), _)| *a == k || *b == k)
+                                .map(|x| x.1)
+                                .sum::<usize>(),
+                            k,
+                        )
+                    })
+                    .collect();
                 busy.sort_by(|a, b| b.cmp(a));
                 let keep: HashSet<String> = busy.into_iter().take(30).map(|x| x.1).collect();
                 s.retain(|k, _| keep.contains(k));
-                let e: Vec<_> = e.into_iter().filter(|((a, b), _)| keep.contains(a) && keep.contains(b)).collect();
+                let e: Vec<_> = e
+                    .into_iter()
+                    .filter(|((a, b), _)| keep.contains(a) && keep.contains(b))
+                    .collect();
                 (Self::flowchart(&s, &e, &common), vec![])
             }
             "context" => (self.context(scope), vec![]),
             "class" => self.class_diagram(scope)?,
             "sequence" => self.sequence(scope)?,
             "dfd" => (self.dfd(scope)?.mermaid(), vec![]),
-            _ => bail!("Diagram kind {kind} is not valid. Use context, component, dependency, class, sequence or dfd."),
+            _ => bail!(
+                "Diagram kind {kind} is not valid. Use context, component, dependency, class, sequence or dfd."
+            ),
         })
     }
 
     /// Context diagram: the system, its users and the external packages it imports.
     fn context(&self, scope: &str) -> String {
-        let internal: HashSet<&str> = self.nodes.iter().filter(|n| n.node_type != "module").map(|n| n.label.as_str()).collect();
+        let internal: HashSet<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| n.node_type != "module")
+            .map(|n| n.label.as_str())
+            .collect();
         let mut ext: BTreeMap<String, usize> = BTreeMap::new();
-        for n in self.nodes.iter().filter(|n| n.node_type == "module" && Self::in_scope(n, scope)) {
+        for n in self
+            .nodes
+            .iter()
+            .filter(|n| n.node_type == "module" && Self::in_scope(n, scope))
+        {
             let l = n.label.trim_matches(|c| c == '"' || c == '\'');
             let last = l.rsplit(['.', ':', '/']).next().unwrap_or(l);
-            if l.starts_with('.') || l.starts_with("crate::") || l.starts_with("super::") || internal.contains(last) {
+            if l.starts_with('.')
+                || l.starts_with("crate::")
+                || l.starts_with("super::")
+                || internal.contains(last)
+            {
                 continue;
             }
             let key = if l.starts_with('@') {
@@ -299,8 +437,32 @@ impl Graph {
             } else if l.contains('.') && !l.contains('/') {
                 // Reverse-domain names (com.acme, java.util) group by two parts, the rest (lombok) by one.
                 let first = l.split('.').next().unwrap_or(l);
-                let two = ["com", "org", "net", "io", "dev", "me", "edu", "gov", "co", "tools", "java", "javax", "jakarta", "kotlin", "kotlinx", "android", "androidx", "System", "Microsoft"].contains(&first);
-                l.splitn(3, '.').take(if two { 2 } else { 1 }).collect::<Vec<_>>().join(".")
+                let two = [
+                    "com",
+                    "org",
+                    "net",
+                    "io",
+                    "dev",
+                    "me",
+                    "edu",
+                    "gov",
+                    "co",
+                    "tools",
+                    "java",
+                    "javax",
+                    "jakarta",
+                    "kotlin",
+                    "kotlinx",
+                    "android",
+                    "androidx",
+                    "System",
+                    "Microsoft",
+                ]
+                .contains(&first);
+                l.splitn(3, '.')
+                    .take(if two { 2 } else { 1 })
+                    .collect::<Vec<_>>()
+                    .join(".")
             } else {
                 l.split('/').next().unwrap_or(l).to_string()
             };
@@ -308,18 +470,33 @@ impl Graph {
         }
         let mut ext: Vec<_> = ext.into_iter().collect();
         ext.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        let name = Path::new(&self.root).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or("System".into());
-        let mut m = format!("flowchart LR\n  user[\"User or client system\"]\n  sys([\"{}\"])\n  user -->|uses| sys\n", q(&name));
+        let name = Path::new(&self.root)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or("System".into());
+        let mut m = format!(
+            "flowchart LR\n  user[\"User or client system\"]\n  sys([\"{}\"])\n  user -->|uses| sys\n",
+            q(&name)
+        );
         // ponytail: the 12 most imported external packages; the agent adds real external systems from the docs.
         for (k, n) in ext.iter().take(12) {
-            m += &format!("  ext_{}[\"{}<br/>{n} imports\"]\n  sys --> ext_{}\n", mid(k), q(k), mid(k));
+            m += &format!(
+                "  ext_{}[\"{}<br/>{n} imports\"]\n  sys --> ext_{}\n",
+                mid(k),
+                q(k),
+                mid(k)
+            );
         }
         m
     }
 
     /// UML class diagram: classes and interfaces with methods, generalization, realization and association.
     fn class_diagram(&self, scope: &str) -> Result<(String, Vec<String>)> {
-        let mut cls: Vec<&Node> = self.nodes.iter().filter(|n| TYPES.contains(&n.node_type.as_str()) && Self::in_scope(n, scope)).collect();
+        let mut cls: Vec<&Node> = self
+            .nodes
+            .iter()
+            .filter(|n| TYPES.contains(&n.node_type.as_str()) && Self::in_scope(n, scope))
+            .collect();
         if cls.is_empty() {
             bail!("No classes or interfaces in scope {scope:?}.");
         }
@@ -327,12 +504,20 @@ impl Graph {
         let labels: HashSet<&str> = cls.iter().map(|n| n.label.as_str()).collect();
         let mut inh: HashSet<String> = HashSet::new();
         for c in &cls {
-            for (b, _) in self.bases(c).into_iter().filter(|(b, _)| labels.contains(b.as_str())) {
+            for (b, _) in self
+                .bases(c)
+                .into_iter()
+                .filter(|(b, _)| labels.contains(b.as_str()))
+            {
                 inh.insert(b);
                 inh.insert(c.label.clone());
             }
         }
-        cls.sort_by(|a, b| (inh.contains(&b.label), self.degree(&b.id)).cmp(&(inh.contains(&a.label), self.degree(&a.id))).then(a.label.cmp(&b.label)));
+        cls.sort_by(|a, b| {
+            (inh.contains(&b.label), self.degree(&b.id))
+                .cmp(&(inh.contains(&a.label), self.degree(&a.id)))
+                .then(a.label.cmp(&b.label))
+        });
         let mut seen = HashSet::new();
         cls.retain(|n| seen.insert(n.label.clone())); // same name in two packages: keep the busier one
         cls.truncate(25); // ponytail: 25 busiest types stay readable; narrow the scope for more
@@ -343,7 +528,11 @@ impl Graph {
             if c.node_type != "class" {
                 m += &format!("    <<{}>>\n", c.node_type);
             }
-            let mut methods: Vec<String> = self.outs(&c.id, "defines").filter(|n| n.node_type == "method").map(|n| n.label.trim_start_matches('.').to_string()).collect();
+            let mut methods: Vec<String> = self
+                .outs(&c.id, "defines")
+                .filter(|n| n.node_type == "method")
+                .map(|n| n.label.trim_start_matches('.').to_string())
+                .collect();
             methods.dedup();
             for meth in methods.iter().take(8) {
                 m += &format!("    +{}\n", mid(meth.trim_end_matches("()")) + "()");
@@ -356,9 +545,18 @@ impl Graph {
         let mut linked = HashSet::new();
         for c in &cls {
             for (base, implements) in self.bases(c) {
-                let Some(b) = by_label.get(base.as_str()) else { continue };
-                let real = implements || (b.node_type == "interface" || b.node_type == "trait") && c.node_type == "class";
-                m += &format!("  {} {} {}\n", mid(&b.label), if real { "<|.." } else { "<|--" }, mid(&c.label));
+                let Some(b) = by_label.get(base.as_str()) else {
+                    continue;
+                };
+                let real = implements
+                    || (b.node_type == "interface" || b.node_type == "trait")
+                        && c.node_type == "class";
+                m += &format!(
+                    "  {} {} {}\n",
+                    mid(&b.label),
+                    if real { "<|.." } else { "<|--" },
+                    mid(&c.label)
+                );
                 linked.insert((c.label.clone(), b.label.clone()));
             }
         }
@@ -366,7 +564,10 @@ impl Graph {
         for c in &cls {
             let members = std::iter::once(*c).chain(self.outs(&c.id, "defines"));
             for t in members.flat_map(|n| self.outs(&n.id, "uses")) {
-                if t.label != c.label && by_label.contains_key(t.label.as_str()) && !linked.contains(&(c.label.clone(), t.label.clone())) {
+                if t.label != c.label
+                    && by_label.contains_key(t.label.as_str())
+                    && !linked.contains(&(c.label.clone(), t.label.clone()))
+                {
                     *assoc.entry((c.label.clone(), t.label.clone())).or_insert(0) += 1;
                 }
             }
@@ -381,12 +582,33 @@ impl Graph {
     /// ponytail: graphify-rs emits no inheritance edges, so this reads the declaration. Covers Java, Kotlin,
     /// C#, TypeScript and Python. Rust `impl Trait for Type` blocks are not covered.
     fn bases(&self, n: &Node) -> Vec<(String, bool)> {
-        let Some(line) = n.source_location.as_deref().and_then(|l| l.trim_start_matches('L').parse::<usize>().ok()) else { return vec![] };
-        let Ok(text) = fs::read_to_string(self.root.join(&n.source_file)) else { return vec![] };
-        let decl = text.lines().skip(line.saturating_sub(1)).take(6).collect::<Vec<_>>().join(" ");
+        let Some(line) = n
+            .source_location
+            .as_deref()
+            .and_then(|l| l.trim_start_matches('L').parse::<usize>().ok())
+        else {
+            return vec![];
+        };
+        let Ok(text) = fs::read_to_string(self.root.join(&n.source_file)) else {
+            return vec![];
+        };
+        let decl = text
+            .lines()
+            .skip(line.saturating_sub(1))
+            .take(6)
+            .collect::<Vec<_>>()
+            .join(" ");
         let decl = decl.split('{').next().unwrap_or("");
         let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-        let Some(at) = decl.match_indices(n.label.as_str()).map(|(i, _)| i).find(|&i| !word(decl[..i].chars().last()) && !word(decl[i + n.label.len()..].chars().next())) else { return vec![] };
+        let Some(at) = decl
+            .match_indices(n.label.as_str())
+            .map(|(i, _)| i)
+            .find(|&i| {
+                !word(decl[..i].chars().last()) && !word(decl[i + n.label.len()..].chars().next())
+            })
+        else {
+            return vec![];
+        };
         let after = skip_generics(decl[at + n.label.len()..].trim_start());
         let names = |s: &str| -> Vec<String> {
             split_top(s)
@@ -400,16 +622,28 @@ impl Graph {
         };
         let mut out = vec![];
         if let Some((_, rest)) = after.split_once("extends ") {
-            out.extend(names(rest.split(" implements ").next().unwrap_or("")).into_iter().map(|b| (b, false)));
+            out.extend(
+                names(rest.split(" implements ").next().unwrap_or(""))
+                    .into_iter()
+                    .map(|b| (b, false)),
+            );
         }
         if let Some((_, rest)) = after.split_once("implements ") {
             out.extend(names(rest).into_iter().map(|b| (b, true)));
         }
         if out.is_empty() {
             if let Some(r) = after.strip_prefix('(') {
-                out.extend(names(r.split(')').next().unwrap_or("")).into_iter().map(|b| (b, false)));
+                out.extend(
+                    names(r.split(')').next().unwrap_or(""))
+                        .into_iter()
+                        .map(|b| (b, false)),
+                );
             } else if let Some(r) = after.strip_prefix(':') {
-                out.extend(names(r.trim_end_matches(':')).into_iter().map(|b| (b, false)));
+                out.extend(
+                    names(r.trim_end_matches(':'))
+                        .into_iter()
+                        .map(|b| (b, false)),
+                );
             }
         }
         out
@@ -419,8 +653,18 @@ impl Graph {
     fn sequence(&self, entry: &str) -> Result<(String, Vec<String>)> {
         let start = self
             .node(entry)
-            .or_else(|| self.nodes.iter().filter(|n| n.label.trim_start_matches('.').trim_end_matches("()") == entry.trim_end_matches("()")).max_by_key(|n| self.degree(&n.id)))
-            .ok_or_else(|| anyhow!("Entry {entry} is not in the graph. Pass a method or function ID as scope."))?;
+            .or_else(|| {
+                self.nodes
+                    .iter()
+                    .filter(|n| {
+                        n.label.trim_start_matches('.').trim_end_matches("()")
+                            == entry.trim_end_matches("()")
+                    })
+                    .max_by_key(|n| self.degree(&n.id))
+            })
+            .ok_or_else(|| {
+                anyhow!("Entry {entry} is not in the graph. Pass a method or function ID as scope.")
+            })?;
         let mut m = String::from("sequenceDiagram\n");
         let mut seen = HashSet::from([start.id.clone()]);
         let mut cites = vec![start.id.clone()];
@@ -430,11 +674,19 @@ impl Graph {
             if d >= 3 || msgs >= 25 {
                 break;
             }
-            for t in self.outs(&n.id, "calls").filter(|t| t.node_type == "method" || t.node_type == "function") {
+            for t in self
+                .outs(&n.id, "calls")
+                .filter(|t| t.node_type == "method" || t.node_type == "function")
+            {
                 if msgs >= 25 {
                     break;
                 }
-                m += &format!("  {}->>{}: {}\n", mid(&self.owner(n)), mid(&self.owner(t)), q(t.label.trim_start_matches('.')));
+                m += &format!(
+                    "  {}->>{}: {}\n",
+                    mid(&self.owner(n)),
+                    mid(&self.owner(t)),
+                    q(t.label.trim_start_matches('.'))
+                );
                 msgs += 1;
                 if seen.insert(t.id.clone()) {
                     cites.push(t.id.clone());
@@ -463,37 +715,97 @@ impl Graph {
                     };
                     rows.entry(Self::group(&n.source_file, 99)).or_default()[i] += 1;
                 }
-                let mut t = vec![vec!["Package".into(), "Files".into(), "Classes".into(), "Interfaces".into(), "Functions".into()]];
-                t.extend(rows.into_iter().map(|(k, v)| std::iter::once(k).chain(v.iter().map(ToString::to_string)).collect()));
+                let mut t = vec![vec![
+                    "Package".into(),
+                    "Files".into(),
+                    "Classes".into(),
+                    "Interfaces".into(),
+                    "Functions".into(),
+                ]];
+                t.extend(rows.into_iter().map(|(k, v)| {
+                    std::iter::once(k)
+                        .chain(v.iter().map(ToString::to_string))
+                        .collect()
+                }));
                 t
             }
             "interfaces" => {
-                let ifs: Vec<&Node> = self.nodes.iter().filter(|n| (n.node_type == "interface" || n.node_type == "trait") && Self::in_scope(n, scope)).collect();
+                let ifs: Vec<&Node> = self
+                    .nodes
+                    .iter()
+                    .filter(|n| {
+                        (n.node_type == "interface" || n.node_type == "trait")
+                            && Self::in_scope(n, scope)
+                    })
+                    .collect();
                 let mut impls: HashMap<&str, Vec<&str>> = HashMap::new();
-                for c in self.nodes.iter().filter(|n| n.node_type == "class" && Self::in_scope(n, scope)) {
+                for c in self
+                    .nodes
+                    .iter()
+                    .filter(|n| n.node_type == "class" && Self::in_scope(n, scope))
+                {
                     for (b, _) in self.bases(c) {
                         if let Some(i) = ifs.iter().find(|i| i.label == b) {
-                            impls.entry(i.label.as_str()).or_default().push(c.label.as_str());
+                            impls
+                                .entry(i.label.as_str())
+                                .or_default()
+                                .push(c.label.as_str());
                         }
                     }
                 }
-                let mut t = vec![vec!["Interface".into(), "File".into(), "Operations".into(), "Implemented by".into()]];
+                let mut t = vec![vec![
+                    "Interface".into(),
+                    "File".into(),
+                    "Operations".into(),
+                    "Implemented by".into(),
+                ]];
                 for i in ifs {
-                    let ops: Vec<String> = self.outs(&i.id, "defines").map(|m| m.label.trim_start_matches('.').to_string()).collect();
-                    t.push(vec![i.label.clone(), i.source_file.clone(), ops.join(", "), impls.get(i.label.as_str()).map(|v| v.join(", ")).unwrap_or_default()]);
+                    let ops: Vec<String> = self
+                        .outs(&i.id, "defines")
+                        .map(|m| m.label.trim_start_matches('.').to_string())
+                        .collect();
+                    t.push(vec![
+                        i.label.clone(),
+                        i.source_file.clone(),
+                        ops.join(", "),
+                        impls
+                            .get(i.label.as_str())
+                            .map(|v| v.join(", "))
+                            .unwrap_or_default(),
+                    ]);
                 }
                 t
             }
             "stride" => self.dfd(scope)?.stride(),
             "assets" => {
                 let d = self.dfd(scope)?;
-                let mut t = vec![["Asset", "Sensitivity", "Location"].map(String::from).to_vec()];
-                t.extend(d.stores.iter().map(|s| vec![format!("Data held by {s}"), "?".into(), format!("{s} (data store)")]));
-                t.extend(d.entry.iter().map(|s| vec![format!("Requests handled by {s}"), "?".into(), format!("{s} (entry point)")]));
+                let mut t = vec![
+                    ["Asset", "Sensitivity", "Location"]
+                        .map(String::from)
+                        .to_vec(),
+                ];
+                t.extend(d.stores.iter().map(|s| {
+                    vec![
+                        format!("Data held by {s}"),
+                        "?".into(),
+                        format!("{s} (data store)"),
+                    ]
+                }));
+                t.extend(d.entry.iter().map(|s| {
+                    vec![
+                        format!("Requests handled by {s}"),
+                        "?".into(),
+                        format!("{s} (entry point)"),
+                    ]
+                }));
                 t
             }
-            "traceability" => bail!("The traceability table needs §2. Call generate_table on a block, not the graph alone."),
-            _ => bail!("Table kind {kind} is not valid. Use module, interfaces, stride, assets or traceability."),
+            "traceability" => bail!(
+                "The traceability table needs §2. Call generate_table on a block, not the graph alone."
+            ),
+            _ => bail!(
+                "Table kind {kind} is not valid. Use module, interfaces, stride, assets or traceability."
+            ),
         })
     }
 }
@@ -507,12 +819,40 @@ pub struct Dfd {
     pub flows: Vec<(String, String, usize)>,
 }
 
-const STORE_WORDS: &[&str] = &["persist", "repo", "db", "dao", "store", "storage", "cache", "migration", "database", "sql"];
-const ENTRY_WORDS: &[&str] = &["api", "controller", "web", "http", "rest", "interfaces", "handler", "route", "cli", "ui", "server", "endpoint"];
+const STORE_WORDS: &[&str] = &[
+    "persist",
+    "repo",
+    "db",
+    "dao",
+    "store",
+    "storage",
+    "cache",
+    "migration",
+    "database",
+    "sql",
+];
+const ENTRY_WORDS: &[&str] = &[
+    "api",
+    "controller",
+    "web",
+    "http",
+    "rest",
+    "interfaces",
+    "handler",
+    "route",
+    "cli",
+    "ui",
+    "server",
+    "endpoint",
+];
 
 impl Graph {
     pub fn dfd(&self, scope: &str) -> Result<Dfd> {
-        let files: Vec<&Node> = self.nodes.iter().filter(|n| n.node_type == "file" && Self::in_scope(n, scope)).collect();
+        let files: Vec<&Node> = self
+            .nodes
+            .iter()
+            .filter(|n| n.node_type == "file" && Self::in_scope(n, scope))
+            .collect();
         if files.is_empty() {
             bail!("No files in scope {scope:?}.");
         }
@@ -520,13 +860,22 @@ impl Graph {
         let (sizes, edges) = self.group_edges(scope, self.component_depth(&files, scope));
         let name = |g: &str| {
             let n = g.strip_prefix(&common).unwrap_or(g).trim_start_matches('/');
-            if n.is_empty() { g.to_string() } else { n.to_string() }
+            if n.is_empty() {
+                g.to_string()
+            } else {
+                n.to_string()
+            }
         };
         let has = |g: &str, words: &[&str]| {
             let last = g.rsplit('/').next().unwrap_or(g).to_lowercase();
             words.iter().any(|w| last.contains(w))
         };
-        let mut d = Dfd { procs: vec![], stores: vec![], entry: vec![], flows: vec![] };
+        let mut d = Dfd {
+            procs: vec![],
+            stores: vec![],
+            entry: vec![],
+            flows: vec![],
+        };
         for g in sizes.keys() {
             if has(g, STORE_WORDS) {
                 d.stores.push(name(g));
@@ -540,7 +889,11 @@ impl Graph {
         if d.entry.is_empty() {
             d.entry = d.procs.iter().take(1).cloned().collect();
         }
-        d.flows = edges.iter().take(40).map(|((a, b), n)| (name(a), name(b), *n)).collect();
+        d.flows = edges
+            .iter()
+            .take(40)
+            .map(|((a, b), n)| (name(a), name(b), *n))
+            .collect();
         Ok(d)
     }
 }
@@ -560,7 +913,11 @@ impl Dfd {
         }
         m += "  end\n";
         for e in &self.entry {
-            m += &format!("  ext_user -->|request| p_{}\n  p_{} -->|response| ext_user\n", mid(e), mid(e));
+            m += &format!(
+                "  ext_user -->|request| p_{}\n  p_{} -->|response| ext_user\n",
+                mid(e),
+                mid(e)
+            );
         }
         for s in &self.stores {
             m += &format!("  p_{} <-->|SQL| ext_db\n", mid(s));
@@ -574,10 +931,20 @@ impl Dfd {
 
     /// STRIDE per element: which threat categories apply to each DFD element.
     pub fn stride(&self) -> Vec<Vec<String>> {
-        let mut t = vec![["Element", "Type", "S", "T", "R", "I", "D", "E"].map(String::from).to_vec()];
+        let mut t = vec![
+            ["Element", "Type", "S", "T", "R", "I", "D", "E"]
+                .map(String::from)
+                .to_vec(),
+        ];
         let mut row = |name: String, kind: &str, applies: &str| {
             let mut r = vec![name, kind.to_string()];
-            r.extend("STRIDE".chars().map(|c| if applies.contains(c) { "●".to_string() } else { String::new() }));
+            r.extend("STRIDE".chars().map(|c| {
+                if applies.contains(c) {
+                    "●".to_string()
+                } else {
+                    String::new()
+                }
+            }));
             t.push(r);
         };
         row("User or client system".into(), "External entity", "SR");
@@ -594,17 +961,34 @@ impl Dfd {
             row(format!("User ↔ {e}"), "Data flow (crosses boundary)", "TID");
         }
         for s in &self.stores {
-            row(format!("{s} ↔ Database server"), "Data flow (crosses boundary)", "TID");
+            row(
+                format!("{s} ↔ Database server"),
+                "Data flow (crosses boundary)",
+                "TID",
+            );
         }
         t
     }
 }
 
 /// Traceability rows: each concern from §2 against the sections and components that mention it.
-pub fn traceability(concerns: &[String], sections: &[(String, String)], components: &[String]) -> Vec<Vec<String>> {
-    let mut t = vec![["Requirement", "Satisfied by", "View"].map(String::from).to_vec()];
+pub fn traceability(
+    concerns: &[String],
+    sections: &[(String, String)],
+    components: &[String],
+) -> Vec<Vec<String>> {
+    let mut t = vec![
+        ["Requirement", "Satisfied by", "View"]
+            .map(String::from)
+            .to_vec(),
+    ];
     for c in concerns {
-        let words: Vec<String> = c.to_lowercase().split(|ch: char| !ch.is_alphanumeric()).filter(|w| w.len() > 3).map(String::from).collect();
+        let words: Vec<String> = c
+            .to_lowercase()
+            .split(|ch: char| !ch.is_alphanumeric())
+            .filter(|w| w.len() > 3)
+            .map(String::from)
+            .collect();
         let need = words.len().div_ceil(2).max(1);
         let hits = |text: &str| words.iter().filter(|w| text.contains(w.as_str())).count() >= need;
         // A component matches when a concern word and the component's folder name contain one another ("journals", "journal").
@@ -612,18 +996,40 @@ pub fn traceability(concerns: &[String], sections: &[(String, String)], componen
             .iter()
             .filter(|g| {
                 let seg = g.rsplit('/').next().unwrap_or(g).to_lowercase();
-                seg.len() > 3 && words.iter().any(|w| w.contains(&seg) || seg.contains(w.as_str()))
+                seg.len() > 3
+                    && words
+                        .iter()
+                        .any(|w| w.contains(&seg) || seg.contains(w.as_str()))
             })
             .map(String::as_str)
             .collect();
-        let views: Vec<&str> = sections.iter().filter(|(head, body)| !head.starts_with("2 ") && !head.starts_with("A ") && hits(body)).map(|(h, _)| h.as_str()).collect();
-        t.push(vec![c.clone(), if comps.is_empty() { "gap".into() } else { comps.join(", ") }, if views.is_empty() { "gap".into() } else { views.join(", ") }]);
+        let views: Vec<&str> = sections
+            .iter()
+            .filter(|(head, body)| !head.starts_with("2 ") && !head.starts_with("A ") && hits(body))
+            .map(|(h, _)| h.as_str())
+            .collect();
+        t.push(vec![
+            c.clone(),
+            if comps.is_empty() {
+                "gap".into()
+            } else {
+                comps.join(", ")
+            },
+            if views.is_empty() {
+                "gap".into()
+            } else {
+                views.join(", ")
+            },
+        ]);
     }
     t
 }
 
 fn common_prefix(files: &[&Node]) -> String {
-    let mut parts: Vec<&str> = files.first().map(|f| f.source_file.split('/').collect()).unwrap_or_default();
+    let mut parts: Vec<&str> = files
+        .first()
+        .map(|f| f.source_file.split('/').collect())
+        .unwrap_or_default();
     parts.pop();
     for f in files {
         let p: Vec<&str> = f.source_file.split('/').collect();
@@ -676,11 +1082,24 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Graph {
-        let root = std::env::temp_dir().join(format!("archeture-graph-{name}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("archeture-graph-{name}-{}", std::process::id()));
         fs::create_dir_all(root.join("src")).unwrap();
-        fs::write(root.join("src/Part.java"), "public interface Part {\n double getCost();\n}\n").unwrap();
-        fs::write(root.join("src/Bolt.java"), "public class Bolt implements Part {\n}\n").unwrap();
-        fs::write(root.join("src/Assembly.java"), "public class Assembly\n    extends Base implements Part, Comparable<Assembly> {\n}\n").unwrap();
+        fs::write(
+            root.join("src/Part.java"),
+            "public interface Part {\n double getCost();\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("src/Bolt.java"),
+            "public class Bolt implements Part {\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("src/Assembly.java"),
+            "public class Assembly\n    extends Base implements Part, Comparable<Assembly> {\n}\n",
+        )
+        .unwrap();
         let n = |id: &str, label: &str, t: &str, f: &str| json!({"id": id, "label": label, "node_type": t, "source_file": f, "source_location": "L1"});
         let e = |s: &str, t: &str, r: &str| json!({"source": s, "target": t, "relation": r});
         let g = json!({
@@ -707,14 +1126,45 @@ mod tests {
 
     #[test]
     fn dfd_and_stride() {
-        let d = Dfd { procs: vec!["api".into(), "core".into()], stores: vec!["persistence".into()], entry: vec!["api".into()], flows: vec![("api".into(), "core".into(), 3)] };
+        let d = Dfd {
+            procs: vec!["api".into(), "core".into()],
+            stores: vec!["persistence".into()],
+            entry: vec!["api".into()],
+            flows: vec![("api".into(), "core".into(), 3)],
+        };
         let m = d.mermaid();
         assert!(m.contains("stroke-dasharray"), "{m}");
         check_mermaid(&m).unwrap();
         let s = d.stride();
-        assert_eq!(s[1], ["User or client system", "External entity", "●", "", "●", "", "", ""]);
-        let t = traceability(&["Audit trail for posted journals".into()], &[("4.3 Logical view".into(), "the journal keeps an audit trail".into())], &["core/journal".into()]);
-        assert_eq!(t[1], ["Audit trail for posted journals", "core/journal", "4.3 Logical view"]);
+        assert_eq!(
+            s[1],
+            [
+                "User or client system",
+                "External entity",
+                "●",
+                "",
+                "●",
+                "",
+                "",
+                ""
+            ]
+        );
+        let t = traceability(
+            &["Audit trail for posted journals".into()],
+            &[(
+                "4.3 Logical view".into(),
+                "the journal keeps an audit trail".into(),
+            )],
+            &["core/journal".into()],
+        );
+        assert_eq!(
+            t[1],
+            [
+                "Audit trail for posted journals",
+                "core/journal",
+                "4.3 Logical view"
+            ]
+        );
     }
 
     #[test]
@@ -723,6 +1173,9 @@ mod tests {
         let (m, _) = g.diagram("sequence", "addPart").unwrap();
         assert!(m.contains("Assembly->>Part: getCost()"), "{m}");
         check_mermaid(&m).unwrap();
-        assert!(check_mermaid("flowchart LR\n  A -->").is_err() || check_mermaid("not a diagram").is_err());
+        assert!(
+            check_mermaid("flowchart LR\n  A -->").is_err()
+                || check_mermaid("not a diagram").is_err()
+        );
     }
 }
