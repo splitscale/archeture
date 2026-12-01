@@ -25,7 +25,9 @@ collapsible_if = "allow"
 collapsible_else_if = "allow"
 
 [features]
-default = ["code-highlight-core", "code-highlight-official", "code-highlight-config", "html-native"]
+default = ["code-highlight-core", "code-highlight-official", "code-highlight-config", "html-native", "pdf-export"]
+# archeture: headless-Chrome PDF export. archeture exports PDF with Typst, so it leaves this off.
+pdf-export = ["dep:chromiumoxide"]
 code-highlight-core = ["dep:tree-sitter", "dep:tree-sitter-highlight"]
 html-native = ["dep:tree-sitter", "dep:tree-sitter-html"]
 code-highlight-official = [
@@ -71,7 +73,7 @@ tar = { version = "0.4.46", default-features = false }
 flate2 = "1.1"
 sha2 = "0.11"
 toml = "1"
-chromiumoxide = { version = "0.9.1", default-features = false, features = ["bytes"] }
+chromiumoxide = { version = "0.9.1", default-features = false, features = ["bytes"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 url = "2"
 pulldown-cmark = "0.13"

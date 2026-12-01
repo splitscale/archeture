@@ -10,6 +10,8 @@ use crate::theme::Theme;
 /// Markdown-to-HTML rendering shared by standalone and PDF export.
 mod html;
 /// Headless Chromium PDF generation.
+// archeture: Chrome-based PDF export is optional (feature "pdf-export").
+#[cfg(feature = "pdf-export")]
 mod pdf;
 
 /// Export target selected from the app menu.
@@ -41,5 +43,11 @@ pub(crate) fn render_pdf_with_fonts(
     base_path: Option<&std::path::Path>,
     fonts: &FontSettings,
 ) -> anyhow::Result<Vec<u8>> {
-    pdf::render_pdf_with_fonts(markdown, theme, title, base_path, fonts)
+    #[cfg(feature = "pdf-export")]
+    return pdf::render_pdf_with_fonts(markdown, theme, title, base_path, fonts);
+    #[cfg(not(feature = "pdf-export"))]
+    {
+        let _ = (markdown, theme, title, base_path, fonts);
+        Err(anyhow::anyhow!("PDF export is not built into this version."))
+    }
 }

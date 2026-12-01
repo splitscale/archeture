@@ -22,7 +22,8 @@ comrak = { version = "1", default-features = false }
 typst-as-lib = { version = "0.18", features = ["typst-kit-fonts", "typst-kit-embed-fonts"] }
 typst-pdf = "0.15"
 # Native window: Velotype's block editor, vendored in crates/velotype (Apache-2.0).
-velotype = { path = "crates/velotype" }
+# Velotype without "pdf-export" (headless Chrome): archeture exports PDF with Typst.
+velotype = { path = "crates/velotype", default-features = false, features = ["code-highlight-core", "code-highlight-official", "code-highlight-config", "html-native"] }
 notify = "8"
 
 [profile.dev.package."*"]

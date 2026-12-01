@@ -2,6 +2,9 @@
 
 BIN := target/release/archeture
 DIR ?= .
+# Parallel compile jobs. GPUI, Typst and merman together can fill 15 GB of RAM at full
+# parallelism; raise this on a machine with more memory, for example `make build JOBS=12`.
+JOBS ?= 4
 
 .DEFAULT_GOAL := help
 .PHONY: help build dev test lint fmt install uninstall release clean
@@ -10,13 +13,13 @@ help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
 build: ## Build the release binary
-	cargo build --release
+	cargo build --release -j $(JOBS)
 
 dev: ## Run the native window from a debug build (DIR=project)
-	cargo run -- -C $(abspath $(DIR)) open
+	cargo run -j $(JOBS) -- -C $(abspath $(DIR)) open
 
 test: ## Run the tests
-	cargo test
+	cargo test -j $(JOBS)
 
 lint: ## Run clippy and check formatting
 	cargo clippy --all-targets
