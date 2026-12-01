@@ -144,7 +144,7 @@ The generate tools do not change a block that the user edited. Pass `force: true
 - The Codex adapter follows the `codex exec --json` event format. It has no test against a real Codex install.
 - The `tui` command is not in v1.
 - The native window does not yet have the outline with status, comments, agent chat, Validate or Export. Use the CLI commands for those.
-- Agent writes show in the window only while it has no unsaved edits. With unsaved edits, save first: the save keeps the agent's blocks and names them, and the window then shows them.
+- Agent writes show in the window only while it has no unsaved edits. If the agent changed other blocks than yours, save, and the window then shows the agent's changes. If it changed a block you also edited, the save names that block and keeps your text in the window. Copy your text, then close and open the window to see the agent's version.
 - The block markers show as comment lines in the editor.
 - Code blocks have no syntax colours. Velotype's highlighter needs tree-sitter 0.27, and the code index needs 0.26. Only one version can be in the binary.
 - Velotype's File menu can open and save other Markdown files directly. Those saves do not go through the block rev check.
