@@ -30,7 +30,8 @@ function sectionOf(id) { return D.sections.find((s) => s.id === id); }
 function blockName(id) {
   const b = blocks.get(id);
   const s = b && sectionOf(b.section);
-  return s && s.num ? `${s.num} ${(LABEL[b.render_as] || b.render_as).toLowerCase()}` : id;
+  if (s && !s.num) return s.title;
+  return s ? `${s.num} ${(LABEL[b.render_as] || b.render_as).toLowerCase()}` : id;
 }
 
 function toast(msg, ms = 4000) {
@@ -77,16 +78,24 @@ function sectionStatus(s) {
   return 'draft';
 }
 
+/// Nested ordered list: "4.1" goes in the list under "4". Numbers stay text, because "A" is not a CSS counter.
 function renderOutline() {
-  const nav = $('outline');
-  nav.replaceChildren();
+  const root = el('ol');
+  const stack = [{ depth: -1, list: root }];
   for (const s of D.sections) {
     if (!s.num) continue;
     for (const b of s.blocks) blocks.set(b.id, b);
+    const depth = s.num.split('.').length - 1;
+    while (stack[stack.length - 1].depth >= depth) stack.pop();
+    const parent = stack[stack.length - 1];
+    if (!parent.list) parent.li.append((parent.list = el('ol'))); // first child: open a sublist
     const st = sectionStatus(s);
-    nav.append(el('a', { class: s.num.includes('.') ? 'sub' : '', title: st ? `Status: ${st}` : null, onclick: () => $('sec-' + s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
-      st ? el('span', { class: 'dot ' + st }) : null, el('span', { class: 'label' }, `${s.num} ${s.title}`)));
+    const a = el('a', { class: st ? 'st-' + st : null, title: st ? `Status: ${st}` : null, href: '#sec-' + s.id, onclick: (e) => { e.preventDefault(); $('sec-' + s.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, `${s.num} ${s.title}`);
+    const li = el('li', {}, a);
+    parent.list.append(li);
+    stack.push({ depth, li, list: null });
   }
+  $('outline').replaceChildren(root);
 }
 
 /// "4.1 Context view" -> {vp, concerns}, from the §3 table.
@@ -121,8 +130,8 @@ function renderDoc() {
 
 function blockEl(b) {
   const wrap = el('div', { class: 'block' + (ctx.blocks.includes(b.id) ? ' selected' : ''), id: b.id });
-  const add = el('button', { title: 'Insert a block below', 'aria-label': 'Insert a block below' }, '+');
-  const grip = el('button', { title: 'Select, drag, or open the block menu', 'aria-label': 'Block menu', draggable: 'true' }, '⋮⋮');
+  const add = el('button', { title: 'Insert a block below', 'aria-label': 'Insert a block below' }, icon('plus'));
+  const grip = el('button', { title: 'Select, drag, or open the block menu', 'aria-label': 'Block menu', draggable: 'true' }, icon('grip-vertical'));
   add.onclick = async () => {
     const id = await call('insert_block', { after: b.id, renderAs: 'prose' });
     await reload();
@@ -340,6 +349,16 @@ function showTurnMenu(id, rect, beside) {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.menu') && !e.target.closest('#export')) hideMenus();
 });
+// A click outside the blocks clears the selection. Places that act on the selection keep it.
+document.addEventListener('mousedown', (e) => {
+  if (e.target.closest('.block, .menu, .selbar, .chat, .thread, .composer, .tabs, .panel, .top')) return;
+  if (!ctx.blocks.length && !ctx.text.length) return;
+  ctx.blocks = [];
+  ctx.text = [];
+  document.querySelectorAll('.block.selected').forEach((x) => x.classList.remove('selected'));
+  hideSelbar();
+  pushCtx();
+});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !editing) { hideMenus(); hideSelbar(); if (ctx.blocks.length) selectBlock(ctx.blocks[0], false); }
 });
@@ -356,7 +375,7 @@ function showComposer(id, t) {
     box.remove();
     refreshThreads();
   };
-  const box = el('div', { class: 'composer' }, el('span', { class: 'avatar' }), input, el('button', { 'aria-label': 'Submit comment', onclick: submit }, '↑'));
+  const box = el('div', { class: 'composer' }, el('span', { class: 'avatar' }), input, el('button', { 'aria-label': 'Submit comment', title: 'Submit comment', onclick: submit }, icon('arrow-up')));
   input.onkeydown = (e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') box.remove(); };
   $(id).after(box);
   input.focus();
@@ -390,8 +409,8 @@ function renderComments() {
     const pending = t.to_agent && t.messages[t.messages.length - 1].author === 'you';
     const card = el('div', { class: 'thread' + (pending ? ' agent-pending' : ''), 'data-block': t.block },
       el('div', { class: 'msg' }, el('div', { class: 'who' }, el('span', { class: 'avatar' }), el('b', {}, who(first)), el('span', { class: 'muted' }, ago(first.at)), el('div', { class: 'grow' }),
-        el('button', { 'aria-label': 'Resolve', title: 'Resolve', onclick: async (e) => { e.stopPropagation(); await call('resolve_comment', { thread: t.id }); refreshThreads(); } }, '✓'),
-        el('button', { 'aria-label': 'Ask agent', title: 'Ask agent to answer', onclick: async (e) => { e.stopPropagation(); const id = await call('ask_agent_comment', { thread: t.id }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); } }, '⋯'))),
+        el('button', { 'aria-label': 'Resolve', title: 'Resolve', onclick: async (e) => { e.stopPropagation(); await call('resolve_comment', { thread: t.id }); refreshThreads(); } }, icon('check')),
+        el('button', { 'aria-label': 'Ask agent', title: 'Ask agent to answer', onclick: async (e) => { e.stopPropagation(); const id = await call('ask_agent_comment', { thread: t.id }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); } }, icon('ellipsis')))),
       el('div', { class: 'on' }, where),
       el('div', { class: 'text' }, first.text),
       ...t.messages.slice(1).map((m) => el('div', { class: 'msg' }, el('div', { class: 'who' }, el('b', {}, who(m)), el('span', { class: 'muted' }, ago(m.at))), el('div', { class: 'text' }, m.text))),
@@ -438,7 +457,7 @@ function chipsCtx() {
 }
 function renderChips() {
   $('chips').replaceChildren(...chips.map((c) => el('span', { class: 'chip' + (c.type === 'caret' ? ' caret' : '') }, c.label,
-    el('button', { 'aria-label': 'Remove from context', onclick: () => { chips = chips.filter((x) => x !== c); renderChips(); } }, '×'))));
+    el('button', { 'aria-label': 'Remove from context', title: 'Remove from context', onclick: () => { chips = chips.filter((x) => x !== c); renderChips(); } }, icon('x', 12)))));
 }
 
 function openCompose() {
@@ -478,7 +497,11 @@ async function sendMessage(text) {
 $('chat-send').onclick = () => { const t = $('chat-text'); sendMessage(t.value).then(() => { t.value = ''; }); };
 $('chat-text').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chat-send').click(); } };
 $('chat-min').onclick = () => { minimized = true; renderChat(); };
-$('chat-exp').onclick = () => $('chat').classList.toggle('expanded');
+$('chat-exp').onclick = () => {
+  const big = $('chat').classList.toggle('expanded');
+  $('chat-exp').replaceChildren(icon(big ? 'minimize-2' : 'maximize-2'));
+  $('chat-exp').setAttribute('aria-label', big ? 'Restore size' : 'Expand');
+};
 $('chat-stop').onclick = () => active && call('chat_stop', { chat: active });
 $('chat-close').onclick = async () => {
   if (active && active !== 'new') { await call('chat_close', { chat: active }); chats.delete(active); }
@@ -542,8 +565,8 @@ function renderTabs() {
   $('running').textContent = n ? `· ${n} running` : '';
   const tabs = $('tabs');
   tabs.replaceChildren(...[...chats.entries()].map(([id, c]) => el('div', { class: 'tab' + (id === active && !minimized ? ' active' : ''), onclick: () => { active = id; minimized = false; renderTabs(); renderChat(); } },
-    el('span', {}, c.running ? '◉' : (c.ok === false ? '✕' : '✓')), el('span', { class: 't', title: c.title }, c.title),
-    el('button', { 'aria-label': `Close ${c.title}`, onclick: async (e) => { e.stopPropagation(); await call('chat_close', { chat: id }); chats.delete(id); if (active === id) active = null; renderTabs(); renderChat(); } }, '×'))),
+    el('span', { class: 'st', title: c.running ? 'Running' : (c.ok === false ? 'Failed' : 'Done') }, icon(c.running ? 'circle-dot' : (c.ok === false ? 'circle-x' : 'check'), 14)), el('span', { class: 't', title: c.title }, c.title),
+    el('button', { 'aria-label': `Close ${c.title}`, onclick: async (e) => { e.stopPropagation(); await call('chat_close', { chat: id }); chats.delete(id); if (active === id) active = null; renderTabs(); renderChat(); } }, icon('x', 14)))),
   el('button', { onclick: openCompose }, '+ New chat'));
 }
 

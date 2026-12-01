@@ -135,3 +135,7 @@ The generate tools do not change a block that the user edited. Pass `force: true
 ```sh
 cargo test
 ```
+
+## Credits
+
+The window uses icons from [Lucide](https://lucide.dev) (ISC license). `ui/icons.js` holds the icons the app uses and the license text.

@@ -2,6 +2,9 @@
 body { margin: 0; font: 14px/1.55 system-ui, -apple-system, sans-serif; color: #333; background: #fff; }
 button { font: inherit; height: 30px; padding: 0 12px; border: 1px solid #999; background: #fff; color: #333; cursor: pointer; }
 button:hover { background: #f2f2f2; }
+button:has(> .icon:only-child) { display: inline-flex; align-items: center; justify-content: center; }
+.icon { flex: none; vertical-align: middle; }
+.tab .st { display: inline-flex; color: #555; }
 .hidden { display: none !important; }
 .grow { flex: 1 1 0; }
 .muted { color: #666; }
@@ -12,12 +15,12 @@ button:hover { background: #f2f2f2; }
 
 .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px; padding-bottom: 60px; }
 .outline { position: sticky; top: 58px; align-self: start; max-height: calc(100vh - 90px); overflow: auto; padding: 24px; }
-.outline a { display: flex; align-items: baseline; gap: 0; padding: 4px 0; color: #333; text-decoration: none; cursor: pointer; }
-.outline .label { flex: 1; min-width: 0; }
-.outline a:hover { color: #000; }
-.outline a.sub { padding-left: 16px; font-size: 13px; }
-.dot { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 3px; margin-right: 8px; align-self: center; background: #ddd; }
-.dot.draft { background: #888; } .dot.stale { background: #c80; } .dot.empty { background: #ddd; }
+.outline ol { list-style: none; margin: 0; padding: 0; }
+.outline ol ol { padding-left: 16px; font-size: 13px; }
+.outline a { display: block; padding: 4px 0; color: #333; text-decoration: none; }
+.outline a:hover { color: #000; text-decoration: underline; }
+.outline a.st-empty { color: #999; }
+.outline a.st-stale { color: #b06000; }
 
 main { padding: 24px 40px 80px 60px; min-width: 0; }
 article { max-width: 760px; position: relative; }
@@ -29,7 +32,8 @@ article h1 { font-size: 30px; margin: 8px 0 16px; padding-bottom: 12px; border-b
 .block { position: relative; margin: 4px 0; padding: 2px 0; }
 .block .handle { position: absolute; left: -46px; top: 4px; display: flex; gap: 2px; opacity: 0; }
 .block:hover .handle, .block.selected .handle { opacity: 1; }
-.handle button { height: 22px; padding: 0 4px; border: 0; color: #999; background: transparent; }
+.handle button { height: 22px; width: 22px; padding: 0; border: 0; color: #999; background: transparent; display: inline-flex; align-items: center; justify-content: center; }
+.handle button[draggable] { cursor: grab; }
 .handle button:hover { color: #333; background: #eee; }
 .block.selected > .body { outline: 2px solid #333; outline-offset: 3px; }
 .block.drop-before { box-shadow: 0 -3px 0 #333; }
