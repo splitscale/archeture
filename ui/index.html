@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>archeture</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <b>archeture</b><span class="muted" id="docname">/ Software Architecture Document</span>
+  <div class="grow"></div>
+  <span class="pill"><span class="muted">Agent</span> <b id="agent">…</b> <span class="muted" id="running"></span></span>
+  <button id="validate">Validate</button>
+  <div class="menu-anchor">
+    <button id="export">Export</button>
+    <div class="menu hidden" id="export-menu" role="menu">
+      <div role="menuitem" data-kind="pdf">PDF</div>
+      <div role="menuitem" data-kind="md">Markdown</div>
+      <div role="menuitem" data-kind="html">HTML</div>
+    </div>
+  </div>
+</header>
+<section class="start hidden" id="start">
+  <h1>archeture</h1>
+  <p>Open the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code>.archeture/</code> in it.</p>
+  <button id="open-folder">Open folder…</button>
+  <p class="muted" id="start-status"></p>
+</section>
+<div class="layout" id="layout">
+  <nav class="outline" aria-label="Outline" id="outline"></nav>
+  <main><article id="doc"></article></main>
+  <aside class="comments" aria-label="Comments" id="comments"></aside>
+</div>
+
+<div class="selbar hidden" id="selbar" role="toolbar" aria-label="Selection actions">
+  <button data-act="ask">Ask agent</button><button data-act="comment">Comment</button><button data-act="highlight">Highlight</button><button data-act="rewrite">Rewrite</button><button data-act="turn">Turn into</button>
+</div>
+<div class="menu hidden" id="blockmenu" role="menu" aria-label="Block actions"></div>
+<div class="menu hidden" id="turnmenu" role="menu" aria-label="Turn into"></div>
+
+<section class="chat hidden" id="chat" aria-label="Agent chat">
+  <div class="chat-head">
+    <b id="chat-title" class="grow"></b><span id="chat-status" class="muted"></span>
+    <button id="chat-stop" class="hidden">Stop</button>
+    <button id="chat-min" aria-label="Minimize">–</button><button id="chat-exp" aria-label="Expand">⤢</button><button id="chat-close" aria-label="Close chat">×</button>
+  </div>
+  <div class="chat-log" id="chat-log"></div>
+  <div class="chat-foot">
+    <div class="chips" id="chips"></div>
+    <div class="chat-input"><textarea id="chat-text" rows="2" placeholder="Message the agent…" aria-label="Message the agent"></textarea><button id="chat-send" aria-label="Send">↑</button></div>
+  </div>
+</section>
+<nav class="tabs" aria-label="Agent conversations" id="tabs"></nav>
+
+<div class="panel hidden" id="panel"><div class="panel-head"><b id="panel-title"></b><div class="grow"></div><button id="panel-close" aria-label="Close">×</button></div><div id="panel-body"></div></div>
+<div class="toast hidden" id="toast" role="status"></div>
+</body>
+</html>
