@@ -14,6 +14,8 @@ button:has(> .icon:only-child) { display: inline-flex; align-items: center; just
 .menu-anchor { position: relative; }
 
 .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px; padding-bottom: 60px; }
+.layout.no-comments { grid-template-columns: 240px minmax(0, 1fr) 0; }
+.layout.no-comments .comments { padding: 0; overflow: hidden; }
 .outline { position: sticky; top: 58px; align-self: start; max-height: calc(100vh - 90px); overflow: auto; padding: 24px; }
 .outline ol { list-style: none; margin: 0; padding: 0; }
 .outline ol ol { padding-left: 16px; font-size: 13px; }

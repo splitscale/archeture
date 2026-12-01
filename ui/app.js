@@ -397,7 +397,10 @@ function ago(at) {
 function renderComments() {
   const aside = $('comments');
   aside.replaceChildren();
-  for (const t of D.threads.filter((t) => !t.resolved)) {
+  const open = D.threads.filter((t) => !t.resolved);
+  // No open threads: the column takes no width, so the document gets the room.
+  $('layout').classList.toggle('no-comments', !open.length);
+  for (const t of open) {
     const first = t.messages[0];
     const sec = sectionOf(blocks.get(t.block)?.section || '');
     const where = t.quote ? `on "${t.quote.length > 40 ? t.quote.slice(0, 40) + '…' : t.quote}" · ${sec?.num ?? ''}` : `on ${blockName(t.block)}`;
