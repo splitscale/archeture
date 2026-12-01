@@ -12,6 +12,7 @@ mod components;
 mod config;
 mod editor;
 pub mod embed;
+pub mod host_ui;
 mod export;
 mod file_associations;
 #[cfg(any(target_os = "macos", test))]

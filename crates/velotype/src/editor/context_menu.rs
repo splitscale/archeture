@@ -774,6 +774,15 @@ impl Editor {
                     .child(action.label)
                     .on_click(cx.listener(move |this, _event, window, cx| {
                         this.close_context_menu(cx);
+                        // Reserved IDs open archeture's windows; the rest go to the host.
+                        if id == "ask" {
+                            crate::host_ui::open_chat(cx, Some(block.clone()));
+                            return;
+                        }
+                        if id == "comment" {
+                            crate::host_ui::open_comments(cx, block.clone());
+                            return;
+                        }
                         if let Err(message) = (run)(&block, &id, this.document_dirty) {
                             let _ = window.prompt(PromptLevel::Warning, &message, None, &["OK"], cx);
                         }

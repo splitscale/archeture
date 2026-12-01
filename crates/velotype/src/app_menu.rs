@@ -910,6 +910,14 @@ pub(crate) fn install_menus(cx: &mut App) {
         cx.global::<I18nManager>(),
         &recent_files,
     );
+    let mut menus = menus;
+    // archeture: the host's document commands replace Velotype's Export menu,
+    // which would export the composed document with its block markers.
+    if cx.has_global::<crate::host_ui::HostCommands>() {
+        let export = cx.global::<I18nManager>().strings().menu_export.clone();
+        menus.retain(|m| m.name.as_ref() != export.as_str());
+        menus.push(crate::host_ui::menu());
+    }
     cx.set_menus(menus);
 }
 

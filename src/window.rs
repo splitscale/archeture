@@ -73,6 +73,9 @@ pub fn open(start: PathBuf) -> Result<()> {
         reloads: Some(reloads_rx),
         actions: Some(actions),
         outline_status: Some(status),
+        chat: Some(crate::host::chat(root.clone())),
+        comments: Some(crate::host::comments(root.clone())),
+        commands: Some(crate::host::commands(root.clone())),
     };
     velotype::run(markdown, path, host);
     Ok(())
@@ -111,11 +114,15 @@ fn block_actions(root: &Path) -> HostActions {
     HostActions {
         for_block: Arc::new(move |id| {
             let generated = Doc::open(&list_root).and_then(|d| d.block(id)).map(|b| b.generator.is_some()).unwrap_or(false);
+            // "ask" and "comment" open the window's chat and comment windows.
+            let mut items = vec![
+                HostAction { id: "ask".into(), label: "Ask agent".into() },
+                HostAction { id: "comment".into(), label: "Comment".into() },
+            ];
             if generated {
-                vec![HostAction { id: "regenerate".into(), label: "Regenerate from graph".into() }]
-            } else {
-                Vec::new()
+                items.push(HostAction { id: "regenerate".into(), label: "Regenerate from graph".into() });
             }
+            items
         }),
         run: Arc::new(move |id, action, dirty| {
             if action != "regenerate" {

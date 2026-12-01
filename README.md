@@ -49,7 +49,11 @@ The binary is `target/release/archeture`.
 The window shows the whole SAD as one document in a WYSIWYG block editor. The editor is [Velotype](https://github.com/manyougz/velotype), built on GPUI, vendored in `crates/velotype`.
 
 - Text, headings, lists, task lists, quotes, tables, code and Mermaid diagrams are edited in place. A block can also switch to its Markdown source.
-- The sidebar has an Outline tab with the document's headings.
+- The sidebar has an Outline tab with the document's headings. Empty sections show dimmer and stale sections show amber.
+- Right-click a block for **Ask agent**, **Comment** and, for generated blocks, **Regenerate from graph**. Regenerate needs a saved document.
+- **Ask agent** opens a chat window for that block. It shows the agent's text and each tool call. Send more messages in the same window to continue the conversation. **Stop** ends the run. Agent writes appear in the document when it has no unsaved edits.
+- **Comment** opens the block's comment threads and adds a new one.
+- The **archeture** menu has Validate, Export PDF, Export HTML, Export Markdown, and Ask agent about the whole document. Validate and Export use the saved document.
 - Comment lines such as `<!-- blk_4f2a -->` mark where each block starts. Do not delete them. If a marker is missing, the save stops and nothing is written.
 - When the agent changes a block and you have no unsaved edits, the window shows the change at once and keeps your scroll position.
 - Ctrl+S writes only the blocks that changed, each with its rev check. If the agent changed a block after the window opened, that block is not overwritten, and a message names it. The other changes are saved.
@@ -143,7 +147,8 @@ The generate tools do not change a block that the user edited. Pass `force: true
 - `archeture index` rebuilds the full graph each time.
 - The Codex adapter follows the `codex exec --json` event format. It has no test against a real Codex install.
 - The `tui` command is not in v1.
-- The native window does not yet have the outline with status, comments, agent chat, Validate or Export. Use the CLI commands for those.
+- Comment threads cannot be replied to or resolved in the window yet, and the agent does not answer them from the window.
+- The chat window shows agent text as Markdown source, without formatting.
 - Agent writes show in the window only while it has no unsaved edits. If the agent changed other blocks than yours, save, and the window then shows the agent's changes. If it changed a block you also edited, the save names that block and keeps your text in the window. Copy your text, then close and open the window to see the agent's version.
 - The block markers show as comment lines in the editor.
 - Code blocks have no syntax colours. Velotype's highlighter needs tree-sitter 0.27, and the code index needs 0.26. Only one version can be in the binary.

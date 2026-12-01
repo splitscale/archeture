@@ -2,6 +2,7 @@ mod agent;
 mod compose;
 mod doc;
 mod graph;
+mod host;
 mod local;
 mod mcp;
 mod render;

@@ -55,6 +55,9 @@ pub struct Host {
     pub reloads: Option<UnboundedReceiver<Reload>>,
     pub actions: Option<HostActions>,
     pub outline_status: Option<OutlineStatus>,
+    pub chat: Option<crate::host_ui::HostChat>,
+    pub comments: Option<crate::host_ui::HostComments>,
+    pub commands: Option<crate::host_ui::HostCommands>,
 }
 
 /// The host's end of the reload channel.
@@ -97,7 +100,7 @@ impl AssetSource for Assets {
 /// `path` names the document (sidebar). With the host's sink installed, nothing
 /// is written to `path`.
 pub fn run(markdown: String, path: PathBuf, host: Host) {
-    let Host { title, sink, reloads, actions, outline_status } = host;
+    let Host { title, sink, reloads, actions, outline_status, chat, comments, commands } = host;
     let _ = TITLE.set(title);
     let app = gpui_platform::application().with_assets(Assets);
     app.run(move |cx: &mut App| {
@@ -120,6 +123,16 @@ pub fn run(markdown: String, path: PathBuf, host: Host) {
         if let Some(status) = outline_status {
             cx.set_global(status);
         }
+        if let Some(chat) = chat {
+            cx.set_global(chat);
+        }
+        if let Some(comments) = comments {
+            cx.set_global(comments);
+        }
+        if let Some(commands) = commands {
+            cx.set_global(commands);
+        }
+        crate::host_ui::init(cx);
         let handle = crate::app_menu::open_editor_window(cx, markdown, Some(path));
         if let Some(mut reloads) = reloads {
             cx.spawn(async move |cx| {

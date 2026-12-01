@@ -128,7 +128,6 @@ impl Local {
         atomic_write(&self.thread_path(&t.id)?, &serde_json::to_string_pretty(t)?)
     }
 
-    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn add_thread(
         &self,
         block: &str,
@@ -174,12 +173,10 @@ impl Local {
         format!("[{n} user comment(s) wait for the agent. Read them with get_comments.]")
     }
 
-    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn session_path(&self, sid: &str) -> PathBuf {
         self.dir.join("sessions").join(format!("{sid}.jsonl"))
     }
 
-    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn append_event(&self, sid: &str, ev: &Value) -> Result<()> {
         use std::io::Write;
         let mut f = fs::OpenOptions::new()

@@ -112,6 +112,15 @@ impl SingleLineInput {
     pub(crate) fn value(&self) -> &str {
         &self.content
     }
+    /// archeture: empties the field after the host takes its text.
+    pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
+        self.content = SharedString::default();
+        self.selection = 0..0;
+        self.marked = None;
+        self.ensure_cursor_visible = true;
+        cx.emit(InputChanged);
+        cx.notify();
+    }
     #[cfg(test)]
     /// Replaces the source value and emits a change event in component tests.
     pub(crate) fn set_value(&mut self, value: impl Into<SharedString>, cx: &mut Context<Self>) {
