@@ -81,7 +81,8 @@ Run `make` to list the tasks.
 | Task | What it does |
 | --- | --- |
 | `make build` | Builds the release binary. |
-| `make dev DIR=<project>` | Runs the window from a debug build. |
+| `make dev DIR=<project>` | Dev mode. Edits in `ui/` reload the window in place. Edits to Rust code rebuild and restart the app. |
+| `make run DIR=<project>` | Runs the window from a debug build, without reload. |
 | `make test` | Runs the tests. |
 | `make lint` | Runs clippy and checks formatting. |
 | `make fmt` | Formats the code. |
@@ -90,6 +91,16 @@ Run `make` to list the tasks.
 | `make uninstall` | Removes that link. |
 | `make release V=0.1.1` | Sets the version, commits, tags `v0.1.1` and pushes. CI then builds the installers and publishes the release. |
 | `make clean` | Removes the build output. |
+
+## Dev mode
+
+`make dev DIR=../accounting` starts the Tauri CLI in dev mode on that project:
+
+- The CLI serves `ui/` from a dev server on port 1430. When you save a file in `ui/`, the window reloads. Rust does not rebuild.
+- When you save a Rust file, the CLI rebuilds the app and starts it again.
+- Debug builds have the web inspector. Right-click outside a block and select **Inspect Element**. A right-click on a block opens the block menu.
+
+`.taurignore` keeps `ui/` out of the Rust watcher.
 
 ## Agent
 
