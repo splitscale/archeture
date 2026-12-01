@@ -50,6 +50,8 @@ pub fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+// Used by the agent chat and comments panels, which the native window gets in later milestones.
+#[allow(dead_code)]
 pub fn rand_hex() -> String {
     format!("{:08x}", RandomState::new().build_hasher().finish() as u32)
 }
@@ -93,6 +95,7 @@ impl Local {
             .unwrap_or_else(|| serde_json::json!({"blocks": [], "text": [], "caret": null}))
     }
 
+    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn set_context(&self, ctx: &Value) -> Result<()> {
         atomic_write(&self.dir.join("context.json"), &ctx.to_string())
     }
@@ -125,6 +128,7 @@ impl Local {
         atomic_write(&self.thread_path(&t.id)?, &serde_json::to_string_pretty(t)?)
     }
 
+    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn add_thread(
         &self,
         block: &str,
@@ -170,10 +174,12 @@ impl Local {
         format!("[{n} user comment(s) wait for the agent. Read them with get_comments.]")
     }
 
+    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn session_path(&self, sid: &str) -> PathBuf {
         self.dir.join("sessions").join(format!("{sid}.jsonl"))
     }
 
+    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn append_event(&self, sid: &str, ev: &Value) -> Result<()> {
         use std::io::Write;
         let mut f = fs::OpenOptions::new()
@@ -184,6 +190,7 @@ impl Local {
         Ok(())
     }
 
+    #[allow(dead_code)] // agent chat and comments panels, later milestones
     pub fn events(&self, sid: &str) -> Vec<Value> {
         fs::read_to_string(self.session_path(sid))
             .unwrap_or_default()

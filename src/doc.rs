@@ -512,27 +512,6 @@ pub fn check_render_type(t: &str) -> Result<()> {
     }
 }
 
-/// Byte index of a UTF-16 offset, as the browser counts selection offsets.
-pub fn utf16_to_byte(s: &str, n: usize) -> usize {
-    let mut units = 0;
-    for (i, c) in s.char_indices() {
-        if units >= n {
-            return i;
-        }
-        units += c.len_utf16();
-    }
-    s.len()
-}
-
-/// Wraps a range (UTF-16 offsets) in `==` highlight marks.
-pub fn highlight(content: &str, start: usize, end: usize) -> String {
-    let (a, b) = (
-        utf16_to_byte(content, start.min(end)),
-        utf16_to_byte(content, start.max(end)),
-    );
-    format!("{}=={}=={}", &content[..a], &content[a..b], &content[b..])
-}
-
 /// GFM table. The first row is the header.
 pub fn md_table(rows: &[Vec<String>]) -> String {
     let esc = |c: &String| c.replace('|', "\\|").replace('\n', " ");
@@ -611,11 +590,6 @@ mod tests {
         assert!(want.contains(&"4.10 Deployment view".to_string()));
         assert!(md.contains(&format!("<!-- {id} -->\nExplains the system.")));
         assert!(md.contains("| Project | demo |"));
-    }
-
-    #[test]
-    fn highlight_counts_utf16() {
-        assert_eq!(highlight("a😀bc", 3, 4), "a😀==b==c");
     }
 
     #[test]

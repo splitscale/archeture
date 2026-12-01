@@ -241,6 +241,8 @@ pub fn run(
 }
 
 /// Ends a run. The reader thread then sends "done".
+// Used by the agent chat and comments panels, which the native window gets in later milestones.
+#[allow(dead_code)]
 pub fn stop(h: &Handle) {
     if let Some(c) = h.lock().unwrap().as_mut() {
         let _ = c.kill();
