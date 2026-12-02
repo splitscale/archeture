@@ -71,7 +71,9 @@ function BlockMenu({ id, rect }: { id: string; rect: Anchor }) {
   if (!b) return null;
   return (
     <DropdownMenu open modal={false} onOpenChange={(open) => { if (!open) closeMenus(); }}>
-      <DropdownMenuContent id="blockmenu" className="menu min-w-56" finalFocus={false} anchor={at(rect)} aria-label="Block actions">
+      {/* From a block handle: on its left, off the text. From a right-click: at the pointer. */}
+      <DropdownMenuContent id="blockmenu" className="menu min-w-56" finalFocus={false} anchor={at(rect)} aria-label="Block actions"
+        {...('right' in rect ? { side: 'left' as const, align: 'start' as const, sideOffset: 6 } : {})}>
         <DropdownMenuGroup>
           <DropdownMenuLabel>Block · {id} · {b.render_as}</DropdownMenuLabel>
           <DropdownMenuItem onClick={() => { S.ctx.blocks = [id]; S.ctx.text = []; pushCtx(); openCompose(); }}>Ask agent<Shortcuts id="chat" /></DropdownMenuItem>
