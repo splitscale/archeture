@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, CircleDot, CircleX, Maximize2, Minimize2, Minus, X } from 'lucide-react';
 import type { Chat as ChatData, ChatEvent } from './types';
-import { S, blockName, call, closeChat, openCompose, sendMessage, update } from './state';
+import { S, blockName, call, closeChat, openCompose, sendMessage, update, useCaret } from './state';
 
 const SKIP_ARGS = ['markdown', 'mermaid', 'rows', 'src', 'context', 'decision', 'rationale', 'consequences'];
 
@@ -65,8 +65,8 @@ export function Chat() {
   const size = expanded ? 'h-[calc(100vh-110px)] w-[min(900px,calc(100vw-48px))]' : 'h-[520px] w-[400px]';
 
   return (
-    <section id="chat" aria-label="Agent chat" className={`chat fixed right-6 bottom-9 z-40 flex flex-col border border-ink bg-white shadow-[0_8px_30px_rgba(0,0,0,0.12)] ${size}`}>
-      <div className="flex items-center gap-1.5 border-b border-[#ddd] px-2.5 py-2">
+    <section id="chat" aria-label="Agent chat" className={`chat fixed right-6 bottom-9 z-40 flex flex-col border border-ink bg-page shadow-[0_8px_30px_rgba(0,0,0,0.12)] ${size}`}>
+      <div className="flex items-center gap-1.5 border-b border-divider px-2.5 py-2">
         <b id="chat-title" className="min-w-0 flex-1 truncate">{c.title}</b>
         <span id="chat-status" className="text-xs whitespace-nowrap text-muted">{status}</span>
         {c.running && <button id="chat-stop" className="h-6 px-1.5" onClick={() => call('chat_stop', { chat: S.active })}>Stop</button>}
@@ -84,7 +84,7 @@ export function Chat() {
         {transcript(events).map((item, i) => {
           if (item.kind === 'tools') {
             return (
-              <div key={i} className="m-tools border border-[#ddd] px-2 py-1.5 font-mono text-xs leading-relaxed">
+              <div key={i} className="m-tools border border-divider px-2 py-1.5 font-mono text-xs leading-relaxed">
                 {item.items.map((t, j) => (
                   <div key={j} className={t.ok === false ? 'text-danger' : undefined} title={t.error || undefined}>
                     {t.ok === null ? '◉' : t.ok ? '✓' : '✕'} {t.ev.name}({shortArgs(t.ev.args)})
@@ -97,7 +97,7 @@ export function Chat() {
             const x = item.ev.context || {};
             const parts = [...(x.blocks || []).map((b) => `▣ ${blockName(b)}`), ...(x.text || []).map((t) => `❝ ${t.quote.slice(0, 20)}…`), ...(x.caret ? ['| caret'] : [])];
             return (
-              <div key={i} className="m-user max-w-[85%] self-end bg-[#f0f0f0] px-2.5 py-1.5 whitespace-pre-wrap">
+              <div key={i} className="m-user max-w-[85%] self-end bg-soft px-2.5 py-1.5 whitespace-pre-wrap">
                 <div className="text-[11px] text-muted">{['You', ...parts].join(' · ')}</div>{item.ev.text}
               </div>
             );
@@ -120,7 +120,7 @@ export function Chat() {
           );
         })}
       </div>
-      <div className="border-t border-[#ddd] px-2.5 py-2">
+      <div className="border-t border-divider px-2.5 py-2">
         <div id="chips" className="mb-1.5 flex flex-wrap gap-1.5">
           {S.chips.map((chip) => (
             <span key={chip.key} className={'chip flex items-center gap-1 border border-faint px-1.5 py-px text-xs' + (chip.type === 'caret' ? ' border-dashed' : '')}>
@@ -143,15 +143,27 @@ export function Chat() {
   );
 }
 
+/** Where the caret is, at the start of the footer. Updates on every move (its own store, see setCaret). */
+function CaretInfo() {
+  useCaret();
+  const c = S.ctx.caret;
+  return (
+    <span id="caret" className="mr-auto flex items-center px-3 font-mono text-xs text-muted">
+      {c ? `${blockName(c.block)} · Ln ${c.line}, Col ${c.col}` : ''}
+    </span>
+  );
+}
+
 export function Tabs() {
   return (
     <nav id="tabs" aria-label="Agent conversations" className="tabs fixed right-0 bottom-0 left-0 z-[41] flex h-7 items-stretch justify-end border-t border-line bg-panel text-[13px]">
+      <CaretInfo />
       {[...S.chats.entries()].map(([id, c]) => {
         const active = id === S.active && !S.minimized;
         return (
-          <div key={id} className={'tab flex max-w-[220px] cursor-pointer items-center gap-2 border-l border-[#ddd] px-2.5' + (active ? ' bg-white shadow-[inset_0_2px_0_#333]' : '')}
+          <div key={id} className={'tab flex max-w-[220px] cursor-pointer items-center gap-2 border-l border-divider px-2.5' + (active ? ' bg-page shadow-[inset_0_2px_0_var(--color-ink)]' : '')}
             onClick={() => { S.active = id; S.minimized = false; update(); }}>
-            <span className="st inline-flex text-[#555]" title={c.running ? 'Running' : c.ok === false ? 'Failed' : 'Done'}>
+            <span className="st inline-flex text-muted" title={c.running ? 'Running' : c.ok === false ? 'Failed' : 'Done'}>
               {c.running ? <CircleDot size={14} className="icon" /> : c.ok === false ? <CircleX size={14} className="icon" /> : <Check size={14} className="icon" />}
             </span>
             <span className="t truncate" title={c.title}>{c.title}</span>
@@ -162,7 +174,7 @@ export function Tabs() {
           </div>
         );
       })}
-      <button onClick={() => openCompose()} className="h-full border-0 border-l border-[#ddd] bg-transparent px-3 font-semibold">+ New chat</button>
+      <button onClick={() => openCompose()} className="h-full border-0 border-l border-divider bg-transparent px-3 font-semibold">+ New chat</button>
     </nav>
   );
 }

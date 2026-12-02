@@ -45,6 +45,9 @@ export interface Thread {
 export interface LoadResult {
   no_project?: boolean;
   project: string;
+  /** Project root, and the same with the home folder as ~. */
+  path: string;
+  path_display: string;
   agent: string;
   agent_name: string;
   sections: Section[];
@@ -112,4 +115,4 @@ export interface Anchor {
 export type Menu =
   | { kind: 'block'; id: string; rect: Anchor }
   | { kind: 'turn'; id: string; rect: Anchor; beside?: boolean }
-  | { kind: 'export' };
+  | { kind: 'settings' };

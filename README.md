@@ -28,14 +28,14 @@ make build
 2. If the page shows the start screen, click a project under **Open recent project**, or click **Choose folder…** and select the project folder in the folder dialog. If the folder has no document, archeture indexes the code and creates `.archeture/`. You can also skip the start screen: run `archeture -C <folder>`.
 
 3. Select a block or some text, then click **Ask agent**. You can also click **+ New chat** in the bar at the bottom right.
-4. To check the document, click **Validate**, or run `archeture validate`.
-5. To export, click **Export**, or run `archeture export --pdf`.
+4. To check the document, run `archeture validate`. The agent also checks it with its validate tool.
+5. To export, open the settings menu (gear icon) and select a format, or run `archeture export --pdf`.
 
 ## The app
 
 | Area | What it does |
 | --- | --- |
-| Header | Project name, agent CLI, number of running chats, Validate, Export. |
+| Header | Project name and path, agent CLI, number of running chats, **Write with agent** (opens a chat with a request to write the empty and stale sections, which you can change before you send it), and the settings menu (gear icon): theme (light, dark or same as system), **Open folder…** to change project, and export as PDF, Markdown or HTML. |
 | Outline | Sections with status (empty, draft, stale). Click a section to go to it. The section at the top of the page is bold, and the address ends with its link (`#sec-…`), so you can copy or bookmark it. |
 | Rich blocks | Prose, ADR, rows and cards blocks are always editable in BlockNote: formatting toolbar, slash menu (`/`), and a drag handle for the paragraphs inside the block. The handle menu has **Block actions…**, which opens the block menu. Changes save about a second after you stop typing. |
 | Blocks | Click a table, diagram, code, matrix, key-value or definition-list block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
@@ -43,8 +43,8 @@ make build
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
 | Comments | The text that a thread quotes is highlighted, and the thread stays level with that row. A thread without a quote stays level with its block. Point to a thread to mark its text more strongly. Use ✓ to resolve. Use the sparkles icon, the same one as **Ask agent** in the toolbar, to ask the agent to answer. |
-| Agent chat | A floating window that shows the transcript and the tool calls. Agent replies show as formatted Markdown. Context chips show the selection that goes with the next message. Click × on a chip to remove it. |
-| Tab bar | One tab for each open chat. Minimize keeps the run going. × stops the run and closes the chat. |
+| Agent chat | A floating window that shows the transcript and the tool calls. Agent replies show as formatted Markdown. Context chips show the selection and the caret position that go with the next message. The caret chip follows the caret as you move it. Click × on a chip to remove it. |
+| Footer | At the left: the block that has the caret, and the caret's line and column. In a rich block, the line is the paragraph or list item. At the right: one tab for each open chat. Minimize keeps the run going. × stops the run and closes the chat. |
 
 If the agent changes a block while you edit it, your text stays in the editor. archeture does not replace the agent's change until you save again.
 

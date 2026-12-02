@@ -22,7 +22,7 @@ import { BlockNoteView } from '@blocknote/mantine';
 import { filterSuggestionItems } from '@blocknote/core/extensions';
 import { MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
-import { S, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state';
+import { S, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
 const SLASH_KEEP = new Set(['heading', 'heading_2', 'heading_3', 'heading_4', 'paragraph', 'bullet_list', 'numbered_list', 'check_list', 'code_block', 'table', 'quote', 'divider']);
@@ -90,9 +90,11 @@ interface EditorProps {
   actions: Action[];
   onBlockMenu: (rect?: Anchor) => void;
   onReady: (handle: Handle) => void;
+  /** Caret moved: line is the paragraph or list item in the block, col the position in it (both from 1). */
+  onCaret: (line: number, col: number) => void;
 }
 
-function Editor({ markdown, onChange, actions, onBlockMenu, onReady }: EditorProps) {
+function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote();
   // Markdown the editor last loaded or reported. Equal output means no user change.
   const state = useMemo(() => ({ last: null as string | null, loading: false }), []);
@@ -113,10 +115,23 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady }: EditorPro
     });
   }, []);
 
+  useEffect(() => editor.onSelectionChange(() => {
+    if (!editor.isFocused()) return; // loads and remote changes also move the selection
+    const { doc, selection } = editor.prosemirrorState;
+    const at = selection.$from;
+    let line = 0;
+    doc.descendants((n, pos) => {
+      if (pos > at.pos) return false;
+      if (n.isTextblock) { line++; return false; }
+      return true;
+    });
+    onCaret(Math.max(1, line), at.parentOffset + 1);
+  }), []);
+
   return (
     <BlockNoteView
       editor={editor}
-      theme="light"
+      theme={isDark() ? 'dark' : 'light'}
       formattingToolbar={false}
       slashMenu={false}
       sideMenu={false}
@@ -185,6 +200,7 @@ export function RichBlock({ block }: { block: Block }) {
     <Editor
       markdown={block.content}
       onChange={(md) => scheduleRichSave(id, md)}
+      onCaret={(line, col) => setCaret({ block: id, line, col })}
       actions={actions}
       // Next tick: the click that chose the item would otherwise close the menu at once.
       onBlockMenu={(rect) => setTimeout(() => { selectBlock(id, false); openMenu({ kind: 'block', id, rect: rect ?? document.getElementById(id)!.getBoundingClientRect() }); }, 0)}

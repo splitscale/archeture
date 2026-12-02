@@ -1,19 +1,19 @@
 // The archeture window.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { FolderOpen, X } from 'lucide-react';
+import { FolderOpen, Settings, Sparkles } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
 import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
   openCompose, openMenu, pushCtx, refreshThreads, reload, scheduleReload, selectBlock, sendMessage, setBlock,
-  showComposer, startEdit, toast, update, useStore,
+  openProject, setTheme, showComposer, startEdit, themeSetting, toast, update, useStore,
 } from './state';
 import { Doc, Outline } from './Doc';
 import { Comments } from './Comments';
 import { Chat, Tabs } from './Chat';
 
-const MENU = 'menu absolute z-[31] min-w-[220px] border border-faint bg-white py-1 shadow-[0_4px_16px_rgba(0,0,0,0.1)]';
-const MENU_ITEM = 'flex cursor-pointer justify-between px-3.5 py-1.5 hover:bg-soft aria-disabled:cursor-default aria-disabled:text-[#aaa] aria-disabled:hover:bg-transparent';
-const MENU_HEAD = 'border-b border-[#eee] px-3.5 pt-1 pb-1.5 text-xs text-muted';
+const MENU = 'menu absolute z-[31] min-w-[220px] border border-faint bg-page py-1 shadow-[0_4px_16px_rgba(0,0,0,0.1)]';
+const MENU_ITEM = 'flex cursor-pointer justify-between px-3.5 py-1.5 hover:bg-soft aria-disabled:cursor-default aria-disabled:text-faint aria-disabled:hover:bg-transparent';
+const MENU_HEAD = 'border-b border-divider px-3.5 pt-1 pb-1.5 text-xs text-muted';
 
 interface FloatingProps {
   rect: Anchor;
@@ -69,7 +69,7 @@ function BlockMenu({ id, rect }: { id: string; rect: Anchor }) {
           Turn into<span>›</span>
         </div>
         <Item label="Regenerate from graph" disabled={!b.generator} onSelect={() => replace('regenerate', { id })} />
-        <hr className="my-1 border-0 border-t border-[#eee]" />
+        <hr className="my-1 border-0 border-t border-divider" />
         <Item label="Copy block link" onSelect={() => navigator.clipboard.writeText(`archeture://${S.D!.project}#${id}`).then(() => toast('Copied the block link.'))} />
         <Item label="Duplicate" onSelect={async () => { await call('duplicate_block', { id }); reload(); }} />
         <Item label="Delete" onSelect={async () => {
@@ -119,52 +119,76 @@ function SelBar({ rect }: { rect: Anchor }) {
     }
   };
   return (
-    <Floating className="selbar absolute z-30 flex border border-ink bg-white" id="selbar" role="toolbar" label="Selection actions"
+    <Floating className="selbar absolute z-30 flex border border-ink bg-page" id="selbar" role="toolbar" label="Selection actions"
       rect={rect} above onMouseDown={(e) => e.preventDefault()}>
       {SELBAR_ACTIONS.map(([a, l], i) => (
-        <button key={a} data-act={a} onClick={() => act(a)} className={'border-0 border-r border-[#ddd]' + (i === 0 ? ' font-semibold' : '')}>{l}</button>
+        <button key={a} data-act={a} onClick={() => act(a)} className={'border-0 border-r border-divider' + (i === 0 ? ' font-semibold' : '')}>{l}</button>
       ))}
     </Floating>
   );
 }
 
 function Header() {
-  const none = S.D?.no_project;
+  const none = !S.D || S.D.no_project;
   const running = [...S.chats.values()].filter((c) => c.running).length;
+  const theme = themeSetting();
   const exportAs = async (kind: string) => {
-    closeMenus();
     toast('Exporting…', 60000);
     const path = await call<string>('export', { kind });
     toast(`Wrote ${path}`, 8000);
   };
+  const openFolder = async () => {
+    const path = await call<string | null>('pick_folder');
+    if (!path) return;
+    toast(`Opening ${path}. Indexing a new project can take a minute.`, 60000);
+    await openProject(path);
+    toast(`Opened ${path}`);
+  };
+  const writeWithAgent = () => openCompose('Write the empty and stale sections of the document from the code.');
   return (
-    <header className="top sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-white px-6 py-3">
+    <header className="top sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page px-6 py-3">
       <b>archeture</b>
-      <span id="docname" className="text-muted">/ {none ? '' : `${S.D?.project ?? ''} · `}Software Architecture Document</span>
+      <span id="docname" className="min-w-0 truncate text-muted">
+        / {none ? '' : `${S.D!.project} · `}Software Architecture Document
+        {!none && <span id="path" title={S.D!.path} className="ml-3 font-mono text-xs text-faint">{S.D!.path_display}</span>}
+      </span>
       <div className="flex-1" />
-      {!none && S.D && (
+      {!none && (
         <>
-          <span className="pill flex items-center gap-1.5 border border-line px-2.5 py-1 text-[13px]">
-            <span className="text-muted">Agent</span> <b id="agent">{S.D.agent_name}</b>
+          <span className="pill flex shrink-0 items-center gap-1.5 border border-line px-2.5 py-1 text-[13px]">
+            <span className="text-muted">Agent</span> <b id="agent">{S.D!.agent_name}</b>
             <span id="running" className="text-muted">{running ? `· ${running} running` : ''}</span>
           </span>
-          <button id="validate" onClick={async () => {
-            const issues = await call<string[]>('validate');
-            S.panel = { title: issues.length ? `${issues.length} issues` : 'No issues', issues };
-            update();
-          }}>Validate</button>
-          <div className="relative">
-            <button id="export" onClick={(e) => { e.stopPropagation(); openMenu(S.menu?.kind === 'export' ? null : { kind: 'export' }); }}>Export</button>
-            {S.menu?.kind === 'export' && (
-              <div id="export-menu" role="menu" className={MENU + ' top-[34px] right-0 min-w-[140px]'}>
-                <div role="menuitem" className={MENU_ITEM} onClick={() => exportAs('pdf')}>PDF</div>
-                <div role="menuitem" className={MENU_ITEM} onClick={() => exportAs('md')}>Markdown</div>
-                <div role="menuitem" className={MENU_ITEM} onClick={() => exportAs('html')}>HTML</div>
-              </div>
-            )}
-          </div>
+          <button id="write-with-agent" onClick={writeWithAgent} className="flex shrink-0 items-center gap-1.5 border-ink font-semibold">
+            <Sparkles size={15} className="icon" /> Write with agent
+          </button>
         </>
       )}
+      <div className="relative">
+        <button id="settings" aria-label="Settings" title="Settings" className="flex w-[30px] items-center justify-center px-0"
+          onClick={(e) => { e.stopPropagation(); openMenu(S.menu?.kind === 'settings' ? null : { kind: 'settings' }); }}>
+          <Settings size={16} className="icon" />
+        </button>
+        {S.menu?.kind === 'settings' && (
+          <div id="settings-menu" role="menu" className={MENU + ' top-[34px] right-0 min-w-[200px]'}>
+            <div className={MENU_HEAD}>Theme</div>
+            {(['light', 'dark', 'system'] as const).map((t) => (
+              <Item key={t} label={t === 'system' ? 'Same as system' : t[0].toUpperCase() + t.slice(1)} right={theme === t ? '✓' : ''} onSelect={() => setTheme(t)} />
+            ))}
+            <hr className="my-1 border-0 border-t border-divider" />
+            <Item label="Open folder…" onSelect={openFolder} />
+            {!none && (
+              <>
+                <hr className="my-1 border-0 border-t border-divider" />
+                <div className={MENU_HEAD}>Export</div>
+                <Item label="PDF" onSelect={() => exportAs('pdf')} />
+                <Item label="Markdown" onSelect={() => exportAs('md')} />
+                <Item label="HTML" onSelect={() => exportAs('html')} />
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </header>
   );
 }
@@ -177,8 +201,7 @@ function Start() {
   useEffect(() => { call<{ path: string; name: string }[]>('recent_projects').then(setRecent).catch(() => {}); }, []);
   const open = async (path: string) => {
     setBusy(`Opening ${path}. Indexing a new project can take a minute.`);
-    await call('open_project', { path });
-    await reload();
+    await openProject(path);
   };
   const choose = async () => {
     setBusy('Choose a folder in the dialog.');
@@ -221,25 +244,6 @@ function Start() {
   );
 }
 
-function Panel({ title, issues }: { title: string; issues: string[] }) {
-  const go = (i: string) => {
-    const blk = i.match(/blk_[0-9a-z]+/);
-    const sec = i.match(/§([0-9A-Z.]+)/);
-    const s = sec && S.D!.sections.find((x) => x.num === sec[1]);
-    (blk ? document.getElementById(blk[0]) : s && document.getElementById('sec-' + s.id))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
-  return (
-    <div id="panel" className="panel fixed top-[70px] right-6 z-45 max-h-[60vh] w-160 overflow-auto border border-ink bg-white shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
-      <div className="sticky top-0 flex border-b border-[#ddd] bg-white px-3 py-2">
-        <b id="panel-title">{title}</b><div className="flex-1" />
-        <button id="panel-close" aria-label="Close" className="flex h-6 items-center border-0" onClick={() => { S.panel = null; update(); }}><X size={16} className="icon" /></button>
-      </div>
-      <div id="panel-body" className="px-3 py-2">
-        {issues.map((i, n) => <div key={n} className="cursor-pointer border-b border-[#f0f0f0] py-1" onClick={() => go(i)}>{i}</div>)}
-      </div>
-    </div>
-  );
-}
 
 /** Global listeners: Tauri events from Rust, outside clicks, Escape. */
 function useListeners() {
@@ -272,11 +276,11 @@ function useListeners() {
     ];
     const onClick = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
-      if (!t.closest('.menu') && !t.closest('#export')) closeMenus();
+      if (!t.closest('.menu') && !t.closest('#settings')) closeMenus();
     };
     // A click outside the blocks clears the selection. Places that act on the selection keep it.
     const onDown = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest('.block, .menu, .selbar, .chat, .thread, .composer, .tabs, .panel, .top, .bn-container, [class*="mantine-"]')) return;
+      if ((e.target as HTMLElement).closest('.block, .menu, .selbar, .chat, .thread, .composer, .tabs, .top, .bn-container, [class*="mantine-"]')) return;
       if (S.ctx.blocks.length || S.ctx.text.length) clearSelection();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -304,7 +308,7 @@ function useListeners() {
 function Toast() {
   if (!S.toast) return null;
   return (
-    <div id="toast" role="status" className="fixed bottom-11 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 bg-[#222] px-3.5 py-2 whitespace-pre-wrap text-white">
+    <div id="toast" role="status" className="fixed bottom-11 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 bg-ink px-3.5 py-2 whitespace-pre-wrap text-page">
       {S.toast}
     </div>
   );
@@ -332,7 +336,6 @@ export function App() {
       {S.menu?.kind === 'turn' && <TurnMenu id={S.menu.id} rect={S.menu.rect} beside={S.menu.beside} />}
       <Chat />
       <Tabs />
-      {S.panel && <Panel {...S.panel} />}
       <Toast />
     </>
   );

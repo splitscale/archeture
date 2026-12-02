@@ -4,7 +4,7 @@ import { ArrowUp, Code, GripVertical, Maximize2, Minimize2, Plus, Sparkles } fro
 import type { Block as BlockData, Section } from './types';
 import {
   S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads,
-  reload, resolveConflict, rich, selectBlock, startEdit, update,
+  reload, resolveConflict, rich, selectBlock, setCaret, startEdit, update,
 } from './state';
 import { RichBlock } from './RichEditor';
 
@@ -147,7 +147,7 @@ export function Doc() {
   return (
     <main className="w-full max-w-[860px] min-w-0 px-10 pt-6 pb-20 pl-[60px]">
       <article id="doc" className="relative max-w-[760px]">
-        <h1 className="mt-2 mb-4 border-b border-[#ddd] pb-3 text-[30px] font-bold">Software Architecture Document</h1>
+        <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold">Software Architecture Document</h1>
         {S.D!.sections.map((s) => {
           const vp = vps[`${s.num} ${s.title}`];
           const sub = s.num.includes('.');
@@ -172,7 +172,7 @@ export function Doc() {
 
 // A private data type, so drags from inside an editor (text, BlockNote blocks) never move archeture blocks.
 const DRAG = 'application/x-archeture-block';
-const HANDLE_BUTTON = 'flex h-[22px] w-[22px] items-center justify-center border-0 bg-transparent p-0 text-faint hover:bg-[#eee] hover:text-ink';
+const HANDLE_BUTTON = 'flex h-[22px] w-[22px] items-center justify-center border-0 bg-transparent p-0 text-faint hover:bg-soft hover:text-ink';
 
 function Block({ b }: { b: BlockData }) {
   const isRich = RICH_TYPES.includes(b.render_as);
@@ -244,7 +244,7 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
   };
   return (
     <div role="toolbar" aria-label="Diagram actions"
-      className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-lg border border-line bg-white p-1 shadow-sm transition-opacity '
+      className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-lg border border-line bg-page p-1 shadow-sm transition-opacity '
         + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
       {!full && (
         <button className={DIAGRAM_BUTTON} title="Edit source" aria-label="Edit source" onClick={() => startEdit(b.id)}>
@@ -267,7 +267,7 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
   const ring = selected ? ' outline-2 outline-offset-[3px] outline-ink' : '';
   if (!b.html) {
     return (
-      <div className={`body rt-${b.render_as} min-h-6 cursor-text italic text-[#aaa]` + ring} onClick={() => startEdit(b.id)}>
+      <div className={`body rt-${b.render_as} min-h-6 cursor-text italic text-faint` + ring} onClick={() => startEdit(b.id)}>
         Empty. Click to write, or ask the agent.
       </div>
     );
@@ -322,7 +322,7 @@ function SourceEditor({ b }: { b: BlockData }) {
     const before = t.value.slice(0, s);
     const line = before.split('\n').length, col = s - before.lastIndexOf('\n');
     info.current!.textContent = `caret · Ln ${line}, Col ${col}`;
-    S.ctx.caret = { block: b.id, line, col };
+    setCaret({ block: b.id, line, col });
     if (e > s) {
       S.ctx.text = [{ block: b.id, start: s, end: e, quote: t.value.slice(s, e) }];
       S.selbar = { rect: t.getBoundingClientRect() };

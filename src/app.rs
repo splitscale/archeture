@@ -213,10 +213,6 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
                 .map(|p| json!(p.display().to_string()))
                 .map_err(e)
         }
-        "validate" => {
-            let doc = app.doc()?;
-            Ok(json!(doc.validate(&app.graph(&doc)?.ids()).map_err(e)?))
-        }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
         "recent_projects" => Ok(json!(
             crate::local::recent()
@@ -268,6 +264,8 @@ fn load(app: &Arc<App>) -> R<Value> {
         .collect();
     Ok(json!({
         "project": doc.project_root().file_name().map(|n| n.to_string_lossy().into_owned()),
+        "path": doc.project_root().display().to_string(),
+        "path_display": tilde(doc.project_root()),
         "agent": agent, "agent_name": agent::display_name(&agent),
         "sections": sections, "threads": app.local()?.threads().map_err(e)?, "chats": chats,
         "render_types": crate::doc::RENDER_TYPES,
@@ -401,6 +399,15 @@ fn ask_agent_comment(app: &Arc<App>, thread: &str) -> R<String> {
         t.id, t.block
     );
     chat_start(app, &format!("Comment on {}", t.block), &msg, &ctx)
+}
+
+/// The path with the home folder written as ~, for display.
+fn tilde(p: &Path) -> String {
+    match p.strip_prefix(home()) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+        Err(_) => p.display().to_string(),
+    }
 }
 
 fn home() -> PathBuf {

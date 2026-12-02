@@ -1,22 +1,48 @@
 @import "tailwindcss";
 
-/* archeture's look: Inter, neutral greys, square corners, thin borders. */
+/* archeture's look: Inter, neutral greys, square corners, thin borders.
+   Colors are tokens: .dark on <html> (Header, theme setting) swaps them. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: "Inter Variable", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, monospace;
+  --color-page: #ffffff;
   --color-ink: #333333;
   --color-muted: #666666;
   --color-faint: #999999;
   --color-line: #cccccc;
+  --color-divider: #e3e3e3;
   --color-soft: #f2f2f2;
   --color-panel: #f6f6f6;
+  --color-mark: #e6e6e6;
   --color-stale: #b06000;
   --color-danger: #aa0000;
+  --color-comment: #fff0a8;
+  --color-comment-active: #ffd54a;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-page: #1c1c1e;
+  --color-ink: #e4e4e6;
+  --color-muted: #a3a3a8;
+  --color-faint: #76767c;
+  --color-line: #3c3c40;
+  --color-divider: #2f2f33;
+  --color-soft: #2a2a2e;
+  --color-panel: #232326;
+  --color-mark: #45454a;
+  --color-stale: #e0a050;
+  --color-danger: #ff7b72;
+  --color-comment: #5c4d0f;
+  --color-comment-active: #8a6d00;
 }
 
 @layer base {
-  body { @apply m-0 bg-white font-sans text-sm leading-[1.55] text-ink; }
-  button { @apply h-[30px] cursor-pointer border border-faint bg-white px-3 text-ink hover:bg-soft; }
+  body { @apply m-0 bg-page font-sans text-sm leading-[1.55] text-ink; }
+  button { @apply h-[30px] cursor-pointer border border-faint bg-page px-3 text-ink hover:bg-soft; }
+  input, textarea { @apply bg-page text-ink; }
 }
 
 /* Content that is not built from components: HTML rendered in Rust (block bodies),
@@ -31,7 +57,7 @@
      Let label text run past its box, and past the diagram's edge, in place of cutting it off. */
   .body svg, .body svg foreignObject { overflow: visible; }
   .body pre { @apply overflow-auto bg-panel p-2.5; }
-  .body mark { @apply border-b-2 border-faint bg-[#e6e6e6]; }
+  .body mark { @apply border-b-2 border-faint bg-mark; }
   .rt-matrix td { @apply text-center; }
   .rt-matrix td:first-child { @apply text-left; }
   .rt-keyvalue table, .rt-keyvalue td, .rt-keyvalue th { @apply border-0 bg-transparent py-0.5 pr-4 pl-0; }
@@ -46,9 +72,9 @@
   .md code { @apply bg-soft px-1 font-mono text-xs; }
   .md pre { @apply overflow-auto bg-panel p-2; }
   .md pre code { @apply bg-transparent p-0; }
-  .md blockquote { @apply border-l-[3px] border-line pl-2.5 text-[#555]; }
+  .md blockquote { @apply border-l-[3px] border-line pl-2.5 text-muted; }
   .md table { @apply border-collapse text-[13px]; }
-  .md th, .md td { @apply border border-[#ddd] px-1.5 py-0.5; }
+  .md th, .md td { @apply border border-divider px-1.5 py-0.5; }
 
   /* Set from drag events while an archeture block is dragged over another. */
   .drop-before { box-shadow: 0 -3px 0 var(--color-ink); }
@@ -62,11 +88,14 @@
 .bn-container .bn-trailing-block { height: 8px; min-height: 0; }
 
 /* Text that an open comment thread quotes (Comments.tsx). The active one is the thread under the pointer. */
-::highlight(comment) { background-color: #fff0a8; }
-::highlight(comment-active) { background-color: #ffd54a; }
+::highlight(comment) { background-color: var(--color-comment); }
+::highlight(comment-active) { background-color: var(--color-comment-active); }
 
 /* A diagram in full screen (Doc.tsx, DiagramBar): white, and scaled to fit the screen. merman caps the SVG
    with an inline max-width, so lifting the cap needs !important. */
 .diagram:fullscreen { display: flex; padding: 56px 24px 24px; background: white; }
+/* merman draws dark text on a transparent background. In the dark theme, keep diagrams on white
+   instead of restyling them. */
+.dark .diagram > .body { background: white; }
 .diagram:fullscreen > .body { display: flex; flex: 1; align-items: center; justify-content: center; overflow: auto; outline: none; cursor: default; }
 .diagram:fullscreen > .body svg { width: 100%; height: 100%; max-width: 100% !important; }

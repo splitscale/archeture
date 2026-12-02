@@ -1,7 +1,7 @@
 // App state as one external store (React's useSyncExternalStore pattern) plus the actions that change it.
 // Components read S during render; actions mutate S and call update(), which re-renders subscribers.
 import { useSyncExternalStore } from 'react';
-import type { Anchor, Block, Chat, Chip, Context, LoadResult, Menu, RenderType, Section, TextRange, Thread } from './types';
+import type { Anchor, Block, Caret, Chat, Chip, Context, LoadResult, Menu, RenderType, Section, TextRange, Thread } from './types';
 
 // The access token comes in the address that archeture prints (?token=...). Keep it for reloads
 // of this tab, and take it out of the address bar.
@@ -70,7 +70,6 @@ interface State {
   menu: Menu | null;
   selbar: { rect: Anchor } | null;
   composer: { block: string; t: TextRange | null } | null;
-  panel: { title: string; issues: string[] } | null;
   toast: string | null;
   conflicts: Record<string, { fresh: Block; mine: string }>;
   focusOnMount: string | null;
@@ -90,7 +89,6 @@ export const S: State = {
   menu: null,
   selbar: null,
   composer: null,
-  panel: null,
   toast: null,
   conflicts: {},
   focusOnMount: null,
@@ -104,6 +102,42 @@ export function update() {
 }
 export function useStore() {
   return useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => S.version);
+}
+
+// ---------- theme ----------
+
+export type Theme = 'light' | 'dark' | 'system';
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+export const themeSetting = (): Theme => (localStorage.getItem('archeture-theme') as Theme | null) || 'system';
+export const isDark = () => themeSetting() === 'dark' || (themeSetting() === 'system' && darkQuery.matches);
+// The .dark class on <html> swaps the color tokens in index.css.
+const applyTheme = () => document.documentElement.classList.toggle('dark', isDark());
+export function setTheme(t: Theme) {
+  localStorage.setItem('archeture-theme', t);
+  applyTheme();
+  update();
+}
+applyTheme();
+darkQuery.addEventListener('change', () => { applyTheme(); update(); });
+
+// ---------- caret ----------
+
+// The footer reads the caret on every move. The chat chips and the agent's context follow after a short
+// pause, because those changes re-render the whole window.
+const caretListeners = new Set<() => void>();
+let caretVersion = 0;
+let caretTimer: ReturnType<typeof setTimeout> | undefined;
+export function useCaret() {
+  return useSyncExternalStore((l) => (caretListeners.add(l), () => caretListeners.delete(l)), () => caretVersion);
+}
+export function setCaret(c: Caret | null) {
+  const o = S.ctx.caret;
+  if (o?.block === c?.block && o?.line === c?.line && o?.col === c?.col) return;
+  S.ctx.caret = c;
+  caretVersion++;
+  caretListeners.forEach((l) => l());
+  clearTimeout(caretTimer);
+  caretTimer = setTimeout(pushCtx, 250);
 }
 
 export const LABEL: Record<RenderType, string> = {
@@ -276,7 +310,8 @@ export function clearSelection() {
 }
 
 function ctxChips(): Chip[] {
-  const num = (id: string) => sectionOf(block(id)?.section || '')?.num ?? '';
+  // Section number, or the title for sections without one (Metadata).
+  const num = (id: string) => { const sec = sectionOf(block(id)?.section || ''); return sec?.num || sec?.title || ''; };
   const out: Chip[] = [];
   for (const b of S.ctx.blocks) out.push({ type: 'block', key: 'b' + b, label: `▣ ${blockName(b)}` });
   for (const t of S.ctx.text) {
@@ -302,6 +337,19 @@ export function openMenu(menu: Menu | null) { S.menu = menu; update(); }
 export function closeMenus() { if (S.menu) { S.menu = null; update(); } }
 
 export function showComposer(block: string, t: TextRange | null) { S.composer = { block, t }; update(); }
+
+/** Opens another project folder (indexing it first when it has no document) and starts clean. */
+export async function openProject(path: string) {
+  await call('open_project', { path });
+  S.ctx = { blocks: [], text: [], caret: null };
+  S.chips = [];
+  S.composer = null;
+  S.selbar = null;
+  S.conflicts = {};
+  S.menu = null;
+  await reload();
+  window.scrollTo(0, 0);
+}
 
 export async function refreshThreads() {
   const threads = await call<Thread[]>('list_threads');
