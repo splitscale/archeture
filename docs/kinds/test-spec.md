@@ -64,7 +64,7 @@ The fields come from 29119-3 and IEEE 829. Verify the field list against Annex A
 | Expected result | The result that the team agrees on before the run |
 | Actual result and status | The result of the run and pass, fail or blocked. Filled at execution. |
 
-The short fields (ID, objective, priority, traces to, status) are rows of the key-value table of the case. Preconditions, inputs and expected result are headings below the table, with any Markdown under them: numbered lists, paragraphs, code blocks. A table cell cannot hold these.
+The short fields (ID, objective, priority, traces to) are rows of the key-value table of the case. Preconditions, inputs, expected result and status are headings below the table, with any Markdown under them: numbered lists, paragraphs, code blocks. The app shows them as more rows of the table. A table cell cannot hold these.
 
 ## Test procedure fields (§6)
 
