@@ -56,7 +56,8 @@ The fields come from 29119-3 and IEEE 829. Verify the field list against Annex A
 | Field | Purpose |
 | --- | --- |
 | ID | A unique ID that logs, incidents and reports use |
-| Objective | The test condition from §4 that the case checks |
+| Objective | What the case checks, in one sentence |
+| Condition | The condition from §4 that the case checks, as a mention: `[COND-001](#id:COND-001)`. Validate checks that the condition exists |
 | Priority | No priority, Urgent, High, Medium or Low: the order of execution when time is short. |
 | Traces to | The feature, requirement or component that the case covers |
 | Preconditions | The state and the environment before the case runs |
@@ -64,7 +65,7 @@ The fields come from 29119-3 and IEEE 829. Verify the field list against Annex A
 | Expected result | The result that the team agrees on before the run |
 | Status | Todo, Passed, Failed, Blocked, or a value that the user adds in the list. The user sets it after a run. |
 
-The short fields (ID, objective, priority, traces to) are rows of the key-value table of the case. Preconditions, inputs, expected result and status are headings below the table, with any Markdown under them: numbered lists, paragraphs, code blocks. The app shows them as more rows of the table. A table cell cannot hold these. Traces to holds mentions: Markdown links such as `[src/doc.rs ln 131, col 5](code:src/doc.rs:131:5)` and `[Section 4, Test model](#s4)`.
+The short fields (ID, objective, condition, priority, traces to) are rows of the key-value table of the case. Preconditions, inputs, expected result and status are headings below the table, with any Markdown under them: numbered lists, paragraphs, code blocks. The app shows them as more rows of the table. A table cell cannot hold these. Traces to holds mentions: Markdown links such as `[src/doc.rs ln 131, col 5](code:src/doc.rs:131:5)` `[Section 4, Test model](#s4)` and `[COND-001](#id:COND-001)`, a row of a table in this document.
 
 ## Test procedure fields (§6)
 

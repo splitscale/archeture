@@ -478,6 +478,12 @@ fn mentions(doc: &Doc, g: &Graph, query: &str) -> anyhow::Result<Value> {
         }
     }
     if !q.is_empty() {
+        // Rows of this document's tables that start with an ID, for example a condition of a Test Specification.
+        let rows = doc.file.sections.iter().flat_map(|s| s.blocks.iter()).filter_map(|id| doc.block(id).ok());
+        let rows = rows.flat_map(|b| crate::doc::id_rows(&b.content));
+        for (id, text) in rows.filter(|(id, t)| format!("{id} {t}").to_lowercase().contains(&q)).take(8) {
+            out.push(json!({"group": "Rows", "title": id, "detail": text, "label": id, "href": format!("#id:{id}")}));
+        }
         for (name, at, href) in g.find(query, 8) {
             out.push(json!({"group": "Code", "title": name, "detail": at, "label": at, "href": href}));
         }

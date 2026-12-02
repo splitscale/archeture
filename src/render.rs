@@ -40,6 +40,7 @@ fn export_html_of(md: &str, doc: &str) -> String {
         let mut own = None;
         if let NodeValue::Link(l) = &n.data.borrow().value {
             match l.url.strip_prefix('#') {
+                Some(t) if t.starts_with("id:") => own = Some(None),
                 Some(t) => match t.split_once('/') {
                     Some((d, s)) if d == doc => own = Some(Some(format!("#{s}"))),
                     Some(_) => own = Some(None),
