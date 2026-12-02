@@ -243,9 +243,14 @@
 .body a:is([href^="code:"], [href^="#"]) { padding: 0 4px; border-radius: 6px; background: var(--color-soft); color: inherit !important; text-decoration: none !important; cursor: pointer; }
 .body a:is([href^="code:"], [href^="#"]):hover { background: var(--color-mark); }
 .body a[href^="code:"] { font-family: var(--font-mono); font-size: 13px; }
-/* The status of a test case is a fact, not a task that is done: no line through it. */
-.rich.rt-keyvalue .bn-editor [data-content-type="checkListItem"] :is(p, .bn-inline-content) { text-decoration: none !important; }
-.rich.rt-keyvalue .bn-editor [data-content-type="checkListItem"] input { margin: 0 8px 0 0; accent-color: var(--color-ink); cursor: pointer; }
+/* A field with options (fields.ts) looks like a dropdown. */
+.bn-editor .field-select { cursor: pointer; }
+.bn-editor .field-select:is(td) p, .bn-editor .bn-block-content.field-select:not([data-content-type="heading"]) .bn-inline-content { display: inline-flex; align-items: center; width: fit-content; padding: 0 6px !important; border-radius: 6px; background: var(--color-soft); text-decoration: none !important; }
+.bn-editor .field-select:hover :is(p, .bn-inline-content) { background: var(--color-mark); }
+.bn-editor .field-select:is(td) p::after, .bn-editor .bn-block-content.field-select .bn-inline-content::after { content: "\25BE"; margin-left: 6px; color: var(--color-muted-foreground); }
+.bn-editor .field-empty :is(p, .bn-inline-content) > br { display: none; }
+.bn-editor .field-empty :is(p, .bn-inline-content)::after { content: "Choose \25BE" !important; margin-left: 0 !important; }
+
 .table-add { position: absolute; display: flex; }
 .table-add .bn-extend-button { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 6px; }
 

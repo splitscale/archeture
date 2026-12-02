@@ -24,6 +24,7 @@ import { SideMenuExtension, filterSuggestionItems } from '@blocknote/core/extens
 import { GripVertical, MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
 import { TableExtendButton, TableHandle } from './TableHandle';
+import { fieldsExtension, isCase } from './fields';
 import { S, invoke, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, openLink, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
@@ -165,6 +166,8 @@ function codec(editor: BlockNote, definitions: boolean) {
 
 interface EditorProps {
   markdown: string;
+  /** Fields with options, in a test case. */
+  fields: boolean;
   definitions: boolean;
   onChange: (md: string) => void;
   actions: Action[];
@@ -194,8 +197,9 @@ function toMarkdown(md: string): string {
     .join('');
 }
 
-function Editor({ markdown, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
+function Editor({ markdown, fields, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote({
+    extensions: fields ? [fieldsExtension()] : [],
     links: {
       isValidLink: (href) => /^(https?:|mailto:|code:|#)/i.test(href),
       onClick: (e) => {
@@ -318,6 +322,7 @@ export function useLiveBlock(block: Block) {
 export function RichBlock({ block }: { block: Block }) {
   const id = block.id;
   const register = useLiveBlock(block);
+  const fields = isCase(block);
 
   const actions: Action[] = [
     { id: 'ask', label: 'Ask agent', run: (q) => { setTextContext(id, q); openCompose(); } },
@@ -327,8 +332,9 @@ export function RichBlock({ block }: { block: Block }) {
 
   return (
     <Editor
-      key={String(block.render_as === 'deflist')} // another format: a new editor
+      key={block.render_as === 'deflist' ? 'deflist' : String(fields)} // another format: a new editor
       markdown={block.content}
+      fields={fields}
       definitions={block.render_as === 'deflist'}
       onChange={(md) => scheduleRichSave(id, md)}
       onCaret={(line, col, q) => setCaret({ block: id, line, col }, q ? textRange(id, q) : null)}

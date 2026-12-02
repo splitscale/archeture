@@ -11,7 +11,7 @@ Section 3 (test levels, techniques, completion criteria): the code does not show
 Section 4: a table of test conditions with the columns ID (COND-001), Feature, Condition. \
 Section 5: one block for each test case. Add each case with add_test_case. Give exact inputs and an expected result that another person can check. Preconditions, inputs and expected results are Markdown under their headings in the block: numbered lists for steps, lists, paragraphs, code blocks. Keep those headings when you change a case, and the order: the table, Preconditions, Inputs, Expected result, Status. Never put a list or a line break in a table cell. A case that has these fields in its table: move them to headings. \
 Priority is P0, P1, P2, P3, P4 or P5. P0 is the most urgent. \
-Status is true or false: under its heading, one checkbox, `- [ ] Passed`. Never check it and never write an actual result: only the user does, after a run. \
+Status is one value as plain text under its heading: Not run, Passed, Failed, Blocked, or another value that the user added. A new case is Not run. Never change a status and never write an actual result: only the user does, after a run. A status that is a checkbox: write Not run in its place when it is not checked, Passed when it is. \
 Section 6: a table of procedures with the columns ID, Cases, Setup, Steps, Wrap-up. \
 Section 8: generate_table kind test_traceability. Appendix A: generate_table kind tests in the first block and kind untested in the second. \
 Mention code as get_node gives it in mention: [src/doc.rs ln 131, col 5](code:src/doc.rs:131:5). Mention a file as [src/doc.rs](code:src/doc.rs). Use plain words for what it does, so that a reader who does not know the language understands it. \

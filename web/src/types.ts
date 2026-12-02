@@ -176,4 +176,5 @@ export interface Anchor {
 export type Menu =
   | { kind: 'block'; id: string; rect: Anchor }
   | { kind: 'turn'; id: string; rect: Anchor }
+  | { kind: 'field'; id: string; field: string; value: string; rect: Anchor; pick: (value: string) => void }
   | { kind: 'settings' };

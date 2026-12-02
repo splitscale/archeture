@@ -547,7 +547,7 @@ impl Server {
                 for (title, key) in [("Preconditions", "preconditions"), ("Inputs", "inputs"), ("Expected result", "expected")] {
                     md += &format!("\n#### {title}\n\n{}\n", str_(key)?.trim());
                 }
-                md += "\n#### Status\n\n- [ ] Passed\n";
+                md += &format!("\n#### Status\n\n{}\n", crate::doc::STATUSES[0]);
                 // The outline starts Section 5 with one empty case.
                 match blocks.iter().find(|b| b.content.trim().is_empty()) {
                     Some(b) => done(doc.write(&b.id, Some(b.rev), "agent", |b| {
