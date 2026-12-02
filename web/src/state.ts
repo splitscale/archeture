@@ -130,10 +130,15 @@ let caretTimer: ReturnType<typeof setTimeout> | undefined;
 export function useCaret() {
   return useSyncExternalStore((l) => (caretListeners.add(l), () => caretListeners.delete(l)), () => caretVersion);
 }
-export function setCaret(c: Caret | null) {
-  const o = S.ctx.caret;
-  if (o?.block === c?.block && o?.line === c?.line && o?.col === c?.col) return;
+/** The caret moved, or text was selected, inside a block. The agent's context is then that content only:
+    the caret and the selected text. The block itself is in context only when it is selected as an object,
+    from its handle or menu. */
+export function setCaret(c: Caret, selected: TextRange | null) {
+  const o = S.ctx.caret, t = S.ctx.text[0];
+  if (o?.block === c.block && o.line === c.line && o.col === c.col && t?.block === selected?.block && t?.quote === selected?.quote && !S.ctx.blocks.length) return;
   S.ctx.caret = c;
+  S.ctx.text = selected ? [selected] : [];
+  S.ctx.blocks = [];
   caretVersion++;
   caretListeners.forEach((l) => l());
   clearTimeout(caretTimer);
@@ -302,7 +307,8 @@ export function selectBlock(id: string, add: boolean) {
 
 export function setTextContext(id: string, quote: string) {
   S.ctx.text = quote ? [textRange(id, quote)] : [];
-  if (!quote && !S.ctx.blocks.includes(id)) S.ctx.blocks = [id];
+  if (quote) S.ctx.blocks = [];
+  else if (!S.ctx.blocks.includes(id)) S.ctx.blocks = [id];
   pushCtx();
 }
 

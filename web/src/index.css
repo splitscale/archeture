@@ -151,3 +151,10 @@
 .rich.rt-keyvalue .bn-editor table tr:has(th) { display: none; }
 .rich.rt-keyvalue .bn-editor td { border: 0 !important; background: transparent !important; padding: 2px 16px 2px 0 !important; }
 .rich.rt-keyvalue .bn-editor td:first-child { width: 130px; color: var(--color-muted); }
+
+/* Row and column handles of rich tables (TableHandle.tsx): a small pill on the table's edge. */
+.bn-container .bn-table-handle {
+  width: 14px; height: 26px; min-height: 0; padding: 0; border: 1px solid var(--color-line); border-radius: 999px;
+  background: var(--color-page); color: var(--color-muted); box-shadow: var(--shadow-soft);
+}
+.bn-container .bn-table-handle:hover, .bn-container .bn-table-handle[aria-expanded="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-page); }

@@ -352,6 +352,7 @@ function onRenderedSelection(b: BlockData) {
   if (!q || !sel.rangeCount || !document.getElementById(b.id)?.contains(sel.anchorNode)) return;
   const start = b.content.indexOf(q); // UTF-16 offsets, as the backend expects
   S.ctx.text = [{ block: b.id, start: start >= 0 ? start : null, end: start >= 0 ? start + q.length : null, quote: q }];
+  S.ctx.blocks = [];
   S.selbar = { rect: sel.getRangeAt(0).getBoundingClientRect() };
   pushCtx();
 }
@@ -361,11 +362,8 @@ function trackTextarea(b: BlockData, t: HTMLTextAreaElement) {
   const s = t.selectionStart, e = t.selectionEnd;
   const before = t.value.slice(0, s);
   const line = before.split('\n').length, col = s - before.lastIndexOf('\n');
-  setCaret({ block: b.id, line, col });
-  if (e > s) {
-    S.ctx.text = [{ block: b.id, start: s, end: e, quote: t.value.slice(s, e) }];
-    S.selbar = { rect: t.getBoundingClientRect() };
-  } else S.selbar = null;
+  setCaret({ block: b.id, line, col }, e > s ? { block: b.id, start: s, end: e, quote: t.value.slice(s, e) } : null);
+  S.selbar = e > s ? { rect: t.getBoundingClientRect() } : null;
   pushCtx();
   return { line, col };
 }

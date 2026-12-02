@@ -12,7 +12,7 @@ import {
   FormattingToolbar,
   FormattingToolbarController,
   NestBlockButton,
-  SuggestionMenuController,
+  SuggestionMenuController, TableHandlesController,
   UnnestBlockButton,
   getDefaultReactSlashMenuItems,
   useComponentsContext,
@@ -22,6 +22,7 @@ import { BlockNoteView } from '@blocknote/mantine';
 import { filterSuggestionItems } from '@blocknote/core/extensions';
 import { MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
+import { TableHandle } from './TableHandle';
 import { S, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
@@ -91,7 +92,7 @@ interface EditorProps {
   onBlockMenu: (rect?: Anchor) => void;
   onReady: (handle: Handle) => void;
   /** Caret moved: line is the paragraph or list item in the block, col the position in it (both from 1). */
-  onCaret: (line: number, col: number) => void;
+  onCaret: (line: number, col: number, selected: string) => void;
 }
 
 /** Markdown for BlockNote to parse. It deletes text that looks like an HTML tag (List<T>), so escape each <
@@ -145,7 +146,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
       if (n.isTextblock) { line++; return false; }
       return true;
     });
-    onCaret(Math.max(1, line), at.parentOffset + 1);
+    onCaret(Math.max(1, line), at.parentOffset + 1, selection.empty ? '' : editor.getSelectedText());
   }), []);
 
   return (
@@ -155,6 +156,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
       formattingToolbar={false}
       slashMenu={false}
       sideMenu={false}
+      tableHandles={false}
       onChange={() => {
         if (state.loading) return;
         const md = toMarkdown(editor.blocksToMarkdownLossy());
@@ -165,6 +167,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
       }}
     >
       <FormattingToolbarController formattingToolbar={() => <Toolbar editor={editor} actions={actions} />} />
+      <TableHandlesController tableHandle={TableHandle} />
       {/* No color item: Markdown cannot store block colors. */}
       <SideMenuController
         sideMenu={(props) => (
@@ -234,7 +237,7 @@ export function RichBlock({ block }: { block: Block }) {
     <Editor
       markdown={block.content}
       onChange={(md) => scheduleRichSave(id, md)}
-      onCaret={(line, col) => setCaret({ block: id, line, col })}
+      onCaret={(line, col, q) => setCaret({ block: id, line, col }, q ? textRange(id, q) : null)}
       actions={actions}
       // Next tick: the click that chose the item would otherwise close the menu at once.
       onBlockMenu={(rect) => setTimeout(() => { selectBlock(id, false); openMenu({ kind: 'block', id, rect: rect ?? document.getElementById(id)!.getBoundingClientRect() }); }, 0)}
