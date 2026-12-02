@@ -135,8 +135,8 @@ fn tools(kind: &str) -> Value {
         tool(
             "add_test_case",
             "Adds a test case as a new block in Section 5. It gets the next ID. Preconditions, inputs and expected are Markdown: use a numbered list for steps in order, a list for parallel items, and a code block for commands or data. Start headings in them at level 5.",
-            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": {"type": "string", "enum": crate::doc::PRIORITIES, "description": "The order of execution when time is short"}, "traces_to": s("string", "Mentions of the code (the mention from get_node) and of sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
-            &["objective", "priority", "traces_to", "preconditions", "inputs", "expected"]
+            json!({"objective": s("string", "What the case checks, in one sentence"), "condition": s("string", "The ID of the condition in Section 4 that the case checks, for example COND-001"), "priority": {"type": "string", "enum": crate::doc::PRIORITIES, "description": "The order of execution when time is short"}, "traces_to": s("string", "Mentions of the code (the mention from get_node) and of sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
+            &["objective", "condition", "priority", "traces_to", "preconditions", "inputs", "expected"]
         ),
         tool(
             "ask_user",
@@ -253,7 +253,7 @@ fn test_traceability(doc: &Doc) -> Result<Vec<Vec<String>>> {
         .blocks(doc.section("5")?)?
         .iter()
         .map(|b| {
-            let mut text = format!("{} {}", field(&b.content, "Objective"), field(&b.content, "Traces to"));
+            let mut text = format!("{} {} {}", field(&b.content, "Objective"), field(&b.content, "Condition"), field(&b.content, "Traces to"));
             for row in model.lines() {
                 let id = row.trim().trim_start_matches('|').split('|').next().unwrap_or("").trim().trim_matches('`');
                 if id.starts_with("COND-") && crate::doc::words(&text).contains(&id) {
@@ -529,6 +529,10 @@ impl Server {
                 if !crate::doc::PRIORITIES.contains(&str_("priority")?) {
                     bail!("Priority is one of {}.", crate::doc::PRIORITIES.join(", "));
                 }
+                let cond = str_("condition")?.trim().trim_matches('`');
+                if !crate::doc::id_rows(&doc.section_text("4")?).iter().any(|r| r.0 == cond) {
+                    bail!("Section 4 has no condition {cond}. Add it to the table first.");
+                }
                 let blocks = doc.blocks(doc.section("5")?)?;
                 let next = blocks
                     .iter()
@@ -540,6 +544,7 @@ impl Server {
                 let md = crate::doc::kv_table(&[
                     row("ID", &format!("`TC-{next:03}`")),
                     row("Objective", str_("objective")?),
+                    row("Condition", &crate::doc::id_mention(cond)),
                     row("Priority", str_("priority")?),
                     row("Traces to", str_("traces_to")?),
                 ]);

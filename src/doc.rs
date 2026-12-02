@@ -676,6 +676,7 @@ impl Doc {
             }
         }
         if self.file.kind == "test-spec" {
+            let conditions: Vec<String> = id_rows(&self.section_text("4")?).into_iter().map(|r| r.0).filter(|id| id.starts_with("COND-")).collect();
             let s = self.section("5")?;
             let mut seen = HashSet::new();
             let mut traced = String::new();
@@ -704,7 +705,12 @@ impl Doc {
                 } else if !t.contains("](code:") && !t.contains(" ln ") {
                     add("warning", s, Some(b), "location", Some("Traces to"), "No code location".into());
                 }
-                traced += &format!("{} {t} ", get("Objective"));
+                // The condition of Section 4 that the case checks, as a mention.
+                let c = get("Condition");
+                if !conditions.iter().any(|id| c.contains(&format!("(#id:{id})"))) {
+                    add("error", s, Some(b), "condition", Some("Condition"), "Mention a condition of Section 4".into());
+                }
+                traced += &format!("{} {c} {t} ", get("Objective"));
             }
             let s = self.section("4")?;
             for b in self.blocks(s)? {
@@ -791,6 +797,24 @@ pub fn is_case_id(w: &str) -> bool {
 }
 
 /// First cell of each row of the Markdown tables in `md`, without the header rows.
+/// Rows of the tables in `md` that start with an ID such as COND-001: (ID, the text of the last cell).
+pub fn id_rows(md: &str) -> Vec<(String, String)> {
+    let is_id = |c: &str| c.split_once('-').is_some_and(|(a, n)| {
+        a.starts_with(|x: char| x.is_ascii_uppercase()) && a.chars().all(|x| x.is_ascii_uppercase() || x.is_ascii_digit()) && !n.is_empty() && n.chars().all(|x| x.is_ascii_digit())
+    });
+    md.lines()
+        .filter_map(|l| {
+            let cells: Vec<&str> = l.trim().strip_prefix('|')?.strip_suffix('|')?.split('|').map(|c| c.trim().trim_matches('`')).collect();
+            (cells.len() > 1 && is_id(cells[0])).then(|| (cells[0].to_string(), cells[cells.len() - 1].to_string()))
+        })
+        .collect()
+}
+
+/// The mention of a row ID: a link that the app follows to its row.
+pub fn id_mention(id: &str) -> String {
+    format!("[{id}](#id:{id})")
+}
+
 pub fn first_column(md: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let mut body = false;
@@ -1009,7 +1033,7 @@ mod tests {
         };
         let first = |t: &Doc, s: &str| t.section(s).unwrap().blocks[0].clone();
         put(&t, &first(&t, "4"), "| ID | Feature | Condition |\n| --- | --- | --- |\n| COND-001 | a | b |\n| COND-002 | a | c |\n");
-        put(&t, &first(&t, "5"), "| Key | Value |\n| --- | --- |\n| ID | `TC-001` |\n| Objective | COND-001 |\n| Priority | High |\n| Traces to | [4.2](#sad/s4.2) |\n| Expected result |  |\n\n#### Status\n\nTodo\n");
+        put(&t, &first(&t, "5"), "| Key | Value |\n| --- | --- |\n| ID | `TC-001` |\n| Objective | It works. |\n| Condition | [COND-001](#id:COND-001) |\n| Priority | High |\n| Traces to | [4.2](#sad/s4.2) |\n| Expected result |  |\n\n#### Status\n\nTodo\n");
         put(&t, &first(&t, "6"), "| ID | Cases |\n| --- | --- |\n| TP-001 | TC-001, TC-009 |\n");
         let keys = |t: &Doc| -> Vec<String> {
             let v = t.validate(&HashSet::new()).unwrap();
@@ -1025,6 +1049,9 @@ mod tests {
         assert!(keys(&t).contains(&"status".to_string()));
         put(&t, &first(&t, "5"), &case.replace("Todo", "Waits for data").replace("| High |", "| P1 |"));
         assert!(!keys(&t).contains(&"status".to_string()) && keys(&t).contains(&"priority".to_string()));
+        put(&t, &first(&t, "5"), &case.replace("(#id:COND-001)", "(#id:COND-404)"));
+        assert!(keys(&t).contains(&"condition".to_string()));
+        assert_eq!(id_rows("| ID | A |\n| --- | --- |\n| `COND-002` | x | It works |\n| TC-1a | y |\n"), [("COND-002".to_string(), "It works".to_string())]);
         put(&t, &first(&t, "5"), &case);
         t.ignore(&format!("{}:expected", first(&t, "5")), true).unwrap();
         assert_eq!(keys(&t), ["location", "case-COND-002", "procedure-TC-009"]);

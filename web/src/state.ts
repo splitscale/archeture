@@ -489,9 +489,28 @@ export async function openDoc(id: string, section?: string) {
   if (section) for (const ms of [0, 400]) setTimeout(() => document.getElementById('sec-' + section)?.scrollIntoView({ block: 'start' }), ms);
 }
 
-/** A mention in the text: #s4 (a section of this document), #core/s4.2 (a section of another one), or
+/** Shows the table row that starts with `id`, for example COND-001, and marks it for a moment. */
+function openRow(id: string) {
+  const starts = (md: string) => md.split('\n').some((l) => l.replace(/[`\s]/g, '').startsWith(`|${id}|`));
+  const b = S.D!.sections.flatMap((s) => s.blocks).find((x) => starts(x.content));
+  if (!b) return toast(`No table row in this document starts with ${id}.`);
+  const tr = [...document.querySelectorAll(`#${b.id} tr`)].find((r) => r.firstElementChild?.textContent?.trim() === id);
+  const el = (tr ?? document.getElementById(b.id)) as HTMLElement | null;
+  if (!el) return;
+  el.scrollIntoView({ block: 'center' });
+  // A mark over the row, in <body>: the editor owns the row's classes.
+  const r = el.getBoundingClientRect(), mark = document.createElement('div');
+  mark.className = 'row-flash';
+  Object.assign(mark.style, { left: `${r.left + scrollX}px`, top: `${r.top + scrollY}px`, width: `${r.width}px`, height: `${r.height}px` });
+  document.body.append(mark);
+  mark.addEventListener('animationend', () => mark.remove(), { once: true });
+}
+
+/** A mention in the text: #id:COND-001 (a table row of this document), #s4 (a section of this document), #core/s4.2 (a section of another one), or
     code:src/a.rs:12:5 (a place in the code). */
 export function openLink(href: string) {
+  const row = href.match(/^#id:([\w-]+)$/)?.[1];
+  if (row) return openRow(row);
   const code = href.match(/^code:(.+?)(?::(\d+)(?::\d+)?)?$/);
   if (code) {
     S.dialog = { kind: 'code', path: decodeURIComponent(code[1]), line: code[2] ? +code[2] : undefined };
