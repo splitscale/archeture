@@ -13,7 +13,7 @@ function ago(at: number): string {
 }
 
 const who = (m: Message) => (m.author === 'agent' ? 'Agent' : 'You');
-const ICON_BUTTON = 'flex h-[22px] items-center border-0 px-1.5';
+const ICON_BUTTON = 'flex h-[22px] items-center rounded-md border-0 px-1.5';
 
 export function openThreads(): ThreadData[] {
   return (S.D?.threads || []).filter((t) => !t.resolved);
@@ -122,7 +122,7 @@ function Thread({ t }: { t: ThreadData }) {
   const pending = t.to_agent && t.messages[t.messages.length - 1].author === 'you';
   return (
     <div data-block={t.block} data-thread={t.id}
-      className={'thread absolute right-6 left-0 border bg-page text-[13px] ' + (pending ? 'border-ink' : 'border-line')}
+      className={'thread absolute right-6 left-0 overflow-hidden rounded-xl border bg-page text-[13px] shadow-soft hover:shadow-float ' + (pending ? 'border-ink' : 'border-line')}
       onMouseEnter={() => { active = t.id; paint(); }} onMouseLeave={() => { active = null; paint(); }}
       onClick={(e) => {
         if (e.target === reply.current) return;
@@ -151,7 +151,7 @@ function Thread({ t }: { t: ThreadData }) {
           <div className="pt-0.5 pb-1.5 whitespace-pre-wrap">{m.text}</div>
         </div>
       ))}
-      <input ref={reply} placeholder="Reply…" aria-label="Reply" className="w-full border-0 border-t border-divider px-2.5 py-2 outline-none"
+      <input ref={reply} placeholder="Reply…" aria-label="Reply" className="w-full rounded-none border-0 border-t border-divider px-2.5 py-2 outline-none"
         onKeyDown={async (e) => {
           const text = reply.current!.value.trim();
           if (e.key === 'Enter' && text) { await call('reply_comment', { thread: t.id, text }); reply.current!.value = ''; refreshThreads(); }

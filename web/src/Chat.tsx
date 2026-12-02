@@ -41,7 +41,7 @@ function transcript(events: ChatEvent[]): Item[] {
   return out;
 }
 
-const HEAD_BUTTON = 'flex h-6 items-center border-0 px-1.5';
+const HEAD_BUTTON = 'flex h-7 w-7 items-center justify-center rounded-lg border-0 px-0';
 
 /** The @ mention being typed before the caret: where it starts and the text after @. */
 function mentionAt(t: HTMLTextAreaElement): { start: number; query: string } | null {
@@ -117,11 +117,11 @@ export function Chat() {
   const size = expanded ? 'h-[calc(100vh-110px)] w-[min(900px,calc(100vw-48px))]' : 'h-[520px] w-[400px]';
 
   return (
-    <section id="chat" aria-label="Agent chat" className={`chat fixed right-6 bottom-9 z-40 flex flex-col border border-ink bg-page shadow-[0_8px_30px_rgba(0,0,0,0.12)] ${size}`}>
-      <div className="flex items-center gap-1.5 border-b border-divider px-2.5 py-2">
+    <section id="chat" aria-label="Agent chat" className={`chat fixed right-6 bottom-11 z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-float animate-rise ${size}`}>
+      <div className="flex items-center gap-1.5 border-b border-divider py-2 pr-2 pl-3.5">
         <b id="chat-title" className="min-w-0 flex-1 truncate">{c.title}</b>
         <span id="chat-status" className="text-xs whitespace-nowrap text-muted">{status}</span>
-        {c.running && <button id="chat-stop" className="h-6 px-1.5" onClick={() => call('chat_stop', { chat: S.active })}>Stop</button>}
+        {c.running && <button id="chat-stop" className="h-7 rounded-lg px-2.5 text-[13px]" onClick={() => call('chat_stop', { chat: S.active })}>Stop</button>}
         <button id="chat-min" className={HEAD_BUTTON} aria-label="Minimize" title="Minimize" onClick={() => { S.minimized = true; update(); }}>
           <Minus size={16} className="icon" />
         </button>
@@ -136,7 +136,7 @@ export function Chat() {
         {transcript(events).map((item, i) => {
           if (item.kind === 'tools') {
             return (
-              <div key={i} className="m-tools border border-divider px-2 py-1.5 font-mono text-xs leading-relaxed">
+              <div key={i} className="m-tools rounded-xl border border-divider bg-panel px-2.5 py-2 font-mono text-xs leading-relaxed">
                 {item.items.map((t, j) => (
                   <div key={j} className={t.ok === false ? 'text-danger' : undefined} title={t.error || undefined}>
                     {t.ok === null ? '◉' : t.ok ? '✓' : '✕'} {t.ev.name}({shortArgs(t.ev.args)})
@@ -149,7 +149,7 @@ export function Chat() {
             const x = item.ev.context || {};
             const parts = [...(x.blocks || []).map((b) => `▣ ${blockName(b)}`), ...(x.text || []).map((t) => `❝ ${t.quote.slice(0, 20)}…`), ...(x.caret ? ['| caret'] : [])];
             return (
-              <div key={i} className="m-user max-w-[85%] self-end bg-soft px-2.5 py-1.5 whitespace-pre-wrap">
+              <div key={i} className="m-user max-w-[85%] self-end rounded-2xl rounded-br-md bg-soft px-3 py-2 whitespace-pre-wrap">
                 <div className="text-[11px] text-muted">{['You', ...parts].join(' · ')}</div>{item.ev.text}
               </div>
             );
@@ -172,12 +172,12 @@ export function Chat() {
           );
         })}
       </div>
-      <div className="border-t border-divider px-2.5 py-2">
+      <div className="border-t border-divider p-2.5">
         <div id="chips" className="mb-1.5 flex flex-wrap gap-1.5">
           {S.chips.map((chip) => (
-            <span key={chip.key} className={'chip flex items-center gap-1 border border-faint px-1.5 py-px text-xs' + (chip.type === 'caret' ? ' border-dashed' : '')}>
+            <span key={chip.key} className={'chip flex items-center gap-1 rounded-full border border-line bg-panel py-0.5 pr-1 pl-2.5 text-xs' + (chip.type === 'caret' ? ' border-dashed' : '')}>
               {chip.label}
-              <button aria-label="Remove from context" title="Remove from context" className="flex h-4 items-center border-0 px-0.5"
+              <button aria-label="Remove from context" title="Remove from context" className="flex h-4 w-4 items-center justify-center rounded-full border-0 bg-transparent px-0"
                 onClick={() => { S.chips = S.chips.filter((x) => x !== chip); update(); }}>
                 <X size={12} className="icon" />
               </button>
@@ -187,10 +187,10 @@ export function Chat() {
         <div className="relative flex gap-1.5">
           {mention.m && mention.m.items.length > 0 && (
             <div id="mentions" role="listbox" aria-label="Project files"
-              className="absolute right-0 bottom-full left-0 z-10 mb-1 max-h-[220px] overflow-auto border border-line bg-page py-1 font-mono text-xs shadow-[0_4px_16px_rgba(0,0,0,0.12)]">
+              className="absolute right-0 bottom-full left-0 z-10 mb-1.5 max-h-[220px] origin-bottom overflow-auto rounded-xl border border-line bg-page p-1 font-mono text-xs shadow-float animate-pop">
               {mention.m.items.map((item, i) => (
                 <div key={item} role="option" aria-selected={i === mention.m!.index}
-                  className={'mention cursor-pointer truncate px-2.5 py-1 ' + (i === mention.m!.index ? 'bg-soft text-ink' : 'text-muted')}
+                  className={'mention cursor-pointer truncate rounded-lg px-2.5 py-1 ' + (i === mention.m!.index ? 'bg-soft text-ink' : 'text-muted')}
                   onMouseDown={(e) => { e.preventDefault(); mention.pick(item); }}>
                   {item}
                 </div>
@@ -198,7 +198,7 @@ export function Chat() {
             </div>
           )}
           <textarea id="chat-text" ref={text} rows={2} placeholder="Message the agent… Type @ to mention a file." aria-label="Message the agent"
-            className="flex-1 resize-none border border-faint p-1.5"
+            className="flex-1 resize-none rounded-xl border border-line px-2.5 py-2"
             onInput={mention.refresh} onClick={mention.refresh}
             onKeyUp={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') mention.refresh(); }}
             onBlur={mention.close}
@@ -206,7 +206,7 @@ export function Chat() {
               if (mention.onKey(e)) return;
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
             }} />
-          <button id="chat-send" aria-label="Send" title="Send" onClick={send} className="flex h-auto items-center"><ArrowUp size={16} className="icon" /></button>
+          <button id="chat-send" aria-label="Send" title="Send" onClick={send} className="flex h-auto w-10 items-center justify-center rounded-xl border-ink px-0"><ArrowUp size={16} className="icon" /></button>
         </div>
       </div>
     </section>
@@ -226,25 +226,25 @@ function CaretInfo() {
 
 export function Tabs() {
   return (
-    <nav id="tabs" aria-label="Agent conversations" className="tabs fixed right-0 bottom-0 left-0 z-[41] flex h-7 items-stretch justify-end border-t border-line bg-panel text-[13px]">
+    <nav id="tabs" aria-label="Agent conversations" className="tabs fixed right-0 bottom-0 left-0 z-[41] flex h-8 items-stretch justify-end gap-1 border-t border-line bg-panel px-1 py-1 text-[13px]">
       <CaretInfo />
       {[...S.chats.entries()].map(([id, c]) => {
         const active = id === S.active && !S.minimized;
         return (
-          <div key={id} className={'tab flex max-w-[220px] cursor-pointer items-center gap-2 border-l border-divider px-2.5' + (active ? ' bg-page shadow-[inset_0_2px_0_var(--color-ink)]' : '')}
+          <div key={id} className={'tab flex max-w-[220px] cursor-pointer items-center gap-2 rounded-lg px-2.5 hover:bg-soft' + (active ? ' bg-page shadow-soft hover:bg-page' : '')}
             onClick={() => { S.active = id; S.minimized = false; update(); }}>
             <span className="st inline-flex text-muted" title={c.running ? 'Running' : c.ok === false ? 'Failed' : 'Done'}>
               {c.running ? <CircleDot size={14} className="icon" /> : c.ok === false ? <CircleX size={14} className="icon" /> : <Check size={14} className="icon" />}
             </span>
             <span className="t truncate" title={c.title}>{c.title}</span>
-            <button aria-label={`Close ${c.title}`} className="flex h-full items-center border-0 bg-transparent px-1.5"
+            <button aria-label={`Close ${c.title}`} className="flex h-5 w-5 items-center justify-center rounded-md border-0 bg-transparent px-0"
               onClick={(e) => { e.stopPropagation(); closeChat(id); }}>
               <X size={14} className="icon" />
             </button>
           </div>
         );
       })}
-      <button onClick={() => openCompose()} className="h-full border-0 border-l border-divider bg-transparent px-3 font-semibold">+ New chat</button>
+      <button onClick={() => openCompose()} className="h-full rounded-lg border-0 bg-transparent px-3 font-semibold">+ New chat</button>
     </nav>
   );
 }

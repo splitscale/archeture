@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* archeture's look: Inter, neutral greys, square corners, thin borders.
-   Colors are tokens: .dark on <html> (Header, theme setting) swaps them. */
+/* archeture's look: Inter, neutral greys, and soft surfaces: rounded corners, gentle borders, diffuse
+   shadows, and motion that eases in place of snapping. Colors are tokens: .dark on <html> swaps them. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -11,8 +11,8 @@
   --color-ink: #333333;
   --color-muted: #666666;
   --color-faint: #999999;
-  --color-line: #cccccc;
-  --color-divider: #e3e3e3;
+  --color-line: #d9d9de;
+  --color-divider: #ececef;
   --color-soft: #f2f2f2;
   --color-panel: #f6f6f6;
   --color-mark: #e6e6e6;
@@ -20,6 +20,23 @@
   --color-danger: #aa0000;
   --color-comment: #fff0a8;
   --color-comment-active: #ffd54a;
+
+  /* Soft surfaces: resting cards, and floating menus, popups and windows. */
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.05);
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.05), 0 12px 32px rgb(0 0 0 / 0.12);
+
+  /* One motion curve and duration: decelerates as things arrive. */
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-soft: 180ms;
+  --animate-pop: pop var(--duration-soft) var(--ease-soft);
+  --animate-rise: rise 220ms var(--ease-soft);
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.97) translateY(-2px); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
 }
 
 .dark {
@@ -37,27 +54,50 @@
   --color-danger: #ff7b72;
   --color-comment: #5c4d0f;
   --color-comment-active: #8a6d00;
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.25);
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.45);
 }
 
 @layer base {
   body { @apply m-0 bg-page font-sans text-sm leading-[1.55] text-ink; }
-  button { @apply h-[30px] cursor-pointer border border-faint bg-page px-3 text-ink hover:bg-soft; }
-  input, textarea { @apply bg-page text-ink; }
+  button { @apply h-[30px] cursor-pointer rounded-lg border border-line bg-page px-3 text-ink hover:bg-soft; }
+  input, textarea { @apply rounded-lg bg-page text-ink; }
+  button, input, textarea, a, [role="menuitem"], [role="option"], .thread, .chip, .tab {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
+    transition-duration: var(--duration-soft);
+    transition-timing-function: var(--ease-soft);
+  }
+  /* Focus rings follow the rounded shapes. */
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  /* Text fields: a soft ring and a darker border, in place of the hard outline. */
+  input:focus-visible, textarea:focus-visible {
+    outline: none;
+    border-color: var(--color-faint);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ink) 14%, transparent);
+  }
 }
 
 /* Content that is not built from components: HTML rendered in Rust (block bodies),
    agent Markdown in the chat, and BlockNote's own markup. */
 @layer components {
   .body p:first-child { @apply mt-0; }
-  .body table { @apply w-full border-collapse; }
-  .body th, .body td { @apply border border-line px-2.5 py-1.5 text-left align-top; }
+  /* Tables with rounded outer corners: separate borders, so the corner cells can carry the radius. */
+  .body table { @apply w-full border-separate border-spacing-0 rounded-xl border border-line; }
+  .body th, .body td { @apply border-r border-b border-line px-2.5 py-1.5 text-left align-top; }
+  .body tr > :last-child { @apply border-r-0; }
+  .body tr:last-child > td { @apply border-b-0; }
+  .body thead + tbody tr:last-child > td, .body tbody:only-child tr:last-child > td { @apply border-b-0; }
   .body th { @apply bg-soft; }
+  .body thead tr:first-child > :first-child { @apply rounded-tl-xl; }
+  .body thead tr:first-child > :last-child { @apply rounded-tr-xl; }
+  .body tbody tr:last-child > :first-child { @apply rounded-bl-xl; }
+  .body tbody tr:last-child > :last-child { @apply rounded-br-xl; }
   .body svg { @apply h-auto max-w-full; }
   /* merman sizes diagram labels with its own width estimate, which is narrower than the font the browser draws.
      Let label text run past its box, and past the diagram's edge, in place of cutting it off. */
   .body svg, .body svg foreignObject { overflow: visible; }
-  .body pre { @apply overflow-auto bg-panel p-2.5; }
-  .body mark { @apply border-b-2 border-faint bg-mark; }
+  .body pre { @apply overflow-auto rounded-xl bg-panel p-3; }
+  .body mark { @apply rounded-sm border-b-2 border-faint bg-mark px-0.5; }
   .rt-matrix td { @apply text-center; }
   .rt-matrix td:first-child { @apply text-left; }
   .rt-keyvalue table, .rt-keyvalue td, .rt-keyvalue th { @apply border-0 bg-transparent py-0.5 pr-4 pl-0; }
@@ -69,12 +109,12 @@
   .md > :last-child { @apply mb-0; }
   .md p, .md ul, .md ol, .md pre, .md table, .md blockquote { @apply mb-2; }
   .md ul, .md ol { @apply pl-5; }
-  .md code { @apply bg-soft px-1 font-mono text-xs; }
-  .md pre { @apply overflow-auto bg-panel p-2; }
+  .md code { @apply rounded-md bg-soft px-1 font-mono text-xs; }
+  .md pre { @apply overflow-auto rounded-lg bg-panel p-2.5; }
   .md pre code { @apply bg-transparent p-0; }
   .md blockquote { @apply border-l-[3px] border-line pl-2.5 text-muted; }
-  .md table { @apply border-collapse text-[13px]; }
-  .md th, .md td { @apply border border-divider px-1.5 py-0.5; }
+  .md table { @apply border-separate border-spacing-0 overflow-hidden rounded-lg border border-divider text-[13px]; }
+  .md th, .md td { @apply border-r border-b border-divider px-1.5 py-0.5; }
 
   /* Set from drag events while an archeture block is dragged over another. */
   .drop-before { box-shadow: 0 -3px 0 var(--color-ink); }
@@ -99,3 +139,8 @@
 .dark .diagram > .body { background: white; }
 .diagram:fullscreen > .body { display: flex; flex: 1; align-items: center; justify-content: center; overflow: auto; outline: none; cursor: default; }
 .diagram:fullscreen > .body svg { width: 100%; height: 100%; max-width: 100% !important; }
+
+/* People who ask for less motion get none: no fades, no eased hovers. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

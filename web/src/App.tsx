@@ -11,9 +11,9 @@ import { Doc, Outline } from './Doc';
 import { Comments } from './Comments';
 import { Chat, Tabs } from './Chat';
 
-const MENU = 'menu absolute z-[31] min-w-[220px] border border-faint bg-page py-1 shadow-[0_4px_16px_rgba(0,0,0,0.1)]';
-const MENU_ITEM = 'flex cursor-pointer justify-between px-3.5 py-1.5 hover:bg-soft aria-disabled:cursor-default aria-disabled:text-faint aria-disabled:hover:bg-transparent';
-const MENU_HEAD = 'border-b border-divider px-3.5 pt-1 pb-1.5 text-xs text-muted';
+const MENU = 'menu absolute z-[31] min-w-[220px] origin-top rounded-xl border border-line bg-page p-1.5 shadow-float animate-pop';
+const MENU_ITEM = 'flex cursor-pointer justify-between rounded-lg px-2.5 py-1.5 hover:bg-soft aria-disabled:cursor-default aria-disabled:text-faint aria-disabled:hover:bg-transparent';
+const MENU_HEAD = 'px-2.5 pt-1.5 pb-1 text-xs text-muted';
 
 interface FloatingProps {
   rect: Anchor;
@@ -69,7 +69,7 @@ function BlockMenu({ id, rect }: { id: string; rect: Anchor }) {
           Turn into<span>›</span>
         </div>
         <Item label="Regenerate from graph" disabled={!b.generator} onSelect={() => replace('regenerate', { id })} />
-        <hr className="my-1 border-0 border-t border-divider" />
+        <hr className="mx-1 my-1.5 border-0 border-t border-divider" />
         <Item label="Copy block link" onSelect={() => navigator.clipboard.writeText(`archeture://${S.D!.project}#${id}`).then(() => toast('Copied the block link.'))} />
         <Item label="Duplicate" onSelect={async () => { await call('duplicate_block', { id }); reload(); }} />
         <Item label="Delete" onSelect={async () => {
@@ -119,10 +119,10 @@ function SelBar({ rect }: { rect: Anchor }) {
     }
   };
   return (
-    <Floating className="selbar absolute z-30 flex border border-ink bg-page" id="selbar" role="toolbar" label="Selection actions"
+    <Floating className="selbar absolute z-30 flex gap-0.5 rounded-xl border border-line bg-page p-1 shadow-float animate-pop" id="selbar" role="toolbar" label="Selection actions"
       rect={rect} above onMouseDown={(e) => e.preventDefault()}>
       {SELBAR_ACTIONS.map(([a, l], i) => (
-        <button key={a} data-act={a} onClick={() => act(a)} className={'border-0 border-r border-divider' + (i === 0 ? ' font-semibold' : '')}>{l}</button>
+        <button key={a} data-act={a} onClick={() => act(a)} className={'h-7 rounded-lg border-0 px-2.5 text-[13px]' + (i === 0 ? ' font-semibold' : '')}>{l}</button>
       ))}
     </Floating>
   );
@@ -155,17 +155,17 @@ function Header() {
       <div className="flex-1" />
       {!none && (
         <>
-          <span className="pill flex shrink-0 items-center gap-1.5 border border-line px-2.5 py-1 text-[13px]">
+          <span className="pill flex shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-[13px]">
             <span className="text-muted">Agent</span> <b id="agent">{S.D!.agent_name}</b>
             <span id="running" className="text-muted">{running ? `· ${running} running` : ''}</span>
           </span>
-          <button id="write-with-agent" onClick={writeWithAgent} className="flex shrink-0 items-center gap-1.5 border-ink font-semibold">
+          <button id="write-with-agent" onClick={writeWithAgent} className="flex shrink-0 items-center gap-1.5 rounded-full border-ink px-3.5 font-semibold">
             <Sparkles size={15} className="icon" /> Write with agent
           </button>
         </>
       )}
       <div className="relative">
-        <button id="settings" aria-label="Settings" title="Settings" className="flex w-[30px] items-center justify-center px-0"
+        <button id="settings" aria-label="Settings" title="Settings" className="flex w-[30px] items-center justify-center rounded-full px-0"
           onClick={(e) => { e.stopPropagation(); openMenu(S.menu?.kind === 'settings' ? null : { kind: 'settings' }); }}>
           <Settings size={16} className="icon" />
         </button>
@@ -175,11 +175,11 @@ function Header() {
             {(['light', 'dark', 'system'] as const).map((t) => (
               <Item key={t} label={t === 'system' ? 'Same as system' : t[0].toUpperCase() + t.slice(1)} right={theme === t ? '✓' : ''} onSelect={() => setTheme(t)} />
             ))}
-            <hr className="my-1 border-0 border-t border-divider" />
+            <hr className="mx-1 my-1.5 border-0 border-t border-divider" />
             <Item label="Open folder…" onSelect={openFolder} />
             {!none && (
               <>
-                <hr className="my-1 border-0 border-t border-divider" />
+                <hr className="mx-1 my-1.5 border-0 border-t border-divider" />
                 <div className={MENU_HEAD}>Export</div>
                 <Item label="PDF" onSelect={() => exportAs('pdf')} />
                 <Item label="Markdown" onSelect={() => exportAs('md')} />
@@ -217,20 +217,20 @@ function Start() {
       <h1 className="mb-2 text-[30px] font-bold">archeture</h1>
       <p>Choose the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
       <div className="mt-4 flex items-center gap-3">
-        <button id="choose-folder" disabled={!!busy} onClick={choose} className="flex h-9 items-center gap-2 border-ink px-4 font-semibold">
+        <button id="choose-folder" disabled={!!busy} onClick={choose} className="flex h-10 items-center gap-2 rounded-xl border-ink px-4 font-semibold">
           <FolderOpen size={16} className="icon" /> Choose folder…
         </button>
         <span id="start-status" className="text-muted">{busy}</span>
       </div>
       <nav id="recent" aria-label="Open recent project" className="mt-10">
         <h2 className="mb-2 text-[13px] font-semibold text-muted">Open recent project</h2>
-        {recent.length === 0 && <p className="m-0 border-t border-line px-2 py-2 text-[13px] text-muted">No recent projects yet. Projects that you open show here.</p>}
+        {recent.length === 0 && <p className="m-0 rounded-xl border border-dashed border-line px-3 py-3 text-[13px] text-muted">No recent projects yet. Projects that you open show here.</p>}
         {recent.length > 0 && (
-          <ul className="m-0 list-none border-t border-line p-0">
+          <ul className="m-0 list-none overflow-hidden rounded-xl border border-line p-1 shadow-soft">
             {recent.map((r) => (
               <li key={r.path}>
                 <button disabled={!!busy} title={r.path}
-                  className="recent flex h-auto w-full flex-col items-start border-0 border-b border-line bg-transparent px-2 py-2 text-left"
+                  className="recent flex h-auto w-full flex-col items-start rounded-lg border-0 bg-transparent px-3 py-2 text-left"
                   onClick={() => open(r.path).catch(() => {}).finally(() => setBusy(''))}>
                   <span className="font-medium">{r.name}</span>
                   <span className="w-full truncate font-mono text-xs text-muted">{r.path}</span>
@@ -308,7 +308,7 @@ function useListeners() {
 function Toast() {
   if (!S.toast) return null;
   return (
-    <div id="toast" role="status" className="fixed bottom-11 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 bg-ink px-3.5 py-2 whitespace-pre-wrap text-page">
+    <div id="toast" role="status" className="fixed bottom-11 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 rounded-xl bg-ink px-4 py-2.5 whitespace-pre-wrap text-page shadow-float animate-rise">
       {S.toast}
     </div>
   );

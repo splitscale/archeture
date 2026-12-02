@@ -108,7 +108,7 @@ export function Outline() {
         return (
           <li key={s.id}>
             <a href={'#sec-' + s.id} title={st ? `Status: ${st}` : undefined} aria-current={here ? 'location' : undefined}
-              className={`block py-1 no-underline hover:underline ${st ? `st-${st} ${STATUS_COLOR[st]}` : 'text-ink'}${here ? ' font-semibold' : ''}`}
+              className={`-mx-2 block rounded-lg px-2 py-1 no-underline hover:bg-soft ${st ? `st-${st} ${STATUS_COLOR[st]}` : 'text-ink'}${here ? ' bg-soft font-semibold' : ''}`}
               onClick={(e) => { e.preventDefault(); go('sec-' + s.id); }}>
               {s.num} {s.title}
             </a>
@@ -172,7 +172,7 @@ export function Doc() {
 
 // A private data type, so drags from inside an editor (text, BlockNote blocks) never move archeture blocks.
 const DRAG = 'application/x-archeture-block';
-const HANDLE_BUTTON = 'flex h-[22px] w-[22px] items-center justify-center border-0 bg-transparent p-0 text-faint hover:bg-soft hover:text-ink';
+const HANDLE_BUTTON = 'flex h-[22px] w-[22px] items-center justify-center rounded-md border-0 bg-transparent p-0 text-faint hover:bg-soft hover:text-ink';
 
 function Block({ b }: { b: BlockData }) {
   const isRich = RICH_TYPES.includes(b.render_as);
@@ -197,7 +197,7 @@ function Block({ b }: { b: BlockData }) {
         }}
       >
         {!(isRich && rich.has(b.id)) && (
-          <div className={'handle absolute top-1 -left-[46px] flex gap-0.5 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
+          <div className={'handle absolute top-1 -left-[46px] flex gap-0.5 transition-opacity duration-200 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
             <button className={HANDLE_BUTTON} title="Insert a block below" aria-label="Insert a block below"
               onClick={async () => { const id = await call<string>('insert_block', { after: b.id, render_as: 'prose' }); await reload(); startEdit(id); }}>
               <Plus size={16} className="icon" />
@@ -210,7 +210,7 @@ function Block({ b }: { b: BlockData }) {
           </div>
         )}
         {isRich ? (
-          <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' outline-2 outline-offset-[3px] outline-ink' : '')}>
+          <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '')}>
             <RichBlock block={b} />
           </div>
         ) : S.editing === b.id ? (
@@ -288,7 +288,7 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
   };
   return (
     <div role="toolbar" aria-label="Diagram actions"
-      className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-lg border border-line bg-page p-1 shadow-sm transition-opacity '
+      className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-xl border border-line bg-page p-1 shadow-soft transition-opacity duration-200 ease-[var(--ease-soft)] '
         + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
       <button className={DIAGRAM_BUTTON} title="Zoom out (Ctrl + wheel)" aria-label="Zoom out" onClick={() => step(-1)}>
         <ZoomOut size={16} className="icon" />
@@ -318,7 +318,7 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
 
 function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const ring = selected ? ' outline-2 outline-offset-[3px] outline-ink' : '';
+  const ring = selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '';
   if (!b.html) {
     return (
       <div className={`body rt-${b.render_as} min-h-6 cursor-text italic text-faint` + ring} onClick={() => startEdit(b.id)}>
@@ -386,7 +386,7 @@ function SourceEditor({ b }: { b: BlockData }) {
   return (
     <div className="edit-box">
       <textarea ref={ta} aria-label={`Edit block ${b.id}`} spellCheck={b.render_as === 'prose'}
-        className="editor min-h-[60px] w-full resize-y border border-faint p-2 font-mono text-[13px] leading-normal"
+        className="editor min-h-[60px] w-full resize-y rounded-lg border border-line p-2.5 font-mono text-[13px] leading-normal"
         onInput={fit} onKeyUp={onSel} onClick={onSel} onSelect={onSel}
         onKeyDown={(e) => {
           if (e.key === 'Escape') finishEdit(b.id, true);
@@ -401,7 +401,7 @@ function SourceEditor({ b }: { b: BlockData }) {
 
 function ConflictBar({ id, fresh }: { id: string; fresh: BlockData }) {
   return (
-    <div className="rich-conflict mt-1.5 flex items-center gap-2 border border-danger px-2 py-1.5 text-[13px]" role="alert">
+    <div className="rich-conflict mt-1.5 flex items-center gap-2 rounded-xl border border-danger px-3 py-2 text-[13px] animate-rise" role="alert">
       <span className="flex-1">{fresh.origin === 'user' ? 'This block' : 'The agent'} changed this block (rev {fresh.rev}) while you typed.</span>
       <button onClick={() => resolveConflict(id, true)}>Keep my text</button>
       <button onClick={() => resolveConflict(id, false)}>Use the new text</button>
@@ -422,7 +422,7 @@ function Composer() {
     refreshThreads();
   };
   return (
-    <div className="composer my-1.5 flex max-w-[380px] items-center gap-1.5 border border-faint p-1.5">
+    <div className="composer my-1.5 flex max-w-[380px] items-center gap-1.5 rounded-xl border border-line p-1.5 pl-2.5 shadow-soft animate-rise">
       <span className="inline-block h-[18px] w-[18px] rounded-full border border-faint" />
       <input ref={input} placeholder="Add a comment…" aria-label="Add a comment" className="flex-1 border-0 outline-none"
         onKeyDown={(e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') { S.composer = null; update(); } }} />
