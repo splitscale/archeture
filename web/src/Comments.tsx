@@ -41,7 +41,7 @@ export function Comments() {
   });
 
   return (
-    <aside ref={aside} id="comments" aria-label="Comments" className={'comments relative' + (open.length ? ' pt-6 pr-6' : ' overflow-hidden p-0')}>
+    <aside ref={aside} id="comments" aria-label="Comments" className={'comments relative shrink-0' + (open.length ? ' w-[300px] pt-6 pr-6' : ' w-0 overflow-hidden p-0')}>
       {open.map((t) => <Thread key={t.id} t={t} />)}
     </aside>
   );

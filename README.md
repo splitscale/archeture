@@ -4,50 +4,34 @@ archeture writes a Software Architecture Document (SAD) with an AI agent. The to
 
 The SAD follows ISO/IEC/IEEE 42010. The views follow the IEEE 1016 viewpoints. The threat model uses STRIDE per element.
 
-archeture is one binary. It contains the desktop window (Tauri 2), the MCP server, the code index (graphify-rs), the diagram renderer (merman) and the PDF engine (Typst). The only outside program is the agent CLI: Claude Code or Codex.
+archeture is one binary. It contains a local web server for the app, the MCP server, the code index (graphify-rs), the diagram renderer (merman) and the PDF engine (Typst). The only outside program is the agent CLI: Claude Code or Codex.
 
 ## Install
 
-Each package installs the `archeture` command and adds archeture to the app menu.
+Each release has an archive for Linux (`archeture-<version>-linux-x86_64.tar.gz`) and Windows (`archeture-<version>-windows-x86_64.zip`). Unpack the archive and put `archeture` on your `PATH`.
 
-| System | Package | Install |
-| --- | --- | --- |
-| Fedora, RHEL | `archeture-0.1.0-1.x86_64.rpm` | `sudo dnf install ./archeture-0.1.0-1.x86_64.rpm` |
-| Debian, Ubuntu | `archeture_0.1.0_amd64.deb` | `sudo apt install ./archeture_0.1.0_amd64.deb` |
-| Other Linux | `archeture_0.1.0_amd64.AppImage` | `chmod +x archeture_0.1.0_amd64.AppImage`, then run it |
-
-To install only the command from source, run `cargo install --path .`. The binary goes to `~/.cargo/bin`.
+To install from source, run `make install`, or `make ui` and then `cargo install --path .`.
 
 ## Build
 
-To build, you need Rust 1.95 or later and Node.js 20 or later. On Linux, you also need the WebKitGTK 4.1 and GTK 3 development packages.
+To build, you need Rust 1.95 or later and Node.js 20 or later.
 
-1. Build the rich editor bundle and the binary:
+```sh
+make build
+```
 
-   ```sh
-   make build
-   ```
-
-   `make build` runs `npm ci` and `npm run build` in `web/`, which writes the window into `ui/`, then `cargo build --release`. `ui/` is build output: run `make ui` before a plain `cargo build`.
-
-2. Build the packages:
-
-   ```sh
-   npx @tauri-apps/cli@2 build
-   ```
-
-The packages go to `target/release/bundle/`. To make the Windows `.msi`, run step 2 on Windows, or push a `v*` tag so that `.github/workflows/release.yml` builds all the packages.
+`make build` runs `npm ci` and `npm run build` in `web/`, which writes the app into `ui/`. Then it runs `cargo build --release`, which embeds `ui/` in the binary. If `ui/` is missing, a plain `cargo build` embeds a page that tells you to run `make ui`.
 
 ## Use
 
-1. Start archeture from the app menu, or run `archeture` in a project folder.
-2. If the window shows the start screen, click **Open folder…** and select the project folder. If the folder has no document, archeture indexes the code and creates `.archeture/`.
+1. Run `archeture` in a project folder. archeture starts a server on `127.0.0.1`, prints its address and opens it in your browser. Press Ctrl+C in the terminal to stop it.
+2. If the page shows the start screen, type the path of the project folder and click **Open**. If the folder has no document, archeture indexes the code and creates `.archeture/`.
 
 3. Select a block or some text, then click **Ask agent**. You can also click **+ New chat** in the bar at the bottom right.
 4. To check the document, click **Validate**, or run `archeture validate`.
 5. To export, click **Export**, or run `archeture export --pdf`.
 
-## The window
+## The app
 
 | Area | What it does |
 | --- | --- |
@@ -69,9 +53,9 @@ If the agent changes a block while you edit it, your text stays in the editor. a
 | --- | --- |
 | `archeture init` | Indexes the repo and creates `.archeture/` with the SAD outline. Fills metadata from `Cargo.toml`, `package.json` or the git remote. |
 | `archeture index` | Rebuilds the code graph. |
-| `archeture` or `archeture open` | Opens the desktop window. If the folder has no document, the window shows the start screen. |
+| `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one. |
 | `archeture mcp` | MCP server on stdio for an agent CLI. |
-| `archeture ask "<message>" [--block <id>]` | One headless agent run without the window. |
+| `archeture ask "<message>" [--block <id>]` | One headless agent run without the app. |
 | `archeture validate` | Finds views without a viewpoint, stale cites, empty required sections and diagrams that do not render. Exits with code 1 when it finds issues. |
 | `archeture export --md \| --html \| --pdf [-o FILE]` | Writes the document. Markdown goes to standard output by default. HTML and PDF go to `.archeture/export/` by default. |
 
@@ -84,20 +68,19 @@ Run `make` to list the tasks.
 | Task | What it does |
 | --- | --- |
 | `make build` | Builds the release binary. |
-| `make dev DIR=<project>` | Dev mode. Edits in `ui/` reload the window in place. Edits to Rust code rebuild and restart the app. |
-| `make run DIR=<project>` | Runs the window from a debug build, without reload. |
+| `make dev DIR=<project>` | Dev mode. Edits in `web/` reload the page in place. |
+| `make run DIR=<project>` | Runs a debug build and opens it in the browser. |
 | `make test` | Runs the tests. |
 | `make lint` | Runs clippy and checks formatting. |
 | `make fmt` | Formats the code. |
-| `make bundle` | Builds the installers in `target/release/bundle/`. |
 | `make install` | Builds, then links the binary to `~/.local/bin/archeture`. |
 | `make uninstall` | Removes that link. |
-| `make release V=0.1.1` | Sets the version, commits, tags `v0.1.1` and pushes. CI then builds the installers and publishes the release. |
+| `make release V=0.1.1` | Sets the version, commits, tags `v0.1.1` and pushes. CI then builds the archives and publishes the release. |
 | `make clean` | Removes the build output. |
 
-## The window code
+## The app code
 
-`web/` is the whole window: one React app in TypeScript (`src/App.tsx`, `Doc.tsx`, `Comments.tsx`, `Chat.tsx`, `RichEditor.tsx`, the store in `state.ts`, and the backend data types in `types.ts`), styled with [Tailwind CSS](https://tailwindcss.com) v4, with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. It runs on Preact: Vite's Preact preset maps `react` and `react-dom` to `preact/compat`, so the code is written as React. `npm run build` type-checks with `tsc`, then Vite builds it into `ui/`, which Tauri embeds. `npm run typecheck` runs only the type check.
+`web/` is the whole app: one React app in TypeScript (`src/App.tsx`, `Doc.tsx`, `Comments.tsx`, `Chat.tsx`, `RichEditor.tsx`, the store in `state.ts`, and the backend data types in `types.ts`), styled with [Tailwind CSS](https://tailwindcss.com) v4, with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. It runs on Preact: Vite's Preact preset maps `react` and `react-dom` to `preact/compat`, so the code is written as React. `npm run build` type-checks with `tsc`, then Vite builds it into `ui/`, which the binary embeds. `npm run typecheck` runs only the type check.
 
 Rich blocks (prose, ADR, rows, cards) use BlockNote:
 
@@ -107,14 +90,16 @@ Rich blocks (prose, ADR, rows, cards) use BlockNote:
 
 ## Dev mode
 
-`make dev DIR=../accounting` starts the Tauri CLI in dev mode on that project:
+`make dev DIR=../accounting` starts two servers on that project:
 
-- The CLI serves `ui/` from a dev server on port 1430. When you save a file in `ui/`, the window reloads. Rust does not rebuild.
-- When you save a Rust file, the CLI rebuilds the app and starts it again.
-- `npm run watch` in `web/` rebuilds `ui/` when you change the window code, and the window reloads.
-- Debug builds have the web inspector. Right-click outside a block and select **Inspect Element**. A right-click on a block opens the block menu.
+- archeture on port 7330.
+- Vite on port 5173, with hot reload. Vite forwards `/api` to archeture.
 
-`.taurignore` keeps `ui/` and `web/` out of the Rust watcher.
+archeture opens the Vite address in the browser. When you save a file in `web/`, the page updates in place. When you change Rust code, press Ctrl+C and run `make dev` again.
+
+## The server
+
+The page talks to archeture over HTTP: `POST /api/<command>` runs a command, and `GET /api/events` is a stream of server-sent events (file and chat changes). The server listens on `127.0.0.1` only. The address that archeture prints contains a random access token, and each `/api` request must send it. A request whose `Host` header is not `127.0.0.1` or `localhost` gets a 403 error. Other web pages in the same browser therefore cannot use the server.
 
 ## Agent
 
@@ -144,7 +129,7 @@ archeture starts the agent itself, one process for each chat run, connected to `
 
 `<app data>` is `~/.local/share` on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows.
 
-Each write goes to a temp file first. Then archeture renames the temp file over the target. The window watches these files, so agent writes show as they land.
+Each write goes to a temp file first. Then archeture renames the temp file over the target. The server watches these files, so agent writes show as they land.
 
 ## MCP tools
 
@@ -180,7 +165,7 @@ cargo test
 
 ## Credits
 
-The window uses icons from [Lucide](https://lucide.dev) (`lucide-react`, ISC license).
+The app uses icons from [Lucide](https://lucide.dev) (`lucide-react`, ISC license).
 
 ## License
 

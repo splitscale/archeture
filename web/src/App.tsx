@@ -8,7 +8,7 @@ import {
   showComposer, startEdit, toast, update, useStore,
 } from './state';
 import { Doc, Outline } from './Doc';
-import { Comments, openThreads } from './Comments';
+import { Comments } from './Comments';
 import { Chat, Tabs } from './Chat';
 
 const MENU = 'menu absolute z-[31] min-w-[220px] border border-faint bg-white py-1 shadow-[0_4px_16px_rgba(0,0,0,0.1)]';
@@ -60,7 +60,7 @@ function BlockMenu({ id, rect }: { id: string; rect: Anchor }) {
       <div ref={ref}>
         <div className={MENU_HEAD}>Block · {id} · {b.render_as}</div>
         <Item label="Ask agent" onSelect={() => { S.ctx.blocks = [id]; pushCtx(); openCompose(); }} />
-        <Item label="Insert block below" onSelect={async () => { const nid = await call<string>('insert_block', { after: id, renderAs: 'prose' }); await reload(); startEdit(nid); }} />
+        <Item label="Insert block below" onSelect={async () => { const nid = await call<string>('insert_block', { after: id, render_as: 'prose' }); await reload(); startEdit(nid); }} />
         <Item label="Comment" onSelect={() => showComposer(id, null)} />
         <Item label="Highlight" disabled={!TEXT_TYPES.includes(b.render_as) || RICH_TYPES.includes(b.render_as) || !b.content}
           onSelect={() => replace('highlight_range', { id, rev: b.rev, start: 0, end: b.content.length })} />
@@ -92,7 +92,7 @@ function TurnMenu({ id, rect, beside }: { id: string; rect: Anchor; beside?: boo
       <div className={MENU_HEAD}>Turn into · keeps content</div>
       {S.D!.render_types.map((t) => (
         <Item key={t} label={LABEL[t] || t} right={t === b.render_as ? '✓' : ''}
-          onSelect={async () => { setBlock(await call<Block>('turn_into', { id, rev: block(id)!.rev, renderAs: t })); update(); }} />
+          onSelect={async () => { setBlock(await call<Block>('turn_into', { id, rev: block(id)!.rev, render_as: t })); update(); }} />
       ))}
     </Floating>
   );
@@ -171,9 +171,10 @@ function Header() {
 
 function Start() {
   const [busy, setBusy] = useState('');
+  const input = useRef<HTMLInputElement>(null);
   const open = async () => {
-    const path = await call<string | null>('pick_folder');
-    if (!path) return;
+    const path = input.current!.value.trim();
+    if (!path) { input.current!.focus(); return; }
     setBusy(`Opening ${path}. Indexing a new project can take a minute.`);
     try {
       await call('open_project', { path });
@@ -185,8 +186,12 @@ function Start() {
   return (
     <section id="start" className="mx-auto my-[120px] max-w-[560px]">
       <h1 className="mb-2 text-[30px] font-bold">archeture</h1>
-      <p>Open the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
-      <button id="open-folder" disabled={!!busy} onClick={open}>Open folder…</button>
+      <p>Type the path of the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); open(); }}>
+        <input ref={input} id="folder-path" aria-label="Project folder" placeholder="~/projects/my-app" autoFocus disabled={!!busy}
+          className="h-[30px] flex-1 border border-faint px-2 font-mono text-[13px]" />
+        <button id="open-folder" type="submit" disabled={!!busy}>Open</button>
+      </form>
       <p id="start-status" className="text-muted">{busy}</p>
     </section>
   );
@@ -200,7 +205,7 @@ function Panel({ title, issues }: { title: string; issues: string[] }) {
     (blk ? document.getElementById(blk[0]) : s && document.getElementById('sec-' + s.id))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   return (
-    <div id="panel" className="panel fixed top-[70px] right-6 z-[45] max-h-[60vh] w-[480px] overflow-auto border border-ink bg-white shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
+    <div id="panel" className="panel fixed top-[70px] right-6 z-45 max-h-[60vh] w-160 overflow-auto border border-ink bg-white shadow-[0_8px_30px_rgba(0,0,0,0.12)]">
       <div className="sticky top-0 flex border-b border-[#ddd] bg-white px-3 py-2">
         <b id="panel-title">{title}</b><div className="flex-1" />
         <button id="panel-close" aria-label="Close" className="flex h-6 items-center border-0" onClick={() => { S.panel = null; update(); }}><X size={16} className="icon" /></button>
@@ -263,7 +268,7 @@ function useListeners() {
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      unlisten.forEach((p) => p.then((f) => f()));
+      unlisten.forEach((f) => f());
       document.removeEventListener('click', onClick);
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
@@ -274,16 +279,19 @@ function useListeners() {
 export function App() {
   useStore();
   useListeners();
+  useEffect(() => { document.title = S.D?.project ? `${S.D.project} · archeture` : 'archeture'; });
   if (!S.D) return <Header />;
   if (S.D.no_project) return <><Header /><Start /></>;
-  const cols = openThreads().length ? 'grid-cols-[240px_minmax(0,1fr)_300px]' : 'grid-cols-[240px_minmax(0,1fr)_0]';
   return (
     <>
       <Header />
-      <div id="layout" className={`grid pb-[60px] ${cols}`}>
+      <div id="layout" className="grid grid-cols-[240px_minmax(0,1fr)] pb-[60px]">
         <Outline />
-        <Doc />
-        <Comments />
+        {/* The document and its comments, as one group centered in the space right of the outline. */}
+        <div className="flex min-w-0 justify-center">
+          <Doc />
+          <Comments />
+        </div>
       </div>
       {S.selbar && <SelBar rect={S.selbar.rect} />}
       {S.menu?.kind === 'block' && <BlockMenu id={S.menu.id} rect={S.menu.rect} />}

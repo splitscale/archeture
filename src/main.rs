@@ -18,7 +18,7 @@ struct Cli {
     /// Project folder. Default: the current folder.
     #[arg(short = 'C', global = true, default_value = ".")]
     dir: PathBuf,
-    /// With no command, archeture opens the window.
+    /// With no command, archeture opens the document in the browser.
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -29,11 +29,21 @@ enum Cmd {
     Init,
     /// Rebuild the code graph in .archeture/graph/.
     Index,
-    /// Open the document in the desktop window.
-    Open,
+    /// Open the document in the browser. Runs a local server until Ctrl+C.
+    Open {
+        /// Port on 127.0.0.1. Default: a free port.
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// Print the address only. Do not start the browser.
+        #[arg(long)]
+        no_browser: bool,
+        /// Dev mode: the page comes from this server (Vite), which forwards /api to archeture.
+        #[arg(long, hide = true)]
+        ui_url: Option<String>,
+    },
     /// MCP server on stdio for an agent CLI.
     Mcp,
-    /// One headless agent run without the window. Prints the chat to standard output.
+    /// One headless agent run without the browser. Prints the chat to standard output.
     Ask {
         message: String,
         /// Scope the run to this block.
@@ -59,7 +69,11 @@ enum Cmd {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let dir = fs::canonicalize(&cli.dir)?;
-    match cli.cmd.unwrap_or(Cmd::Open) {
+    match cli.cmd.unwrap_or(Cmd::Open {
+        port: 0,
+        no_browser: false,
+        ui_url: None,
+    }) {
         Cmd::Init => {
             let (doc, n) = init_project(&dir)?;
             println!("Created {} and indexed {n} code files.", doc.dir.display());
@@ -71,7 +85,11 @@ fn main() -> Result<()> {
             let n = graph::index(doc.project_root(), &doc.graph_path().with_file_name(""))?;
             println!("Indexed {n} code files.");
         }
-        Cmd::Open => app::open(dir)?,
+        Cmd::Open {
+            port,
+            no_browser,
+            ui_url,
+        } => app::open(dir, port, !no_browser, ui_url)?,
         Cmd::Mcp => mcp::serve(dir)?,
         Cmd::Ask { message, block } => {
             let doc = doc::Doc::open(&dir)?;

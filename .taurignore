@@ -1,3 +1,0 @@
-# tauri dev: UI edits reload the window through the dev server; only Rust changes rebuild.
-ui/
-web/

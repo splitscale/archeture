@@ -4,9 +4,9 @@
   "type": "module",
   "description": "BlockNote editor for archeture blocks, built into ui/vendor/",
   "scripts": {
+    "dev": "vite",
     "typecheck": "tsc",
-    "build": "tsc && vite build",
-    "watch": "vite build --watch"
+    "build": "tsc && vite build"
   },
   "dependencies": {
     "@blocknote/core": "0.57.0",

@@ -77,7 +77,7 @@ const Note = ({ children }: { children: React.ReactNode }) => <div className="vi
 export function Doc() {
   const vps = viewpoints();
   return (
-    <main className="min-w-0 px-10 pt-6 pb-20 pl-[60px]">
+    <main className="w-full max-w-[860px] min-w-0 px-10 pt-6 pb-20 pl-[60px]">
       <article id="doc" className="relative max-w-[760px]">
         <h1 className="mt-2 mb-4 border-b border-[#ddd] pb-3 text-[30px] font-bold">Software Architecture Document</h1>
         {S.D!.sections.map((s) => {
@@ -131,7 +131,7 @@ function Block({ b }: { b: BlockData }) {
         {!(isRich && rich.has(b.id)) && (
           <div className={'handle absolute top-1 -left-[46px] flex gap-0.5 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
             <button className={HANDLE_BUTTON} title="Insert a block below" aria-label="Insert a block below"
-              onClick={async () => { const id = await call<string>('insert_block', { after: b.id, renderAs: 'prose' }); await reload(); startEdit(id); }}>
+              onClick={async () => { const id = await call<string>('insert_block', { after: b.id, render_as: 'prose' }); await reload(); startEdit(id); }}>
               <Plus size={16} className="icon" />
             </button>
             <button className={HANDLE_BUTTON + ' cursor-grab'} title="Select, drag, or open the block menu" aria-label="Block menu" draggable="true"

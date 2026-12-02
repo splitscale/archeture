@@ -1,4 +1,4 @@
-// Shapes of the data the Rust backend sends (see src/app.rs), and the Tauri global.
+// Shapes of the data the Rust backend sends (see src/app.rs).
 
 export type RenderType =
   | 'prose' | 'table' | 'diagram' | 'sequence' | 'code' | 'adr' | 'rows' | 'cards' | 'matrix' | 'deflist' | 'keyvalue';
@@ -113,12 +113,3 @@ export type Menu =
   | { kind: 'block'; id: string; rect: Anchor }
   | { kind: 'turn'; id: string; rect: Anchor; beside?: boolean }
   | { kind: 'export' };
-
-declare global {
-  interface Window {
-    __TAURI__: {
-      core: { invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T> };
-      event: { listen: <T = unknown>(event: string, fn: (e: { payload: T }) => void) => Promise<() => void> };
-    };
-  }
-}

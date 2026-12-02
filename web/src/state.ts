@@ -3,9 +3,48 @@
 import { useSyncExternalStore } from 'react';
 import type { Anchor, Block, Chat, Chip, Context, LoadResult, Menu, RenderType, Section, TextRange, Thread } from './types';
 
-const tauri = () => window.__TAURI__;
-export const invoke = <T = unknown>(cmd: string, args: Record<string, unknown> = {}) => tauri().core.invoke<T>(cmd, args);
-export const listen = <T = unknown>(event: string, fn: (e: { payload: T }) => void) => tauri().event.listen<T>(event, fn);
+// The access token comes in the address that archeture prints (?token=...). Keep it for reloads
+// of this tab, and take it out of the address bar.
+const token = (() => {
+  const url = new URL(location.href);
+  const t = url.searchParams.get('token');
+  if (t) {
+    sessionStorage.setItem('archeture-token', t);
+    url.searchParams.delete('token');
+    history.replaceState(null, '', url);
+  }
+  return t || sessionStorage.getItem('archeture-token') || '';
+})();
+
+/** Runs a backend command (src/app.rs). Rejects with the backend's error text. */
+export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch('/api/' + cmd, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Archeture-Token': token },
+      body: JSON.stringify(args),
+    });
+  } catch {
+    throw 'archeture is not running. Start it again with archeture open, then reload this page.';
+  }
+  if (!res.ok) throw await res.text();
+  return res.json() as Promise<T>;
+}
+
+// One event stream for the whole page. The browser reconnects by itself; a reload then
+// catches up on what changed while the stream was down.
+let events: EventSource | null = null;
+export function listen<T = unknown>(event: string, fn: (e: { payload: T }) => void): () => void {
+  if (!events) {
+    events = new EventSource('/api/events?token=' + encodeURIComponent(token));
+    let opened = false;
+    events.onopen = () => { if (opened) scheduleReload(); opened = true; };
+  }
+  const h = (e: MessageEvent) => fn({ payload: JSON.parse(e.data) as T });
+  events.addEventListener(event, h);
+  return () => events?.removeEventListener(event, h);
+}
 
 /** Imperative handle of a mounted rich (BlockNote) editor. */
 export interface RichHandle {

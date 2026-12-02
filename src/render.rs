@@ -1,4 +1,4 @@
-//! Renders blocks to HTML (app window and HTML export) and the document to PDF through Typst.
+//! Renders blocks to HTML (the app and HTML export) and the document to PDF through Typst.
 
 use crate::doc::{Block, Doc};
 use crate::graph::check_mermaid;
@@ -14,7 +14,7 @@ fn opts() -> Options<'static> {
     o.extension.autolink = true;
     o.extension.highlight = true;
     o.extension.description_lists = true;
-    // Raw HTML stays off: agent text must not run script in the app window.
+    // Raw HTML stays off: agent text must not run script in the app.
     o
 }
 

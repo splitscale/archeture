@@ -1,16 +1,32 @@
-//! Desktop window: Tauri IPC commands, file watching and the agent chat supervisor.
+//! The app as a local web app: an HTTP server on 127.0.0.1 that serves the UI from ui/,
+//! runs commands (POST /api/<command>), and pushes file and chat events (GET /api/events, server-sent events).
+//!
+//! Only this computer can connect. Every /api request must carry the token printed at start-up, and the
+//! Host header must name 127.0.0.1 or localhost. That keeps web pages open in the same browser out: they
+//! cannot read the token, a custom header needs a CORS preflight that the server never grants, and DNS
+//! rebinding fails the Host check.
 
 use crate::agent;
 use crate::doc::{Block, Doc, highlight};
 use crate::graph::Graph;
 use crate::local::Local;
 use crate::render::block_html;
+use include_dir::{Dir, include_dir};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::hash::{BuildHasher, Hasher, RandomState};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
-use tauri::{AppHandle, Emitter, Manager, State};
+use std::time::{Duration, SystemTime};
+
+/// The built UI (web/ -> ui/). build.rs puts a placeholder there when it is missing.
+static UI: Dir = include_dir!("$CARGO_MANIFEST_DIR/ui");
+
+const MAX_BODY: usize = 64 << 20;
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
 type R<T> = Result<T, String>;
 
@@ -31,6 +47,8 @@ pub struct App {
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
     chats: Mutex<HashMap<String, Chat>>,
     graph: Mutex<(Option<SystemTime>, Arc<Graph>)>,
+    /// One sender for each open event stream.
+    subs: Mutex<Vec<Sender<String>>>,
 }
 
 impl App {
@@ -70,10 +88,141 @@ impl App {
             "status": Doc::status(b, &ids),
         }))
     }
+
+    /// Sends an event to every open browser tab. Closed streams drop out.
+    fn emit(&self, event: &str, payload: Value) {
+        let msg = format!("event: {event}\ndata: {payload}\n\n");
+        self.subs
+            .lock()
+            .unwrap()
+            .retain(|s| s.send(msg.clone()).is_ok());
+    }
 }
 
-#[tauri::command]
-fn load(app: State<App>) -> R<Value> {
+// ---------- commands ----------
+
+fn arg_str(a: &Value, k: &str) -> R<String> {
+    a[k].as_str()
+        .map(String::from)
+        .ok_or_else(|| format!("Argument {k} is missing."))
+}
+fn arg_u64(a: &Value, k: &str) -> R<u64> {
+    a[k].as_u64().ok_or_else(|| format!("Argument {k} is missing."))
+}
+fn arg_opt_usize(a: &Value, k: &str) -> Option<usize> {
+    a[k].as_u64().map(|n| n as usize)
+}
+
+/// Runs one command. `a` holds its arguments by name.
+fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
+    let s = |k| arg_str(a, k);
+    let ok = |_: ()| Value::Null;
+    match cmd {
+        "load" => load(app),
+        "get_block" => {
+            let doc = app.doc()?;
+            app.block_json(&doc, &doc.block(&s("id")?).map_err(e)?)
+        }
+        "save_block" => {
+            let content = s("content")?;
+            write_block(app, &s("id")?, arg_u64(a, "rev")?, |b| b.content = content)
+        }
+        "turn_into" => {
+            let render_as = s("render_as")?;
+            crate::doc::check_render_type(&render_as).map_err(e)?;
+            write_block(app, &s("id")?, arg_u64(a, "rev")?, |b| b.render_as = render_as)
+        }
+        "highlight_range" => {
+            let (start, end) = (arg_u64(a, "start")? as usize, arg_u64(a, "end")? as usize);
+            write_block(app, &s("id")?, arg_u64(a, "rev")?, |b| {
+                b.content = highlight(&b.content, start, end)
+            })
+        }
+        "regenerate" => regenerate(app, &s("id")?),
+        "insert_block" => Ok(json!(
+            app.doc()?
+                .insert_after(&s("after")?, &s("render_as")?)
+                .map_err(e)?
+                .id
+        )),
+        "duplicate_block" => Ok(json!(app.doc()?.duplicate(&s("id")?).map_err(e)?.id)),
+        "delete_block" => app.doc()?.delete(&s("id")?).map_err(e).map(ok),
+        "move_block" => app
+            .doc()?
+            .move_block(&s("id")?, &s("section")?, a["before"].as_str())
+            .map_err(e)
+            .map(ok),
+        "set_context" => app.local()?.set_context(&a["ctx"]).map_err(e).map(ok),
+        "add_comment" => Ok(json!(
+            app.local()?
+                .add_thread(
+                    &s("block")?,
+                    a["quote"].as_str().unwrap_or(""),
+                    arg_opt_usize(a, "start"),
+                    arg_opt_usize(a, "end"),
+                    &s("text")?,
+                )
+                .map_err(e)?
+        )),
+        "reply_comment" => Ok(json!(
+            app.local()?
+                .reply(&s("thread")?, "you", &s("text")?)
+                .map_err(e)?
+        )),
+        "list_threads" => Ok(json!(app.local()?.threads().map_err(e)?)),
+        "resolve_comment" => {
+            let l = app.local()?;
+            let mut t = l.thread(&s("thread")?).map_err(e)?;
+            t.resolved = true;
+            l.save_thread(&t).map_err(e).map(ok)
+        }
+        "chat_start" => chat_start(
+            app,
+            a["title"].as_str().unwrap_or(""),
+            &s("message")?,
+            &a["ctx"],
+        )
+        .map(Value::from),
+        "chat_send" => send(app, &s("chat")?, &s("message")?, &a["ctx"]).map(ok),
+        "chat_stop" => {
+            let h = app
+                .chats
+                .lock()
+                .unwrap()
+                .get(&s("chat")?)
+                .and_then(|c| c.handle.clone());
+            if let Some(h) = h {
+                agent::stop(&h);
+            }
+            Ok(Value::Null)
+        }
+        // Stops the process and removes the tab. The transcript stays in the session file.
+        "chat_close" => {
+            if let Some(c) = app.chats.lock().unwrap().remove(&s("chat")?)
+                && let Some(h) = c.handle
+            {
+                agent::stop(&h);
+            }
+            Ok(Value::Null)
+        }
+        "chat_events" => Ok(json!(app.local()?.events(&s("chat")?))),
+        "ask_agent_comment" => ask_agent_comment(app, &s("thread")?).map(Value::from),
+        "export" => {
+            let doc = app.doc()?;
+            crate::export_to(&doc, &s("kind")?, None)
+                .map(|p| json!(p.display().to_string()))
+                .map_err(e)
+        }
+        "validate" => {
+            let doc = app.doc()?;
+            Ok(json!(doc.validate(&app.graph(&doc)?.ids()).map_err(e)?))
+        }
+        "open_project" => open_project(app, &s("path")?).map(Value::from),
+        _ => Err(format!("Command {cmd} does not exist.")),
+    }
+}
+
+fn load(app: &Arc<App>) -> R<Value> {
     if app.start.lock().unwrap().is_none() {
         return Ok(json!({"no_project": true}));
     }
@@ -107,53 +256,21 @@ fn load(app: State<App>) -> R<Value> {
     }))
 }
 
-#[tauri::command]
-fn get_block(app: State<App>, id: String) -> R<Value> {
-    let doc = app.doc()?;
-    app.block_json(&doc, &doc.block(&id).map_err(e)?)
-}
-
-#[tauri::command]
-fn save_block(app: State<App>, id: String, rev: u64, content: String) -> R<Value> {
+/// A user edit with a rev check: fails when someone else wrote the block since `rev`.
+fn write_block(app: &Arc<App>, id: &str, rev: u64, f: impl FnOnce(&mut Block)) -> R<Value> {
     let doc = app.doc()?;
     let b = doc
-        .write(&id, Some(rev), "user", |b| {
-            b.content = content;
+        .write(id, Some(rev), "user", |b| {
+            f(b);
             Ok(())
         })
         .map_err(e)?;
     app.block_json(&doc, &b)
 }
 
-#[tauri::command]
-fn turn_into(app: State<App>, id: String, rev: u64, render_as: String) -> R<Value> {
-    crate::doc::check_render_type(&render_as).map_err(e)?;
+fn regenerate(app: &Arc<App>, id: &str) -> R<Value> {
     let doc = app.doc()?;
-    let b = doc
-        .write(&id, Some(rev), "user", |b| {
-            b.render_as = render_as;
-            Ok(())
-        })
-        .map_err(e)?;
-    app.block_json(&doc, &b)
-}
-
-#[tauri::command]
-fn highlight_range(app: State<App>, id: String, rev: u64, start: usize, end: usize) -> R<Value> {
-    let doc = app.doc()?;
-    let b = doc
-        .write(&id, Some(rev), "user", |b| {
-            b.content = highlight(&b.content, start, end);
-            Ok(())
-        })
-        .map_err(e)?;
-    app.block_json(&doc, &b)
-}
-
-#[tauri::command]
-fn regenerate(app: State<App>, id: String) -> R<Value> {
-    let doc = app.doc()?;
-    let b = doc.block(&id).map_err(e)?;
+    let b = doc.block(id).map_err(e)?;
     let g = b
         .generator
         .ok_or("This block was not generated from the graph.")?;
@@ -163,74 +280,12 @@ fn regenerate(app: State<App>, id: String) -> R<Value> {
         p.next().unwrap_or(""),
         p.next().unwrap_or(""),
     );
-    let b =
-        crate::mcp::generate(&doc, &*app.graph(&doc)?, &id, tool, kind, scope, true).map_err(e)?;
+    let b = crate::mcp::generate(&doc, &*app.graph(&doc)?, id, tool, kind, scope, true).map_err(e)?;
     app.block_json(&doc, &b)
 }
 
-#[tauri::command]
-fn insert_block(app: State<App>, after: String, render_as: String) -> R<String> {
-    Ok(app.doc()?.insert_after(&after, &render_as).map_err(e)?.id)
-}
-
-#[tauri::command]
-fn duplicate_block(app: State<App>, id: String) -> R<String> {
-    Ok(app.doc()?.duplicate(&id).map_err(e)?.id)
-}
-
-#[tauri::command]
-fn delete_block(app: State<App>, id: String) -> R<()> {
-    app.doc()?.delete(&id).map_err(e)
-}
-
-#[tauri::command]
-fn move_block(app: State<App>, id: String, section: String, before: Option<String>) -> R<()> {
-    app.doc()?
-        .move_block(&id, &section, before.as_deref())
-        .map_err(e)
-}
-
-#[tauri::command]
-fn set_context(app: State<App>, ctx: Value) -> R<()> {
-    app.local()?.set_context(&ctx).map_err(e)
-}
-
-#[tauri::command]
-fn add_comment(
-    app: State<App>,
-    block: String,
-    quote: String,
-    start: Option<usize>,
-    end: Option<usize>,
-    text: String,
-) -> R<Value> {
-    Ok(json!(
-        app.local()?
-            .add_thread(&block, &quote, start, end, &text)
-            .map_err(e)?
-    ))
-}
-
-#[tauri::command]
-fn reply_comment(app: State<App>, thread: String, text: String) -> R<Value> {
-    Ok(json!(app.local()?.reply(&thread, "you", &text).map_err(e)?))
-}
-
-#[tauri::command]
-fn list_threads(app: State<App>) -> R<Value> {
-    Ok(json!(app.local()?.threads().map_err(e)?))
-}
-
-#[tauri::command]
-fn resolve_comment(app: State<App>, thread: String) -> R<()> {
-    let l = app.local()?;
-    let mut t = l.thread(&thread).map_err(e)?;
-    t.resolved = true;
-    l.save_thread(&t).map_err(e)
-}
-
-/// Starts a chat run, or continues one. Events go to the session file and the window.
-fn send(handle: &AppHandle, app: &App, chat: &str, message: &str, ctx: &Value) -> R<()> {
+/// Starts a chat run, or continues one. Events go to the session file and the browser.
+fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value) -> R<()> {
     let doc = app.doc()?;
     let local = app.local()?;
     let agent_name = agent::configured(&doc.dir);
@@ -246,26 +301,23 @@ fn send(handle: &AppHandle, app: &App, chat: &str, message: &str, ctx: &Value) -
     };
     let user = json!({"kind": "user", "text": message, "context": ctx, "at": crate::local::now()});
     local.append_event(chat, &user).map_err(e)?;
-    handle
-        .emit("chat", json!({"chat": chat, "ev": user}))
-        .map_err(e)?;
+    app.emit("chat", json!({"chat": chat, "ev": user}));
     let cmd = agent::command(
         &agent_name,
         doc.project_root(),
         &agent::prompt(message, ctx),
         resume.as_deref(),
     );
-    let (h, id) = (handle.clone(), chat.to_string());
+    let (a, id) = (app.clone(), chat.to_string());
     let run = cmd.and_then(|cmd| {
         agent::run(&agent_name, cmd, move |mut ev| {
             if ev["kind"] == "text" {
                 ev["html"] = json!(crate::render::md_html(ev["text"].as_str().unwrap_or("")));
             }
-            let app = h.state::<App>();
-            if let Ok(l) = app.local() {
+            if let Ok(l) = a.local() {
                 let _ = l.append_event(&id, &ev);
             }
-            if let Some(c) = app.chats.lock().unwrap().get_mut(&id) {
+            if let Some(c) = a.chats.lock().unwrap().get_mut(&id) {
                 match ev["kind"].as_str() {
                     Some("session") => c.agent_session = ev["id"].as_str().map(String::from),
                     Some("done") => {
@@ -275,7 +327,7 @@ fn send(handle: &AppHandle, app: &App, chat: &str, message: &str, ctx: &Value) -
                     _ => {}
                 }
             }
-            let _ = h.emit("chat", json!({"chat": id, "ev": ev}));
+            a.emit("chat", json!({"chat": id, "ev": ev}));
         })
     });
     let mut chats = app.chats.lock().unwrap();
@@ -285,31 +337,23 @@ fn send(handle: &AppHandle, app: &App, chat: &str, message: &str, ctx: &Value) -
             if c.running {
                 c.handle = Some(r);
             }
-            Ok(())
         }
         Err(err) => {
             c.running = false;
             let ev = json!({"kind": "done", "ok": false, "text": err.to_string()});
             let _ = local.append_event(chat, &ev);
-            let _ = handle.emit("chat", json!({"chat": chat, "ev": ev}));
-            Ok(())
+            app.emit("chat", json!({"chat": chat, "ev": ev}));
         }
     }
+    Ok(())
 }
 
-#[tauri::command]
-fn chat_start(
-    handle: AppHandle,
-    app: State<App>,
-    title: String,
-    message: String,
-    ctx: Value,
-) -> R<String> {
+fn chat_start(app: &Arc<App>, title: &str, message: &str, ctx: &Value) -> R<String> {
     let id = format!("chat_{}", crate::local::rand_hex());
     let title = if title.trim().is_empty() {
         message.chars().take(40).collect()
     } else {
-        title
+        title.to_string()
     };
     app.local()?
         .append_event(&id, &json!({"kind": "meta", "title": title}))
@@ -323,56 +367,14 @@ fn chat_start(
             running: false,
         },
     );
-    send(&handle, &app, &id, &message, &ctx)?;
+    send(app, &id, message, ctx)?;
     Ok(id)
 }
 
-#[tauri::command]
-fn chat_send(
-    handle: AppHandle,
-    app: State<App>,
-    chat: String,
-    message: String,
-    ctx: Value,
-) -> R<()> {
-    send(&handle, &app, &chat, &message, &ctx)
-}
-
-#[tauri::command]
-fn chat_stop(app: State<App>, chat: String) -> R<()> {
-    if let Some(h) = app
-        .chats
-        .lock()
-        .unwrap()
-        .get(&chat)
-        .and_then(|c| c.handle.clone())
-    {
-        agent::stop(&h);
-    }
-    Ok(())
-}
-
-/// Stops the process and removes the tab. The transcript stays in the session file.
-#[tauri::command]
-fn chat_close(app: State<App>, chat: String) -> R<()> {
-    if let Some(c) = app.chats.lock().unwrap().remove(&chat)
-        && let Some(h) = c.handle
-    {
-        agent::stop(&h);
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn chat_events(app: State<App>, chat: String) -> R<Vec<Value>> {
-    Ok(app.local()?.events(&chat))
-}
-
 /// "Ask agent" on a comment: marks the thread for the agent and opens a chat scoped to its block.
-#[tauri::command]
-fn ask_agent_comment(handle: AppHandle, app: State<App>, thread: String) -> R<String> {
+fn ask_agent_comment(app: &Arc<App>, thread: &str) -> R<String> {
     let l = app.local()?;
-    let mut t = l.thread(&thread).map_err(e)?;
+    let mut t = l.thread(thread).map_err(e)?;
     t.to_agent = true;
     l.save_thread(&t).map_err(e)?;
     let ctx = json!({"blocks": [t.block], "text": if t.quote.is_empty() { json!([]) } else { json!([{"block": t.block, "start": t.start, "end": t.end, "quote": t.quote}]) }, "caret": null});
@@ -380,72 +382,43 @@ fn ask_agent_comment(handle: AppHandle, app: State<App>, thread: String) -> R<St
         "Answer comment thread {} on block {} with reply_comment. Change the block if the comment asks for it.",
         t.id, t.block
     );
-    let title = format!("Comment on {}", t.block);
-    chat_start(handle, app, title, msg, ctx)
-}
-
-#[tauri::command]
-fn export(app: State<App>, kind: String) -> R<String> {
-    let doc = app.doc()?;
-    crate::export_to(&doc, &kind, None)
-        .map(|p| p.display().to_string())
-        .map_err(e)
-}
-
-#[tauri::command]
-fn validate(app: State<App>) -> R<Vec<String>> {
-    let doc = app.doc()?;
-    doc.validate(&app.graph(&doc)?.ids()).map_err(e)
-}
-
-/// Native folder dialog. Async, so it does not block the main thread.
-#[tauri::command]
-async fn pick_folder(handle: AppHandle) -> R<Option<String>> {
-    use tauri_plugin_dialog::DialogExt;
-    Ok(handle
-        .dialog()
-        .file()
-        .set_title("Open a project folder")
-        .blocking_pick_folder()
-        .and_then(|p| p.into_path().ok())
-        .map(|p| p.display().to_string()))
+    chat_start(app, &format!("Comment on {}", t.block), &msg, &ctx)
 }
 
 /// Opens a project folder. Creates and indexes `.archeture/` first when the folder has none.
-#[tauri::command]
-async fn open_project(handle: AppHandle, app: State<'_, App>, path: String) -> R<String> {
-    let dir = std::fs::canonicalize(&path).map_err(e)?;
+fn open_project(app: &Arc<App>, path: &str) -> R<String> {
+    let path = path.trim();
+    let path = match path.strip_prefix("~/") {
+        Some(rest) => std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join(rest))
+            .unwrap_or_else(|| PathBuf::from(path)),
+        None => PathBuf::from(path),
+    };
+    let dir = std::fs::canonicalize(&path).map_err(|_| format!("Folder {} does not exist.", path.display()))?;
+    if !dir.is_dir() {
+        return Err(format!("{} is not a folder.", dir.display()));
+    }
     let doc = match Doc::open(&dir) {
         Ok(d) => d,
         Err(_) => crate::init_project(&dir).map_err(e)?.0,
     };
     let root = doc.project_root().to_path_buf();
-    activate(&handle, &app, &root).map_err(e)?;
+    activate(app, &root).map_err(e)?;
     Ok(root.display().to_string())
 }
 
-/// Makes `root` the open project: window title and file watcher.
-fn activate(handle: &AppHandle, app: &App, root: &std::path::Path) -> anyhow::Result<()> {
+/// Makes `root` the open project and watches its files.
+fn activate(app: &Arc<App>, root: &Path) -> anyhow::Result<()> {
     *app.start.lock().unwrap() = Some(root.to_path_buf());
     *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
     let doc = Doc::open(root)?;
     let local = Local::for_project(root)?;
-    *app.watcher.lock().unwrap() = Some(watch(handle.clone(), &doc, &local)?);
-    if let Some(w) = handle.get_webview_window("main") {
-        w.set_title(&format!(
-            "{} · archeture",
-            root.file_name().unwrap_or_default().to_string_lossy()
-        ))?;
-    }
+    *app.watcher.lock().unwrap() = Some(watch(app.clone(), &doc, &local)?);
     Ok(())
 }
 
-/// Pushes file changes to the window: "block" (id), "outline" and "comments".
-fn watch(
-    handle: AppHandle,
-    doc: &Doc,
-    local: &Local,
-) -> notify::Result<notify::RecommendedWatcher> {
+/// Pushes file changes to the browser: "block" (id), "outline" and "comments".
+fn watch(app: Arc<App>, doc: &Doc, local: &Local) -> notify::Result<notify::RecommendedWatcher> {
     use notify::{RecursiveMode, Watcher};
     let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(ev) = res else { return };
@@ -472,7 +445,7 @@ fn watch(
                 _ => continue,
             };
             if sent.insert(msg.clone()) {
-                let _ = handle.emit(msg.0, msg.1);
+                app.emit(msg.0, json!(msg.1));
             }
         }
     })?;
@@ -481,70 +454,174 @@ fn watch(
     Ok(w)
 }
 
-pub fn open(start: PathBuf) -> anyhow::Result<()> {
+// ---------- HTTP ----------
+
+/// 256 random bits, from the OS-seeded keys of std's hasher.
+fn new_token() -> String {
+    (0..4u64)
+        .map(|i| {
+            let mut h = RandomState::new().build_hasher();
+            h.write_u64(i);
+            format!("{:016x}", h.finish())
+        })
+        .collect()
+}
+
+fn reply(s: &mut TcpStream, status: &str, ctype: &str, extra: &str, body: &[u8]) -> io::Result<()> {
+    write!(
+        s,
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
+         X-Content-Type-Options: nosniff\r\n{extra}Connection: close\r\n\r\n",
+        body.len()
+    )?;
+    s.write_all(body)
+}
+
+fn mime(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "json" => "application/json",
+        _ => "application/octet-stream",
+    }
+}
+
+/// One connection, one request. The event stream keeps its connection open.
+fn handle(mut s: TcpStream, app: &Arc<App>, token: &str, port: u16) -> io::Result<()> {
+    s.set_read_timeout(Some(Duration::from_secs(30)))?;
+    let mut r = BufReader::new(s.try_clone()?);
+    let mut line = String::new();
+    r.read_line(&mut line)?;
+    let mut parts = line.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let target = parts.next().unwrap_or("").to_string();
+    let mut headers = HashMap::new();
+    loop {
+        let mut h = String::new();
+        if r.read_line(&mut h)? == 0 || h.trim_end().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = h.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+    let host = headers.get("host").map(String::as_str).unwrap_or("");
+    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") {
+        return reply(&mut s, "403 Forbidden", "text/plain", "", b"Use the address that archeture printed.");
+    }
+    let (path, query) = target.split_once('?').unwrap_or((&target, ""));
+
+    let Some(cmd) = path.strip_prefix("/api/") else {
+        let file = path.trim_start_matches('/');
+        let file = if file.is_empty() { "index.html" } else { file };
+        return match UI.get_file(file) {
+            Some(f) => reply(&mut s, "200 OK", mime(file), &format!("Content-Security-Policy: {CSP}\r\n"), f.contents()),
+            None => reply(&mut s, "404 Not Found", "text/plain", "", b"Not found."),
+        };
+    };
+
+    let given = headers.get("x-archeture-token").map(String::as_str).or_else(|| {
+        query
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("token="))
+    });
+    if given != Some(token) {
+        return reply(&mut s, "403 Forbidden", "text/plain", "", b"The access token is missing or wrong. Open the address that archeture printed.");
+    }
+    if cmd == "events" && method == "GET" {
+        return events(s, app);
+    }
+    if method != "POST" {
+        return reply(&mut s, "405 Method Not Allowed", "text/plain", "", b"Use POST.");
+    }
+    let len: usize = headers
+        .get("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    if len > MAX_BODY {
+        return reply(&mut s, "413 Content Too Large", "text/plain", "", b"The request is too large.");
+    }
+    let mut body = vec![0; len];
+    r.read_exact(&mut body)?;
+    let args = if body.is_empty() {
+        Ok(json!({}))
+    } else {
+        serde_json::from_slice::<Value>(&body).map_err(|err| format!("The request is not valid JSON: {err}"))
+    };
+    match args.and_then(|a| call(app, cmd, &a)) {
+        Ok(v) => reply(&mut s, "200 OK", "application/json", "", v.to_string().as_bytes()),
+        Err(m) => reply(&mut s, "400 Bad Request", "text/plain; charset=utf-8", "", m.as_bytes()),
+    }
+}
+
+/// Server-sent events. A comment line every 15 s finds closed tabs, so their threads end.
+fn events(mut s: TcpStream, app: &App) -> io::Result<()> {
+    s.set_read_timeout(None)?;
+    s.write_all(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n: open\n\n",
+    )?;
+    let (tx, rx) = mpsc::channel();
+    app.subs.lock().unwrap().push(tx);
+    loop {
+        match rx.recv_timeout(Duration::from_secs(15)) {
+            Ok(m) => s.write_all(m.as_bytes())?,
+            Err(RecvTimeoutError::Timeout) => s.write_all(b": ping\n\n")?,
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+    }
+}
+
+fn open_browser(url: &str) {
+    use std::process::{Command, Stdio};
+    let (prog, args): (&str, Vec<&str>) = if cfg!(windows) {
+        ("cmd", vec!["/C", "start", "", url])
+    } else if cfg!(target_os = "macos") {
+        ("open", vec![url])
+    } else {
+        ("xdg-open", vec![url])
+    };
+    let mut cmd = Command::new(prog);
+    cmd.args(args).stdout(Stdio::null()).stderr(Stdio::null());
+    // A browser started here must not share our process group, or Ctrl+C would close it too.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let _ = cmd.spawn();
+}
+
+/// Serves the app until Ctrl+C. `port` 0 picks a free port. `ui_url` points the browser at
+/// another server for the page (Vite in dev mode), which forwards /api here.
+pub fn open(start: PathBuf, port: u16, browser: bool, ui_url: Option<String>) -> anyhow::Result<()> {
+    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    let port = listener.local_addr()?.port();
+    let token = new_token();
+    let app = Arc::new(App {
+        start: Mutex::new(None),
+        watcher: Mutex::new(None),
+        chats: Mutex::new(HashMap::new()),
+        graph: Mutex::new((None, Arc::new(Graph::default()))),
+        subs: Mutex::new(vec![]),
+    });
     // A folder without a document opens the start screen.
-    let root = Doc::open(&start)
-        .ok()
-        .map(|d| d.project_root().to_path_buf());
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .manage(App {
-            start: Mutex::new(None),
-            watcher: Mutex::new(None),
-            chats: Mutex::new(HashMap::new()),
-            graph: Mutex::new((None, Arc::new(Graph::default()))),
-        })
-        .invoke_handler(tauri::generate_handler![
-            load,
-            get_block,
-            save_block,
-            turn_into,
-            highlight_range,
-            regenerate,
-            insert_block,
-            duplicate_block,
-            delete_block,
-            move_block,
-            set_context,
-            add_comment,
-            list_threads,
-            reply_comment,
-            resolve_comment,
-            chat_start,
-            chat_send,
-            chat_stop,
-            chat_close,
-            chat_events,
-            ask_agent_comment,
-            export,
-            validate,
-            pick_folder,
-            open_project
-        ])
-        .setup(move |app| {
-            tauri::WebviewWindowBuilder::new(
-                app,
-                "main",
-                tauri::WebviewUrl::App("index.html".into()),
-            )
-            .title("archeture")
-            .inner_size(1440.0, 920.0)
-            .build()?;
-            if let Some(r) = &root {
-                activate(app.handle(), &app.state::<App>(), r)?;
-            }
-            Ok(())
-        })
-        .build(tauri::generate_context!())?
-        .run(|h, ev| {
-            // Closing the window stops every agent run.
-            if let tauri::RunEvent::Exit = ev {
-                for c in h.state::<App>().chats.lock().unwrap().values() {
-                    if let Some(x) = &c.handle {
-                        agent::stop(x);
-                    }
-                }
-            }
+    if let Ok(d) = Doc::open(&start) {
+        activate(&app, &d.project_root().to_path_buf())?;
+    }
+    let base = ui_url.unwrap_or_else(|| format!("http://127.0.0.1:{port}"));
+    let url = format!("{}/?token={token}", base.trim_end_matches('/'));
+    println!("archeture is running at:\n\n  {url}\n\nPress Ctrl+C to stop.");
+    if browser {
+        open_browser(&url);
+    }
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        let (app, token) = (app.clone(), token.clone());
+        std::thread::spawn(move || {
+            let _ = handle(stream, &app, &token, port);
         });
+    }
     Ok(())
 }
