@@ -113,3 +113,13 @@ export type Menu =
   | { kind: 'block'; id: string; rect: Anchor }
   | { kind: 'turn'; id: string; rect: Anchor; beside?: boolean }
   | { kind: 'export' };
+
+/** One folder level, for the start screen's folder browser. */
+export interface DirList {
+  path: string;
+  parent: string | null;
+  home: string;
+  /** The folder already has an archeture document. */
+  has_doc: boolean;
+  dirs: { name: string; path: string; has_doc: boolean }[];
+}

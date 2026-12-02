@@ -1,7 +1,7 @@
 // The archeture window.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
-import type { Anchor, Block, ChatEvent } from './types';
+import { ArrowUp, Folder, FolderCheck, House, X } from 'lucide-react';
+import type { Anchor, Block, ChatEvent, DirList } from './types';
 import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
   openCompose, openMenu, pushCtx, refreshThreads, reload, scheduleReload, selectBlock, sendMessage, setBlock,
@@ -169,30 +169,64 @@ function Header() {
   );
 }
 
+const FOLDER_ROW = 'flex h-auto w-full items-center gap-2 border-0 border-b border-[#f0f0f0] bg-transparent px-3 py-1.5 text-left';
+
+/** Folder browser: the server lists the folders, because a page cannot read paths from a folder dialog. */
 function Start() {
+  const [list, setList] = useState<DirList | null>(null);
   const [busy, setBusy] = useState('');
   const input = useRef<HTMLInputElement>(null);
+  const go = async (path: string) => {
+    const l = await call<DirList>('list_dirs', { path }).catch(() => null);
+    if (!l) return;
+    setList(l);
+    input.current!.value = l.path;
+  };
+  useEffect(() => { go(''); }, []);
   const open = async () => {
-    const path = input.current!.value.trim();
-    if (!path) { input.current!.focus(); return; }
-    setBusy(`Opening ${path}. Indexing a new project can take a minute.`);
+    if (!list) return;
+    setBusy(`Opening ${list.path}. Indexing a new project can take a minute.`);
     try {
-      await call('open_project', { path });
+      await call('open_project', { path: list.path });
       await reload();
     } finally {
       setBusy('');
     }
   };
+  const name = list ? list.path.split(/[\\/]/).filter(Boolean).pop() || list.path : '';
   return (
-    <section id="start" className="mx-auto my-[120px] max-w-[560px]">
+    <section id="start" className="mx-auto my-[100px] max-w-[640px]">
       <h1 className="mb-2 text-[30px] font-bold">archeture</h1>
-      <p>Type the path of the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); open(); }}>
-        <input ref={input} id="folder-path" aria-label="Project folder" placeholder="~/projects/my-app" autoFocus disabled={!!busy}
-          className="h-[30px] flex-1 border border-faint px-2 font-mono text-[13px]" />
-        <button id="open-folder" type="submit" disabled={!!busy}>Open</button>
+      <p>Choose the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); go(input.current!.value); }}>
+        <input ref={input} id="folder-path" aria-label="Folder path" disabled={!!busy} spellCheck={false}
+          className="h-[30px] min-w-0 flex-1 border border-faint px-2 font-mono text-[13px]" />
+        <button type="submit" disabled={!!busy}>Go</button>
       </form>
-      <p id="start-status" className="text-muted">{busy}</p>
+      <div id="folders" role="list" aria-label="Folders" className="mt-2 h-[340px] overflow-auto border border-line">
+        <div className="sticky top-0 flex gap-1 border-b border-line bg-panel px-1.5 py-1">
+          <button type="button" className="flex h-[26px] items-center gap-1 border-0 bg-transparent px-2" disabled={!list?.parent || !!busy} onClick={() => go(list!.parent!)}>
+            <ArrowUp size={14} className="icon" /> Up
+          </button>
+          <button type="button" className="flex h-[26px] items-center gap-1 border-0 bg-transparent px-2" disabled={!list || !!busy} onClick={() => go(list!.home)}>
+            <House size={14} className="icon" /> Home
+          </button>
+        </div>
+        {list?.dirs.map((d) => (
+          <button key={d.path} type="button" role="listitem" className={FOLDER_ROW + ' folder'} disabled={!!busy} onClick={() => go(d.path)}>
+            {d.has_doc ? <FolderCheck size={16} className="icon shrink-0" /> : <Folder size={16} className="icon shrink-0 text-faint" />}
+            <span className="truncate">{d.name}</span>
+            {d.has_doc && <span className="ml-auto shrink-0 text-xs text-muted">has a document</span>}
+          </button>
+        ))}
+        {list && !list.dirs.length && <p className="px-3 text-muted">This folder has no folders in it.</p>}
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <button id="open-folder" disabled={!list || !!busy} onClick={open} className="max-w-[60%] truncate border-ink font-semibold">
+          {list?.has_doc ? `Open ${name}` : `Document ${name}`}
+        </button>
+        <span id="start-status" className="text-muted">{busy || (list && !list.has_doc ? 'archeture will index this folder first.' : '')}</span>
+      </div>
     </section>
   );
 }
@@ -276,12 +310,22 @@ function useListeners() {
   }, []);
 }
 
+/** Errors and notices. Rendered on every screen, the start screen included. */
+function Toast() {
+  if (!S.toast) return null;
+  return (
+    <div id="toast" role="status" className="fixed bottom-11 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 bg-[#222] px-3.5 py-2 whitespace-pre-wrap text-white">
+      {S.toast}
+    </div>
+  );
+}
+
 export function App() {
   useStore();
   useListeners();
   useEffect(() => { document.title = S.D?.project ? `${S.D.project} · archeture` : 'archeture'; });
-  if (!S.D) return <Header />;
-  if (S.D.no_project) return <><Header /><Start /></>;
+  if (!S.D) return <><Header /><Toast /></>;
+  if (S.D.no_project) return <><Header /><Start /><Toast /></>;
   return (
     <>
       <Header />
@@ -299,11 +343,7 @@ export function App() {
       <Chat />
       <Tabs />
       {S.panel && <Panel {...S.panel} />}
-      {S.toast && (
-        <div id="toast" role="status" className="fixed bottom-11 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 bg-[#222] px-3.5 py-2 whitespace-pre-wrap text-white">
-          {S.toast}
-        </div>
-      )}
+      <Toast />
     </>
   );
 }
