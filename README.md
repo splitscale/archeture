@@ -1,4 +1,10 @@
-# archeture
+<div align="center">
+
+<h1>archeture</h1>
+
+<p>Write a Software Architecture Document with an AI agent.<br>
+archeture indexes your code, and the agent writes the views, diagrams and decisions from it.<br>
+Edit the document in the browser, comment on any line, and export it as PDF, Markdown or HTML.</p>
 
 [![Release](https://img.shields.io/github/v/release/splitscale/archeture)](https://github.com/splitscale/archeture/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/splitscale/archeture/release.yml?label=build)](https://github.com/splitscale/archeture/actions/workflows/release.yml)
@@ -7,10 +13,11 @@
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-lightgrey)
 [![Agent](https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex-8A63D2)](#agent)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img alt="archeture: the 4.2 Composition view written by the agent, a comment on a block, and the agent chat with its reply" src="docs/screenshot-light.png">
-</picture>
+<p><a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#the-app">The app</a> · <a href="#commands">Commands</a> · <a href="#mcp-tools">MCP tools</a> · <a href="#license">License</a></p>
+
+<img alt="archeture: the 4.2 Composition view written by the agent, a comment on a block, and the agent chat with its reply" src="docs/screenshot.png" width="900">
+
+</div>
 
 archeture writes a Software Architecture Document (SAD) with an AI agent. The tools index the code, query the graph, and generate and validate diagrams. The agent decides what to write.
 
