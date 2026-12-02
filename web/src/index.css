@@ -27,6 +27,9 @@
   .body th, .body td { @apply border border-line px-2.5 py-1.5 text-left align-top; }
   .body th { @apply bg-soft; }
   .body svg { @apply h-auto max-w-full; }
+  /* merman sizes diagram labels with its own width estimate, which is narrower than the font the browser draws.
+     Let label text run past its box, and past the diagram's edge, in place of cutting it off. */
+  .body svg, .body svg foreignObject { overflow: visible; }
   .body pre { @apply overflow-auto bg-panel p-2.5; }
   .body mark { @apply border-b-2 border-faint bg-[#e6e6e6]; }
   .rt-matrix td { @apply text-center; }
