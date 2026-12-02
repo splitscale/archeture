@@ -30,6 +30,45 @@ pub fn md_html(md: &str) -> String {
     markdown_to_html(md, &opts())
 }
 
+/// Markdown to HTML for an export. A mention of a section in this document stays a link. A mention of code,
+/// or of another document, becomes its text, because an exported file has no such target.
+fn export_html_of(md: &str, doc: &str) -> String {
+    let arena = Arena::new();
+    let root = parse_document(&arena, md, &opts());
+    let links: Vec<_> = root.descendants().filter(|n| matches!(n.data.borrow().value, NodeValue::Link(_))).collect();
+    for n in links {
+        let mut own = None;
+        if let NodeValue::Link(l) = &n.data.borrow().value {
+            match l.url.strip_prefix('#') {
+                Some(t) => match t.split_once('/') {
+                    Some((d, s)) if d == doc => own = Some(Some(format!("#{s}"))),
+                    Some(_) => own = Some(None),
+                    None => {}
+                },
+                None if l.url.starts_with("code:") => own = Some(None),
+                None => {}
+            }
+        }
+        match own {
+            Some(Some(url)) => {
+                if let NodeValue::Link(l) = &mut n.data.borrow_mut().value {
+                    l.url = url;
+                }
+            }
+            Some(None) => {
+                for c in n.children().collect::<Vec<_>>() {
+                    n.insert_before(c);
+                }
+                n.detach();
+            }
+            None => {}
+        }
+    }
+    let mut out = String::new();
+    let _ = comrak::format_html(root, &opts(), &mut out);
+    out
+}
+
 /// HTML for one block's body.
 pub fn block_html(b: &Block) -> String {
     if b.content.trim().is_empty() {
@@ -96,7 +135,10 @@ pub fn export_html(doc: &Doc) -> Result<String> {
                 "<div class=\"rt-{}\" id=\"{}\">{}</div>\n",
                 b.render_as,
                 b.id,
-                block_html(&b)
+                match b.render_as.as_str() {
+                    "diagram" | "sequence" | "code" => block_html(&b),
+                    _ => export_html_of(&b.content, &doc.id),
+                }
             );
         }
     }
@@ -165,13 +207,17 @@ fn typ<'a>(n: &'a AstNode<'a>, out: &mut String, base: usize) {
                 lit(c.literal.trim_end())
             )
         }
-        // A link to a section of this or another document: its text names the section.
-        NodeValue::Link(l) if l.url.starts_with('#') => *out += &kids(n, base),
+        // A mention of a section or of code: its text says where it is.
+        NodeValue::Link(l) if l.url.starts_with('#') || l.url.starts_with("code:") => *out += &kids(n, base),
         NodeValue::Link(l) => *out += &format!("#link({})[{}]", lit(&l.url), kids(n, base)),
         NodeValue::List(l) => {
             let items: Vec<String> = n
                 .children()
-                .map(|i| format!("[{}]", kids(i, base).trim_end()))
+                .map(|i| {
+                    let mut item = String::new();
+                    typ(i, &mut item, base); // a task item keeps its box
+                    format!("[{}]", item.trim_end())
+                })
                 .collect();
             let f = if l.list_type == comrak::nodes::ListType::Ordered {
                 format!("enum(start: {}, ", l.start)
@@ -333,6 +379,15 @@ mod tests {
         assert!(t.contains("\\\"quotes\\\".\""), "{t}");
         assert!(t.contains("#table(columns: 2"), "{t}");
         assert!(t.contains("#list([#\"one\"], [#\"two\"])"), "{t}");
+    }
+
+    #[test]
+    fn exports_keep_boxes_and_drop_dead_mentions() {
+        let md = "- [x] Passed\n\n[4](#s4) [a](#me/s5) [b](#sad/s4.2) [src/a.rs ln 1, col 1](code:src/a.rs:1:1)\n";
+        let h = export_html_of(md, "me");
+        assert!(h.contains("<a href=\"#s4\">4</a> <a href=\"#s5\">a</a> b src/a.rs ln 1, col 1"), "{h}");
+        let t = md_typst(md, 1);
+        assert!(t.contains('☑') && !t.contains("#link"), "{t}");
     }
 
     #[test]

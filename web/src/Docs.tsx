@@ -60,6 +60,7 @@ export function DocDialogs() {
     <Dialog open={!!d} onOpenChange={(open) => { if (!open) close(); }}>
       {d?.kind === 'rename' && <Rename key={d.id} id={d.id} />}
       {d?.kind === 'new' && <NewDoc />}
+      {d?.kind === 'code' && <Code key={d.path + d.line} path={d.path} line={d.line} />}
     </Dialog>
   );
 }
@@ -85,6 +86,23 @@ function Rename({ id }: { id: string }) {
           <Button type="submit" disabled={!title.trim()}>Save</Button>
         </DialogFooter>
       </form>
+    </DialogContent>
+  );
+}
+
+/** The code around a place that the text mentions. */
+function Code({ path, line }: { path: string; line?: number }) {
+  const [text, setText] = useState('Reading…');
+  useEffect(() => { call<string>('read_code', { path, line }).then(setText, (e) => setText(String(e))); }, []);
+  return (
+    <DialogContent id="code-view" className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl">
+      <DialogHeader>
+        <DialogTitle className="font-mono text-sm">{path}</DialogTitle>
+        <DialogDescription>{line ? `Line ${line}, in the code as it is now.` : 'The start of the file.'}</DialogDescription>
+      </DialogHeader>
+      <pre className="m-0 max-h-[60vh] overflow-auto rounded-lg bg-panel py-2 font-mono text-xs">
+        {text.split('\n').map((l, i) => <div key={i} className={'px-3' + (line && parseInt(l) === line ? ' bg-mark' : '')}>{l || ' '}</div>)}
+      </pre>
     </DialogContent>
   );
 }

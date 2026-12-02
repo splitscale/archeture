@@ -84,6 +84,7 @@ To use Codex instead of Claude Code, see [Agent](#agent).
 - The document has an outline with the status of each section (empty, draft or stale). Text blocks edit in place with a formatting toolbar and a `/` menu, and changes save as you type.
 - Tables have row and column handles to sort, move, insert and delete. A wide table wraps to fit, or you can let it overflow to the right.
 - Diagrams are Mermaid. Each one has a toolbar to edit the source, ask the agent to update or explain it, or view it full screen with pan and zoom.
+- Type `@` to mention a section, a symbol or a file. A section mention opens the section, and a code mention shows the code at that place.
 - Select text or a block to ask the agent about it, comment on it, highlight it or turn it into another block type. Comment threads stay level with the line they quote, and the agent can answer them.
 - The agent chat shows each step in words and the reply as it is written. You can mention project files with `@`, queue the next message while the agent works, and reopen old chats from the history.
 - The **Agent** menu in the header shows the account and the plan usage, and logs you in or out. The message box picks the model and effort, and a ring shows how much of the context the chat uses, with **Compact** and **Clear** in its menu.

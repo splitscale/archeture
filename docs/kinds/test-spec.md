@@ -57,14 +57,14 @@ The fields come from 29119-3 and IEEE 829. Verify the field list against Annex A
 | --- | --- |
 | ID | A unique ID that logs, incidents and reports use |
 | Objective | The test condition from §4 that the case checks |
-| Priority | The order of execution when time is short |
+| Priority | One of P0 to P5, the order of execution when time is short. P0 is the most urgent. |
 | Traces to | The feature, requirement or component that the case covers |
 | Preconditions | The state and the environment before the case runs |
 | Inputs | Exact values. "A valid email" is not an input. "ana@example.com" is an input. |
 | Expected result | The result that the team agrees on before the run |
-| Actual result and status | The result of the run and pass, fail or blocked. Filled at execution. |
+| Status | True or false: one checkbox, Passed. The user checks it after a run. A case that did not run or did not pass is not checked. |
 
-The short fields (ID, objective, priority, traces to) are rows of the key-value table of the case. Preconditions, inputs, expected result and status are headings below the table, with any Markdown under them: numbered lists, paragraphs, code blocks. The app shows them as more rows of the table. A table cell cannot hold these.
+The short fields (ID, objective, priority, traces to) are rows of the key-value table of the case. Preconditions, inputs, expected result and status are headings below the table, with any Markdown under them: numbered lists, paragraphs, code blocks. The app shows them as more rows of the table. A table cell cannot hold these. Traces to holds mentions: Markdown links such as `[src/doc.rs ln 131, col 5](code:src/doc.rs:131:5)` and `[Section 4, Test model](#s4)`.
 
 ## Test procedure fields (§6)
 
@@ -95,6 +95,7 @@ The short fields (ID, objective, priority, traces to) are rows of the key-value 
 - Each §4 test condition has at least one §5 case.
 - Each case ID in §6 is a case in §5.
 - Each case ID is unique.
+- Each case has a priority from P0 to P5, and one Passed checkbox as its status.
 - The common rules: required sections have content, cites are in the graph, diagrams render.
 
 ## Generators

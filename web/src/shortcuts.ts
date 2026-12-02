@@ -26,7 +26,7 @@ export const SHORTCUTS = {
   italic: { keys: ['Mod', 'I'], label: 'Italic', group: 'Text' },
   strike: { keys: ['Mod', 'Shift', 'S'], label: 'Strikethrough', group: 'Text' },
   slash: { keys: ['/'], label: 'Insert a heading, list, table…', group: 'Text' },
-  mention: { keys: ['@'], label: 'Mention a file in the chat', group: 'Text' },
+  mention: { keys: ['@'], label: 'Mention a section, code or a file', group: 'Text' },
 } as const;
 export type Shortcut = keyof typeof SHORTCUTS;
 

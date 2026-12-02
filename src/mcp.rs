@@ -135,7 +135,7 @@ fn tools(kind: &str) -> Value {
         tool(
             "add_test_case",
             "Adds a test case as a new block in Section 5. It gets the next ID. Preconditions, inputs and expected are Markdown: use a numbered list for steps in order, a list for parallel items, and a code block for commands or data. Start headings in them at level 5.",
-            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": s("string", "High | Medium | Low"), "traces_to": s("string", "The code location in inline code, and links to sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
+            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": {"type": "string", "enum": crate::doc::PRIORITIES, "description": "P0 is the most urgent, P5 the least"}, "traces_to": s("string", "Mentions of the code (the mention from get_node) and of sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
             &["objective", "priority", "traces_to", "preconditions", "inputs", "expected"]
         ),
         tool(
@@ -526,6 +526,9 @@ impl Server {
                 if doc.file.kind != "test-spec" {
                     bail!("Only a Test Specification has test cases.");
                 }
+                if !crate::doc::PRIORITIES.contains(&str_("priority")?) {
+                    bail!("Priority is one of {}.", crate::doc::PRIORITIES.join(", "));
+                }
                 let blocks = doc.blocks(doc.section("5")?)?;
                 let next = blocks
                     .iter()
@@ -544,7 +547,7 @@ impl Server {
                 for (title, key) in [("Preconditions", "preconditions"), ("Inputs", "inputs"), ("Expected result", "expected")] {
                     md += &format!("\n#### {title}\n\n{}\n", str_(key)?.trim());
                 }
-                md += "\n#### Status\n\nNot run\n";
+                md += "\n#### Status\n\n- [ ] Passed\n";
                 // The outline starts Section 5 with one empty case.
                 match blocks.iter().find(|b| b.content.trim().is_empty()) {
                     Some(b) => done(doc.write(&b.id, Some(b.rev), "agent", |b| {
