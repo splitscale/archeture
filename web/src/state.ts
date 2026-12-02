@@ -149,6 +149,8 @@ export function useCaret() {
     the caret and the selected text. The block itself is in context only when it is selected as an object,
     from its handle or menu. */
 export function setCaret(c: Caret, selected: TextRange | null) {
+  // A right-click also moves the caret. The block menu acts on the block, so the block stays selected.
+  if (S.menu?.kind === 'block') return;
   const o = S.ctx.caret, t = S.ctx.text[0];
   if (o?.block === c.block && o.line === c.line && o.col === c.col && t?.block === selected?.block && t?.quote === selected?.quote && !S.ctx.blocks.length) return;
   S.ctx.caret = c;
@@ -331,7 +333,7 @@ export function pushCtx() {
 
 export function selectBlock(id: string, add: boolean) {
   const b = S.ctx.blocks;
-  S.ctx.blocks = add ? [...new Set([...b, id])] : (b.length === 1 && b[0] === id ? [] : [id]);
+  S.ctx.blocks = add ? [...new Set([...b, id])] : [id];
   pushCtx();
 }
 

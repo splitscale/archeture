@@ -6,7 +6,7 @@ import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
   nextInQueue, setLive,
   openCompose, openMenu, openProject, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
-  setTheme, showComposer, startEdit, themeSetting, toast, update, useStore, type Theme,
+  setTableFit, setTheme, showComposer, tableFits, startEdit, themeSetting, toast, update, useStore, type Theme,
 } from './state';
 import { clearHistory, deleteBlocks, duplicateBlock, highlight, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
 import { mod, type Shortcut } from './shortcuts';
@@ -80,6 +80,17 @@ function BlockMenu({ id, rect }: { id: string; rect: Anchor }) {
             <DropdownMenuSubTrigger>Turn into</DropdownMenuSubTrigger>
             <DropdownMenuSubContent id="turnmenu" className="menu min-w-48"><TurnItems id={id} /></DropdownMenuSubContent>
           </DropdownMenuSub>
+          {['table', 'matrix', 'keyvalue'].includes(b.render_as) && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>Table width</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent id="widthmenu" className="menu min-w-52">
+                <DropdownMenuRadioGroup value={tableFits(id) ? 'fit' : 'overflow'} onValueChange={(v) => setTableFit(id, v === 'fit')}>
+                  <DropdownMenuRadioItem value="overflow" closeOnClick>Overflow the document</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="fit" closeOnClick>Wrap to fit the document</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
           <DropdownMenuItem disabled={!b.generator} onClick={() => regenerate(id)}>Regenerate from graph</DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

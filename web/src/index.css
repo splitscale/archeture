@@ -208,10 +208,16 @@
 .rich.rt-deflist .bn-block-group .bn-block-group .bn-block-outer:not([data-prev-depth-changed])::before { border-left: 0; }
 
 /* Wide tables overflow the document to the right, up to the window's edge (--table-room, Doc.tsx), then scroll. */
-.rich .bn-editor .tableWrapper { flex-shrink: 0; width: max-content !important; min-width: 100%; max-width: var(--table-room, 100%); }
+/* The bottom padding keeps the add button and the scrollbar apart (Firefox draws its scrollbar over the padding). */
+.rich .bn-editor .tableWrapper { padding-bottom: 40px !important; flex-shrink: 0; width: max-content !important; min-width: 100%; max-width: var(--table-room, 100%); }
 .rich.table-fit .bn-editor .tableWrapper { width: 100% !important; }
 .rich.table-fit .bn-editor table { width: 100% !important; min-width: 0 !important; table-layout: auto !important; --default-cell-min-width: 0px !important; }
 .rich.table-fit .bn-editor table col { width: auto !important; min-width: 0 !important; }
-.rich.table-fit .bn-editor :is(td, th) { min-width: 0 !important; overflow-wrap: break-word; word-break: normal; }
+.rich.table-fit .bn-editor :is(td, th) { min-width: 48px !important; padding: 4px 8px !important; overflow-wrap: anywhere; word-break: normal; }
+.rich.table-fit .bn-editor :is(td, th), .rich.table-fit .bn-editor :is(td, th) p { font-size: 13px !important; line-height: 1.5; }
 .table-add { position: absolute; display: flex; }
 .table-add .bn-extend-button { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 6px; }
+
+/* A selected table block: the ring is on the table, which can be wider than its block. */
+.selected > .rich:is(.rt-table, .rt-matrix, .rt-keyvalue):has(table) { outline: none; }
+.selected > .rich:is(.rt-table, .rt-matrix, .rt-keyvalue) .bn-editor table { outline: 2px solid var(--color-ink); outline-offset: 3px; border-radius: 4px; }
