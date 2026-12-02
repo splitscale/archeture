@@ -95,6 +95,8 @@ export interface LoadResult {
   path_display: string;
   agent: string;
   agent_name: string;
+  /** The server rebuilds the code graph when the code changes. */
+  watch_code: boolean;
   sections: Section[];
   threads: Thread[];
   chats: { id: string; title: string; running: boolean }[];

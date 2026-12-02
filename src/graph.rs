@@ -48,18 +48,85 @@ type GroupEdge = ((String, String), usize);
 
 const TYPES: &[&str] = &["class", "interface", "trait", "struct", "enum"];
 
+/// What one graph build did.
+pub struct Summary {
+    pub files: usize,
+    pub symbols: usize,
+    pub edges: usize,
+    pub ms: u128,
+}
+
+impl std::fmt::Display for Summary {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(
+            f,
+            "Rebuilt the code graph: {} code files, {} symbols, {} edges in {} ms.",
+            self.files, self.symbols, self.edges, self.ms
+        )
+    }
+}
+
+/// One build at a time: a build changes the process's working folder.
+static BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Runs graphify-rs on `root` and writes `out/graph.json`. AST only, so no LLM cost.
+/// Returns the number of code files.
 pub fn index(root: &Path, out: &Path) -> Result<usize> {
+    Ok(rebuild(root, out)?.files)
+}
+
+/// The code files that the graph indexes, relative to `root`: graphify's code files that git does
+/// not ignore. graphify itself skips hidden folders and build folders such as target/ and node_modules/.
+/// Changes the working folder to `root`: graphify checks each folder above a path for names such as
+/// "secrets", so it must see paths from the root only.
+fn code_files(root: &Path) -> Result<Vec<String>> {
     std::env::set_current_dir(root)?;
     let det = graphify_detect::detect(Path::new("."));
-    let files: Vec<PathBuf> = det
+    let kept: HashSet<String> = crate::files::list(root).into_iter().collect();
+    Ok(det
         .files
         .get(&graphify_detect::FileType::Code)
-        .map(|v| v.iter().map(PathBuf::from).collect())
-        .unwrap_or_default();
+        .map(|v| {
+            v.iter()
+                .map(|f| f.replace('\\', "/"))
+                .filter(|f| kept.contains(f))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// True for a path that the graph can index: a code file outside hidden and build folders.
+/// `rel` is relative to the project root, with / as the separator.
+pub fn is_code_path(rel: &str) -> bool {
+    let mut parts: Vec<&str> = rel.split('/').collect();
+    parts.pop();
+    if parts
+        .iter()
+        .any(|d| d.starts_with('.') || graphify_detect::constants::SKIP_DIRS.contains(d))
+    {
+        return false;
+    }
+    graphify_detect::classify_file(Path::new(rel)) == Some(graphify_detect::FileType::Code)
+}
+
+/// Builds the graph like `index` and says how big it is and how long it took.
+/// The new graph.json replaces the old one in one rename, so a reader never sees half a file.
+pub fn rebuild(root: &Path, out: &Path) -> Result<Summary> {
+    let _one = BUILD.lock().unwrap_or_else(|e| e.into_inner());
+    let start = std::time::Instant::now();
+    // graphify-extract records the paths that it gets, so they stay relative to the root.
+    let files: Vec<PathBuf> = code_files(root)?.into_iter().map(PathBuf::from).collect();
     let g = graphify_build::build(&[graphify_extract::extract(&files)])?;
-    graphify_export::export_json(&g, out)?;
-    Ok(files.len())
+    let tmp = out.join(".tmp");
+    let written = graphify_export::export_json(&g, &tmp)?;
+    fs::rename(&written, out.join("graph.json"))?;
+    let _ = fs::remove_dir(&tmp);
+    Ok(Summary {
+        files: files.len(),
+        symbols: g.node_count(),
+        edges: g.edge_count(),
+        ms: start.elapsed().as_millis(),
+    })
 }
 
 /// Renders Mermaid with merman. An error means the source is not valid.
@@ -1332,5 +1399,16 @@ mod tests {
         assert_eq!(t[1..], [["checks_one()", "[src/a.rs ln 5, col 5](code:src/a.rs:5:5)", "one()"].map(String::from).to_vec()]);
         let t = g.table("untested", "").unwrap();
         assert_eq!(t[1..], [["two()", "[src/a.rs ln 2, col 1](code:src/a.rs:2:1)", "0"].map(String::from).to_vec()]);
+    }
+
+    #[test]
+    fn code_paths_skip_hidden_and_build_folders() {
+        assert!(is_code_path("src/main.rs"));
+        assert!(is_code_path("web/src/App.tsx"));
+        assert!(!is_code_path("README.md"));
+        assert!(!is_code_path(".archeture/blocks/blk_1.md"));
+        assert!(!is_code_path("target/debug/build/x.rs"));
+        assert!(!is_code_path("web/node_modules/a/index.js"));
+        assert!(!is_code_path(".git/hooks/pre-commit.py"));
     }
 }

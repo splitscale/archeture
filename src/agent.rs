@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 /// What the agent is told about every kind of document. The kind's own prompt goes before it.
 const RULES: &str = "\
 Use query_graph, get_node and the generate tools to get facts about the code. Use read_file only for files that the user mentions, or when the graph does not answer. \
+If the graph does not match the code, call rebuild_graph. \
 Call get_outline first. Pass the block's rev to each write tool. If a write fails with a rev mismatch, read the new content and try again. \
 Change only the blocks that the user asks about, and the discussion below a diagram that you change. \
 Below each diagram, the next block is its discussion, a definition list (render type deflist). Start with one sentence of overview. \

@@ -48,6 +48,12 @@ fn tools(kind: &str) -> Value {
             &["question"]
         ),
         tool(
+            "rebuild_graph",
+            "Indexes the project's code again and replaces the code graph. Use it when the graph does not match the code, for example after the code changed. Returns the number of code files, symbols and edges, and the time it took.",
+            json!({}),
+            &[]
+        ),
+        tool(
             "read_file",
             "Reads a source file of the project, with line numbers. For files that the user mentions with @, or when the graph is not enough. Paths are relative to the project root.",
             json!({"path": s("string", "Path from the project root, for example src/main.rs"), "start_line": s("integer", "First line, from 1. Default 1"), "end_line": s("integer", "Last line. Default: the end, at most 2000 lines")}),
@@ -385,6 +391,12 @@ impl Server {
                 str_("question")?,
                 a["budget"].as_u64().unwrap_or(2000) as usize,
             ),
+            "rebuild_graph" => {
+                let sum = crate::graph::rebuild(doc.project_root(), &doc.graph_path().with_file_name(""))?;
+                self.graph_mtime = None;
+                self.refresh(&doc)?;
+                sum.to_string()
+            }
             "get_node" => serde_json::to_string_pretty(&self.graph.node_detail(str_("id")?)?)?,
             "get_guide" => crate::guide::topic(str_("topic")?)
                 .ok_or_else(|| anyhow!("Use the topic writing or diagrams."))?

@@ -89,6 +89,8 @@ To use Codex instead of Claude Code, see [Agent](#agent).
 - Select text or a block to ask the agent about it, comment on it, highlight it or turn it into another block type. Comment threads stay level with the line they quote, and the agent can answer them.
 - The agent chat shows each step in words and the reply as it is written. You can mention project files with `@`, queue the next message while the agent works, and reopen old chats from the history.
 - The **Agent** menu in the header shows the account and the plan usage, and logs you in or out. The message box picks the model and effort, and a ring shows how much of the context the chat uses, with **Compact** and **Clear** in its menu.
+- The code graph stays up to date. While the app runs, a worker watches the project's code files and rebuilds the graph 3 seconds after the last change. It skips files that git ignores, hidden folders such as `.archeture/` and build folders such as `target/` and `node_modules/`. The page updates by itself. To turn the worker off, clear **Rebuild the graph when code changes** in the settings menu. The agent can also rebuild the graph with the `rebuild_graph` tool.
+- The graph build reads the syntax tree of each file (graphify-rs). It uses no AI model, so a rebuild costs no tokens.
 - Export from the settings menu as PDF, Markdown or HTML, or print. Press Ctrl + / for the keyboard shortcuts.
 
 ## Agent
@@ -97,6 +99,7 @@ Set the agent CLI in `.archeture/config.toml`:
 
 ```toml
 agent = "claude"   # or "codex"
+watch_code = false # optional: do not rebuild the graph when the code changes
 ```
 
 archeture starts the agent itself, one process for each chat run, connected to `archeture mcp`. Claude Code runs with its built-in tools off, so it learns about the code only from the graph tools. The agent follows a writing guide based on Simplified Technical English and a diagram guide based on five rules for UML diagrams.
@@ -112,7 +115,7 @@ archeture starts the agent itself, one process for each chat run, connected to `
 | `archeture init [--kind K] [--title T]` | Indexes the repo and creates `.archeture/` with one document (`sad` by default, or `test-spec`). Fills metadata from `Cargo.toml`, `package.json` or the git remote. |
 | `archeture new <kind> [--title T] [--link ID]` | Adds a document. `--link` names a document that it can cite. |
 | `archeture list` | Lists the documents: ID, kind and title. |
-| `archeture index` | Rebuilds the code graph. |
+| `archeture index` | Rebuilds the code graph. The app does this by itself when the code changes. |
 | `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one. |
 | `archeture mcp` | MCP server on stdio for an agent CLI. |
 | `archeture ask "<message>" [--block <id>]` | One headless agent run without the app. |
