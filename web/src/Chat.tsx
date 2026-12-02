@@ -141,7 +141,7 @@ export function Chat() {
           }
           if (item.kind === 'user') {
             const x = item.ev.context || {};
-            const parts = [...(x.blocks || []).map((b) => `▣ ${blockName(b)}`), ...(x.text || []).map((t) => `❝ ${t.quote.slice(0, 20)}…`), ...(x.caret ? ['| caret'] : [])];
+            const parts = [...(x.blocks || []).map((b) => `▣ ${blockName(b)}`), ...(x.text || []).map((t) => `❝ ${t.quote.slice(0, 20)}…`), ...(x.caret ? [`| Ln ${x.caret.line}, Col ${x.caret.col}`] : [])];
             return (
               <div key={i} className="m-user max-w-[85%] self-end rounded-2xl rounded-br-md bg-soft px-3 py-2 whitespace-pre-wrap">
                 <div className="text-[11px] text-muted-foreground">{['You', ...parts].join(' · ')}</div>{item.ev.text}

@@ -347,7 +347,7 @@ function ctxChips(): Chip[] {
     out.push({ type: 'text', key: 't' + t.block + t.start, label: `❝ "${q}" · ${num(t.block)}`, t });
   }
   const c = S.ctx.caret;
-  if (c) out.push({ type: 'caret', key: 'c', label: `| caret · ${num(c.block)} · Ln ${c.line}, Col ${c.col}` });
+  if (c) out.push({ type: 'caret', key: 'c', label: `| ${num(c.block)} · Ln ${c.line}, Col ${c.col}` });
   return out;
 }
 

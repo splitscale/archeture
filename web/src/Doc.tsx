@@ -457,7 +457,7 @@ function SourceEditor({ b }: { b: BlockData }) {
   }, []);
   const onSel = () => {
     const { line, col } = trackTextarea(b, ta.current!);
-    info.current!.textContent = `caret · Ln ${line}, Col ${col}`;
+    info.current!.textContent = `Ln ${line}, Col ${col}`;
   };
   return (
     <div className="edit-box">
