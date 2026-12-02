@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Check, Sparkles } from 'lucide-react';
 import type { Message, Thread as ThreadData } from './types';
 import { IconButton } from './IconButton';
-import { S, block, blockName, call, refreshThreads, sectionOf, trackNewChat } from './state';
+import { S, block, blockName, call, refreshThreads, sectionOf, trackNewChat, runOpts } from './state';
 
 function ago(at: number): string {
   const s = Math.floor(Date.now() / 1000) - at;
@@ -136,7 +136,7 @@ function Thread({ t }: { t: ThreadData }) {
           <IconButton icon={Check} alt="Resolve" className="h-6 w-6 rounded-lg"
             onClick={async (e) => { e.stopPropagation(); await call('resolve_comment', { thread: t.id }); refreshThreads(); }} />
           <IconButton icon={Sparkles} alt="Ask agent to answer" className="h-6 w-6 rounded-lg"
-            onClick={async (e) => { e.stopPropagation(); const id = await call<string>('ask_agent_comment', { thread: t.id }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); }} />
+            onClick={async (e) => { e.stopPropagation(); const id = await call<string>('ask_agent_comment', { thread: t.id, ...runOpts() }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); }} />
         </div>
       </div>
       <div className="px-2.5 text-xs text-muted-foreground">{where}</div>

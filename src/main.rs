@@ -102,6 +102,7 @@ fn main() -> Result<()> {
                 doc.project_root(),
                 &agent::prompt(&message, &ctx),
                 None,
+                &agent::Opts::default(),
             )?;
             let (tx, rx) = std::sync::mpsc::channel();
             agent::run(&name, cmd, move |ev| {

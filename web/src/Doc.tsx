@@ -125,7 +125,7 @@ export function Outline() {
     </ol>
   );
   return (
-    <nav ref={nav} id="outline" aria-label="Outline" className="sticky top-[58px] max-h-[calc(100vh-90px)] self-start overflow-auto p-6">
+    <nav ref={nav} id="outline" aria-label="Outline" className="sticky top-[58px] max-h-[calc(100vh-90px)] w-60 self-start justify-self-start overflow-auto p-6">
       {list(tree, false)}
     </nav>
   );

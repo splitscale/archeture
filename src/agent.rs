@@ -64,7 +64,21 @@ fn find_exe(name: &str) -> std::path::PathBuf {
 }
 
 /// Adapter: one command line for each agent CLI.
-pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>) -> Result<Command> {
+/// The model and the effort the user picked in the chat. Empty means the agent's own default.
+#[derive(Default, Clone)]
+pub struct Opts {
+    pub model: String,
+    pub effort: String,
+}
+
+impl Opts {
+    pub fn from(a: &Value) -> Opts {
+        let s = |k: &str| a[k].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || "-._[]".contains(*c)).collect();
+        Opts { model: s("model"), effort: s("effort") }
+    }
+}
+
+pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>, opts: &Opts) -> Result<Command> {
     let exe = std::env::current_exe()?;
     let (exe, dir) = (
         exe.to_string_lossy().into_owned(),
@@ -99,6 +113,12 @@ pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>) 
             if let Some(r) = resume {
                 c.args(["--resume", r]);
             }
+            if !opts.model.is_empty() {
+                c.args(["--model", &opts.model]);
+            }
+            if !opts.effort.is_empty() {
+                c.args(["--effort", &opts.effort]);
+            }
             c
         }
         "codex" => {
@@ -109,6 +129,12 @@ pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>) 
             }
             let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
             c.args(["--json", "--skip-git-repo-check", "-s", "read-only"]);
+            if !opts.model.is_empty() {
+                c.args(["-m", &opts.model]);
+            }
+            if !opts.effort.is_empty() {
+                c.args(["-c", &format!("model_reasoning_effort={}", q(&opts.effort))]);
+            }
             c.args(["-c", &format!("mcp_servers.archeture.command={}", q(&exe))]);
             c.args([
                 "-c",
@@ -183,7 +209,14 @@ pub fn normalize(agent: &str, line: &str) -> Vec<Value> {
             ("item.completed", "agent_message") => out.push(json!({"kind": "text", "text": item["text"]})),
             ("item.started", "mcp_tool_call") => out.push(json!({"kind": "tool", "id": item["id"], "name": item["tool"], "args": item["arguments"]})),
             ("item.completed", "mcp_tool_call") => out.push(json!({"kind": "tool_result", "id": item["id"], "ok": item["status"] != "failed", "text": result_text(&item["result"]["content"])})),
-            ("turn.completed", _) => out.push(json!({"kind": "done", "ok": true, "text": ""})),
+            ("turn.completed", _) => {
+                let u = &v["usage"];
+                let used = u["input_tokens"].as_u64().unwrap_or(0) + u["output_tokens"].as_u64().unwrap_or(0);
+                if used > 0 {
+                    out.push(json!({"kind": "context", "used": used}));
+                }
+                out.push(json!({"kind": "done", "ok": true, "text": ""}))
+            }
             ("turn.failed", _) | ("error", _) => out.push(json!({"kind": "done", "ok": false, "text": v["error"]["message"].as_str().or(v["message"].as_str()).unwrap_or("Codex failed.")})),
             _ => {}
         }
@@ -206,7 +239,27 @@ pub fn normalize(agent: &str, line: &str) -> Vec<Value> {
                 out.push(json!({"kind": "tool_result", "id": c["tool_use_id"], "ok": c["is_error"] != true, "text": result_text(&c["content"])}));
             }
         }
-        "result" => out.push(json!({"kind": "done", "ok": v["is_error"] != true, "text": if v["is_error"] == true { v["result"].clone() } else { json!("") }})),
+        "system" if v["subtype"] == "compact_boundary" => {
+            let m = &v["compact_metadata"];
+            out.push(json!({"kind": "compacted", "before": m["pre_tokens"], "after": m["post_tokens"]}));
+        }
+        "rate_limit_event" => {
+            let w = &v["rate_limit_info"]["unifiedWindows"];
+            let win = |k: &str| json!({"used": w[k]["utilization"], "resets_at": w[k]["resetsAt"]});
+            out.push(json!({"kind": "limits", "five_hour": win("five_hour"), "seven_day": win("seven_day")}));
+        }
+        "result" => {
+            // The context at the end of the run: the last model call's input and output.
+            let u = &v["usage"];
+            let last = u["iterations"].as_array().and_then(|a| a.last()).unwrap_or(u);
+            let n = |k: &str| last[k].as_u64().unwrap_or(0);
+            let used = n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens") + n("output_tokens");
+            let window = v["modelUsage"].as_object().and_then(|m| m.values().filter_map(|x| x["contextWindow"].as_u64()).max());
+            if used > 0 {
+                out.push(json!({"kind": "context", "used": used, "window": window, "cost": v["total_cost_usd"]}));
+            }
+            out.push(json!({"kind": "done", "ok": v["is_error"] != true, "text": if v["is_error"] == true { v["result"].clone() } else { json!("") }}));
+        }
         _ => {}
     }
     out
@@ -309,4 +362,94 @@ mod tests {
         );
         assert_eq!(e[0]["text"], "Done");
     }
+}
+
+// ---------- account ----------
+
+/// Who is logged in to the agent CLI. `logged_in` is false when the CLI is missing or says so.
+pub fn account(agent: &str) -> Value {
+    match agent {
+        "claude" => {
+            let out = Command::new(find_exe("claude")).args(["auth", "status", "--json"]).stdin(Stdio::null()).output();
+            let Ok(out) = out else { return json!({"logged_in": false, "error": "Claude Code is not installed."}) };
+            let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+            json!({
+                "logged_in": v["loggedIn"] == true,
+                "email": v["email"], "org": v["orgName"],
+                "plan": v["subscriptionType"].as_str().or(v["planTier"].as_str()),
+                "method": v["authMethod"],
+            })
+        }
+        "codex" => {
+            let out = Command::new(find_exe("codex")).args(["login", "status"]).stdin(Stdio::null()).output();
+            let Ok(out) = out else { return json!({"logged_in": false, "error": "Codex is not installed."}) };
+            let text = String::from_utf8_lossy(&out.stdout).trim().to_string() + String::from_utf8_lossy(&out.stderr).trim();
+            json!({"logged_in": out.status.success(), "method": text.lines().next().unwrap_or("")})
+        }
+        _ => json!({"logged_in": false}),
+    }
+}
+
+/// Starts the CLI's own login. It opens the browser and waits for the sign-in.
+/// Returns the child and the sign-in address it printed, if any within a few seconds.
+pub fn login(agent: &str, on_end: impl FnOnce() + Send + 'static) -> Result<(Handle, Option<String>)> {
+    let mut c = match agent {
+        "claude" => {
+            let mut c = Command::new(find_exe("claude"));
+            c.args(["auth", "login"]);
+            c
+        }
+        "codex" => {
+            let mut c = Command::new(find_exe("codex"));
+            c.arg("login");
+            c
+        }
+        a => bail!("Agent {a} is not supported."),
+    };
+    let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| anyhow::anyhow!("Could not start {}: {e}.", display_name(agent)))?;
+    let (stdout, stderr) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let handle: Handle = Arc::new(Mutex::new(Some(child)));
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    for r in [Box::new(stdout) as Box<dyn Read + Send>, Box::new(stderr)] {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            for l in BufReader::new(r).lines().map_while(Result::ok) {
+                if let Some(u) = l.split_whitespace().find(|w| w.starts_with("https://")) {
+                    let _ = tx.send(u.to_string());
+                }
+            }
+        });
+    }
+    let h = handle.clone();
+    std::thread::spawn(move || {
+        // Wait for the end without holding the lock, so stop() can kill it.
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let mut g = h.lock().unwrap();
+            match g.as_mut().map(|c| c.try_wait()) {
+                Some(Ok(None)) => {}
+                _ => {
+                    g.take();
+                    break;
+                }
+            }
+        }
+        on_end();
+    });
+    let url = rx.recv_timeout(std::time::Duration::from_secs(4)).ok();
+    Ok((handle, url))
+}
+
+pub fn logout(agent: &str) -> Result<()> {
+    let (exe, args): (&str, &[&str]) = match agent {
+        "claude" => ("claude", &["auth", "logout"]),
+        "codex" => ("codex", &["logout"]),
+        a => bail!("Agent {a} is not supported."),
+    };
+    let out = Command::new(find_exe(exe)).args(args).stdin(Stdio::null()).output()?;
+    if !out.status.success() {
+        bail!("{}", String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(())
 }

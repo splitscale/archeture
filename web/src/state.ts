@@ -145,6 +145,13 @@ export function setDocTablesFit(fit: boolean) {
   update();
 }
 
+/** A setting of this browser for the agent CLI of the project. */
+export const prefKey = (k: string) => `archeture-${k}:${S.D?.agent ?? 'claude'}`;
+/** The model and effort for the next run, as picked in the message box. Empty means the agent's default. */
+export function runOpts(): { model: string; effort: string } {
+  return { model: localStorage.getItem(prefKey('model')) ?? '', effort: localStorage.getItem(prefKey('effort')) ?? '' };
+}
+
 // ---------- caret ----------
 
 // The footer reads the caret on every move. The chat chips and the agent's context follow after a short
@@ -488,7 +495,7 @@ export async function sendMessage(text: string, ctx: Context = { ...chipsCtx(), 
     current.running = true;
     update();
     try {
-      await call('chat_send', { chat: id, message: text, ctx });
+      await call('chat_send', { chat: id, message: text, ctx, ...runOpts() });
     } catch (e) {
       current.running = false;
       update();
@@ -496,7 +503,7 @@ export async function sendMessage(text: string, ctx: Context = { ...chipsCtx(), 
     }
   } else {
     const title = text.trim().split('\n')[0].slice(0, 40);
-    const nid = await call<string>('chat_start', { title, message: text, ctx });
+    const nid = await call<string>('chat_start', { title, message: text, ctx, ...runOpts() });
     const existing = S.chats.get(nid);
     if (existing) existing.title = title;
     else S.chats.set(nid, { title, running: true, events: [] });
@@ -513,7 +520,7 @@ export function nextInQueue(id: string) {
   if (!c || !m) return;
   c.running = true;
   update();
-  call('chat_send', { chat: id, message: m.text, ctx: m.ctx }).catch(() => { c.running = false; c.queue!.unshift(m); update(); });
+  call('chat_send', { chat: id, message: m.text, ctx: m.ctx, ...runOpts() }).catch(() => { c.running = false; c.queue!.unshift(m); update(); });
 }
 
 export async function closeChat(id: string | null) {

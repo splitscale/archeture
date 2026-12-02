@@ -49,6 +49,10 @@ pub struct App {
     graph: Mutex<(Option<SystemTime>, Arc<Graph>)>,
     /// One sender for each open event stream.
     subs: Mutex<Vec<Sender<String>>>,
+    /// The plan's usage limits, from the agent's last run (Claude Code only).
+    limits: Mutex<Value>,
+    /// A login that waits for the user in the browser, and the address it printed.
+    login: Mutex<Option<(agent::Handle, Option<String>)>>,
 }
 
 impl App {
@@ -188,9 +192,59 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             a["title"].as_str().unwrap_or(""),
             &s("message")?,
             &a["ctx"],
+            a,
         )
         .map(Value::from),
-        "chat_send" => send(app, &s("chat")?, &s("message")?, &a["ctx"]).map(ok),
+        "chat_send" => send(app, &s("chat")?, &s("message")?, &a["ctx"], &agent::Opts::from(a), false).map(ok),
+        "chat_compact" => {
+            if agent::configured(&app.doc()?.dir) != "claude" {
+                return Err("Only Claude Code can compact a chat. Clear the context instead.".into());
+            }
+            send(app, &s("chat")?, "/compact", &Value::Null, &agent::Opts::from(a), true).map(ok)
+        }
+        // The next message starts a new agent session. The transcript stays.
+        "chat_clear" => {
+            let chat = s("chat")?;
+            {
+                let mut chats = app.chats.lock().unwrap();
+                let c = chats.get_mut(&chat).ok_or("This chat is closed.")?;
+                if c.running {
+                    return Err("The agent is still working. Stop it or wait.".into());
+                }
+                c.agent_session = None;
+            }
+            let ev = json!({"kind": "cleared", "at": crate::local::now()});
+            app.local()?.append_event(&chat, &ev).map_err(e)?;
+            app.emit("chat", json!({"chat": chat, "ev": ev}));
+            Ok(Value::Null)
+        }
+        "agent_status" => Ok(agent_status(app)),
+        "agent_login" => {
+            let name = agent::configured(&app.doc()?.dir);
+            if let Some((h, _)) = app.login.lock().unwrap().take() {
+                agent::stop(&h);
+            }
+            let a2 = app.clone();
+            let (h, url) = agent::login(&name, move || {
+                a2.login.lock().unwrap().take();
+                a2.emit("agent", agent_status(&a2));
+            })
+            .map_err(e)?;
+            *app.login.lock().unwrap() = Some((h, url.clone()));
+            Ok(json!({"url": url}))
+        }
+        "agent_login_cancel" => {
+            if let Some((h, _)) = app.login.lock().unwrap().take() {
+                agent::stop(&h);
+            }
+            Ok(Value::Null)
+        }
+        "agent_logout" => {
+            agent::logout(&agent::configured(&app.doc()?.dir)).map_err(e)?;
+            let st = agent_status(app);
+            app.emit("agent", st.clone());
+            Ok(st)
+        }
         "chat_stop" => {
             let h = app
                 .chats
@@ -227,9 +281,11 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             let Some(title) = evs.first().and_then(|m| m["title"].as_str()) else {
                 return Err("This chat does not exist.".into());
             };
+            // The last agent session, unless the context was cleared after it.
             let session = evs
                 .iter()
                 .rev()
+                .take_while(|x| x["kind"] != "cleared")
                 .find(|x| x["kind"] == "session")
                 .and_then(|x| x["id"].as_str());
             app.chats.lock().unwrap().entry(id).or_insert_with(|| Chat {
@@ -241,7 +297,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(json!(title))
         }
         "chat_events" => Ok(json!(app.local()?.events(&s("chat")?))),
-        "ask_agent_comment" => ask_agent_comment(app, &s("thread")?).map(Value::from),
+        "ask_agent_comment" => ask_agent_comment(app, &s("thread")?, a).map(Value::from),
         "export" => {
             let doc = app.doc()?;
             crate::export_to(&doc, &s("kind")?, None)
@@ -306,7 +362,7 @@ fn load(app: &Arc<App>) -> R<Value> {
         "project": doc.project_root().file_name().map(|n| n.to_string_lossy().into_owned()),
         "path": doc.project_root().display().to_string(),
         "path_display": tilde(doc.project_root()),
-        "agent": agent, "agent_name": agent::display_name(&agent),
+        "agent": agent, "agent_name": agent::display_name(&agent), "limits": app.limits.lock().unwrap().clone(),
         "sections": sections, "threads": app.local()?.threads().map_err(e)?, "chats": chats,
         "render_types": crate::doc::RENDER_TYPES,
     }))
@@ -341,7 +397,7 @@ fn regenerate(app: &Arc<App>, id: &str) -> R<Value> {
 }
 
 /// Starts a chat run, or continues one. Events go to the session file and the browser.
-fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value) -> R<()> {
+fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value, opts: &agent::Opts, compact: bool) -> R<()> {
     let doc = app.doc()?;
     let local = app.local()?;
     let agent_name = agent::configured(&doc.dir);
@@ -355,14 +411,23 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value) -> R<()> {
         c.running = true;
         c.agent_session.clone()
     };
-    let user = json!({"kind": "user", "text": message, "context": ctx, "at": crate::local::now()});
+    if compact && resume.is_none() {
+        app.chats.lock().unwrap().get_mut(chat).map(|c| c.running = false);
+        return Err("There is nothing to compact yet.".into());
+    }
+    let user = if compact {
+        json!({"kind": "compact", "at": crate::local::now()})
+    } else {
+        json!({"kind": "user", "text": message, "context": ctx, "at": crate::local::now()})
+    };
     local.append_event(chat, &user).map_err(e)?;
     app.emit("chat", json!({"chat": chat, "ev": user}));
     let cmd = agent::command(
         &agent_name,
         doc.project_root(),
-        &agent::prompt(message, ctx),
+        &if compact { message.to_string() } else { agent::prompt(message, ctx) },
         resume.as_deref(),
+        opts,
     );
     let (a, id) = (app.clone(), chat.to_string());
     // The reply so far, sent as HTML about 15 times a second. Only whole replies go to the file.
@@ -377,6 +442,11 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value) -> R<()> {
                     let html = crate::render::md_html(&l.0);
                     a.emit("chat", json!({"chat": id, "ev": {"kind": "delta", "html": html}}));
                 }
+                return;
+            }
+            if ev["kind"] == "limits" {
+                *a.limits.lock().unwrap() = ev.clone();
+                a.emit("agent", json!({"limits": ev}));
                 return;
             }
             ev["at"] = json!(crate::local::now());
@@ -418,7 +488,19 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value) -> R<()> {
     Ok(())
 }
 
-fn chat_start(app: &Arc<App>, title: &str, message: &str, ctx: &Value) -> R<String> {
+/// The agent's account, its plan limits, and a login that waits, if any.
+fn agent_status(app: &Arc<App>) -> Value {
+    let name = app.doc().map(|d| agent::configured(&d.dir)).unwrap_or_else(|_| "claude".into());
+    let mut v = agent::account(&name);
+    v["agent"] = json!(name);
+    v["limits"] = app.limits.lock().unwrap().clone();
+    if let Some((_, url)) = app.login.lock().unwrap().as_ref() {
+        v["login"] = json!({"url": url});
+    }
+    v
+}
+
+fn chat_start(app: &Arc<App>, title: &str, message: &str, ctx: &Value, opts: &Value) -> R<String> {
     let id = format!("chat_{}", crate::local::rand_hex());
     let title = if title.trim().is_empty() {
         message.chars().take(40).collect()
@@ -437,12 +519,12 @@ fn chat_start(app: &Arc<App>, title: &str, message: &str, ctx: &Value) -> R<Stri
             running: false,
         },
     );
-    send(app, &id, message, ctx)?;
+    send(app, &id, message, ctx, &agent::Opts::from(opts), false)?;
     Ok(id)
 }
 
 /// "Ask agent" on a comment: marks the thread for the agent and opens a chat scoped to its block.
-fn ask_agent_comment(app: &Arc<App>, thread: &str) -> R<String> {
+fn ask_agent_comment(app: &Arc<App>, thread: &str, opts: &Value) -> R<String> {
     let l = app.local()?;
     let mut t = l.thread(thread).map_err(e)?;
     t.to_agent = true;
@@ -452,7 +534,7 @@ fn ask_agent_comment(app: &Arc<App>, thread: &str) -> R<String> {
         "Answer comment thread {} on block {} with reply_comment. Change the block if the comment asks for it.",
         t.id, t.block
     );
-    chat_start(app, &format!("Comment on {}", t.block), &msg, &ctx)
+    chat_start(app, &format!("Comment on {}", t.block), &msg, &ctx, opts)
 }
 
 /// The path with the home folder written as ~, for display.
@@ -691,6 +773,8 @@ pub fn open(start: PathBuf, port: u16, browser: bool, ui_url: Option<String>) ->
         chats: Mutex::new(HashMap::new()),
         graph: Mutex::new((None, Arc::new(Graph::default()))),
         subs: Mutex::new(vec![]),
+        limits: Mutex::new(Value::Null),
+        login: Mutex::new(None),
     });
     // A folder without a document opens the start screen.
     if let Ok(d) = Doc::open(&start) {

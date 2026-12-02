@@ -8,7 +8,7 @@ import type { Chat as ChatData, ChatEvent } from './types';
 import { IconButton } from './IconButton';
 import { ChatLog } from './ChatLog';
 import { Swap } from './Swap';
-import { Kbd } from '@/components/ui/kbd';
+import { ContextMeter, RunPickers } from './Agent';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -148,7 +148,7 @@ export function Chat() {
         </div>
         <textarea id="chat-text" key={id} ref={text} data-chat={id} rows={1} aria-label="Message the agent"
           placeholder={running ? 'Write the next message. It waits for the agent.' : 'Message the agent. Type @ to mention a file.'}
-          className="chat-input block max-h-[180px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1"
+          className="chat-input block max-h-60 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1"
           onInput={(e) => { const t = e.currentTarget; drafts.set(id, t.value); setHasText(!!t.value.trim()); fit(t); mention.refresh(); }}
           onClick={mention.refresh} onBlur={mention.close}
           onKeyUp={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') mention.refresh(); }}
@@ -157,8 +157,10 @@ export function Chat() {
             if (e.key === 'Enter' && !e.shiftKey && !(e as unknown as KeyboardEvent).isComposing) { e.preventDefault(); send(); }
             if (e.key === 'ArrowUp' && !e.currentTarget.value && lastSent) { e.preventDefault(); setDraft(id, lastSent); }
           }} />
-        <div className="flex items-center justify-between gap-2 px-2 pb-2 pl-3 text-xs text-muted-foreground">
-          <span className="truncate">{hasText ? <><Kbd>Enter</Kbd> {running ? 'to queue' : 'to send'}, <Kbd>Shift</Kbd> <Kbd>Enter</Kbd> for a new line</> : S.D?.agent_name}</span>
+        <div className="flex items-center gap-1 px-2 pb-2 pl-1.5 text-xs text-muted-foreground">
+          <RunPickers />
+          <span className="flex-1" />
+          {id !== 'new' && <ContextMeter chat={id} events={c.events ?? []} running={running} />}
           <Swap id={running && !hasText ? 'stop' : 'send'}>
             {running && !hasText
               ? <IconButton id="chat-stop" icon={CircleStop} alt="Stop the agent" variant="outline" className="rounded-full" onClick={() => call('chat_stop', { chat: id })} />

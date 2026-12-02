@@ -54,6 +54,7 @@ export interface LoadResult {
   threads: Thread[];
   chats: { id: string; title: string; running: boolean }[];
   render_types: RenderType[];
+  limits: unknown;
 }
 
 /** A span of selected text in one block. Offsets are UTF-16, as the browser counts. */
@@ -81,7 +82,12 @@ export interface Context {
 
 /** One event of an agent run, as the backend streams it. */
 export interface ChatEvent {
-  kind: 'meta' | 'user' | 'session' | 'delta' | 'text' | 'tool' | 'tool_result' | 'done';
+  kind: 'meta' | 'user' | 'session' | 'delta' | 'text' | 'tool' | 'tool_result' | 'done' | 'context' | 'compact' | 'compacted' | 'cleared';
+  /** context: tokens in the agent's context, and the model's context window. compacted: before and after. */
+  used?: number;
+  window?: number | null;
+  before?: number;
+  after?: number;
   text?: string;
   html?: string;
   id?: string;

@@ -7,13 +7,17 @@ import { Swap, useSteady } from './Swap';
 import { Button } from '@/components/ui/button';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { FollowScroll } from './FollowScroll';
+import { Marker, MarkerContent } from '@/components/ui/marker';
+
+const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 import { S, block, blockName, sendMessage, setDraft, toast, update, useLive } from './state';
 
 interface Step { ev: ChatEvent; ok: boolean | null; error: string }
 type Item =
   | { kind: 'user' | 'text'; ev: ChatEvent }
   | { kind: 'done'; ev: ChatEvent; from?: number; reply: string; ask?: ChatEvent }
-  | { kind: 'steps'; steps: Step[] };
+  | { kind: 'steps'; steps: Step[] }
+  | { kind: 'note'; ev: ChatEvent };
 
 /** Events grouped for display: the agent's steps between two texts are one group. */
 function transcript(events: ChatEvent[]): Item[] {
@@ -22,6 +26,9 @@ function transcript(events: ChatEvent[]): Item[] {
   let group: Step[] | null = null, ask: ChatEvent | undefined, reply = '';
   for (const ev of events) {
     if (ev.kind === 'user') { ask = ev; reply = ''; group = null; out.push({ kind: 'user', ev }); }
+    else if (ev.kind === 'compact') { ask = ev; reply = ''; group = null; }
+    else if (ev.kind === 'compacted' || ev.kind === 'cleared') { group = null; out.push({ kind: 'note', ev }); }
+    else if (ev.kind === 'done' && ask?.kind === 'compact' && ev.ok) { group = null; ask = undefined; }
     else if (ev.kind === 'text' && ev.text) { reply = ev.text; group = null; out.push({ kind: 'text', ev }); }
     else if (ev.kind === 'tool') {
       if (!group) { group = []; out.push({ kind: 'steps', steps: group }); }
@@ -160,9 +167,9 @@ export function Elapsed({ from }: { from: number }) {
 
 /** The reply while it is written, and under it one line that stays for the whole run: what the agent does now.
     At the end "Finished" takes its place. */
-function Live({ id, from, step }: { id: string | null; from?: number; step?: ChatEvent }) {
+function Live({ id, from, step, compacting }: { id: string | null; from?: number; step?: ChatEvent; compacting?: boolean }) {
   const html = useLive(id);
-  const label = useSteady(html ? 'Writing the reply' : step ? stepLabel(step, false) : 'Thinking', 450);
+  const label = useSteady(compacting ? 'Compacting the conversation' : html ? 'Writing the reply' : step ? stepLabel(step, false) : 'Thinking', 450);
   return (
     <div className="flex flex-col gap-3">
       {html && <div className="m-live chat-enter"><Markdown html={html} /></div>}
@@ -219,7 +226,8 @@ function Suggestions() {
 
 export function ChatLog({ id, c }: { id: string | null; c: Chat }) {
   const items = transcript(c.events ?? []);
-  const asked = [...(c.events ?? [])].reverse().find((e) => e.kind === 'user')?.at;
+  const lastAsk = [...(c.events ?? [])].reverse().find((e) => e.kind === 'user' || e.kind === 'compact');
+  const asked = lastAsk?.at;
   const last = items[items.length - 1];
   return (
     <FollowScroll id="chat-log" label="Transcript" busy={c.running}>
@@ -234,10 +242,16 @@ export function ChatLog({ id, c }: { id: string | null; c: Chat }) {
                 )}
                 {item.kind === 'text' && <div className="m-agent">{item.ev.html ? <Markdown html={item.ev.html} /> : <div className="md">{item.ev.text}</div>}</div>}
                 {item.kind === 'steps' && <Steps steps={item.steps} running={c.running} />}
+                {item.kind === 'note' && (
+                  <Marker variant="separator" className="m-note chat-enter text-xs"><MarkerContent>
+                    {item.ev.kind === 'cleared' ? 'Context cleared. The next message starts a new session.'
+                      : `Conversation compacted, ${tokens(item.ev.before ?? 0)} to ${tokens(item.ev.after ?? 0)} tokens`}
+                  </MarkerContent></Marker>
+                )}
                 {item.kind === 'done' && <Done item={item} last={i === items.length - 1 && !c.running} />}
               </div>
             ))}
-            {c.running && <div key="live" className="min-w-0"><Live id={id} from={asked} step={last?.kind === 'steps' ? last.steps.findLast((s) => s.ok === null)?.ev : undefined} /></div>}
+            {c.running && <div key="live" className="min-w-0"><Live id={id} from={asked} compacting={lastAsk?.kind === 'compact'} step={last?.kind === 'steps' ? last.steps.findLast((s) => s.ok === null)?.ev : undefined} /></div>}
             {c.queue?.map((q, i) => (
               <Fragment key={'q' + i}>
                 <div className="min-w-0">

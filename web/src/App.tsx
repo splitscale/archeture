@@ -1,4 +1,5 @@
 // The archeture window.
+import { AgentMenu } from './Agent';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, FolderOpen, Settings, Sparkles } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
@@ -169,10 +170,7 @@ function Header() {
       <div className="flex-1" />
       {!none && (
         <>
-          <span className="pill flex shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-[13px]">
-            <span className="text-muted-foreground">Agent</span> <b id="agent">{S.D!.agent_name}</b>
-            <span id="running" className="text-muted-foreground">{running ? `· ${running} running` : ''}</span>
-          </span>
+          <AgentMenu running={running} />
           <Button id="write-with-agent" variant="outline" size="lg" className="rounded-full px-3.5" onClick={writeWithAgent}>
             <Sparkles data-icon="inline-start" /> Write with agent
           </Button>
@@ -401,9 +399,10 @@ export function App() {
   return (
     <>
       <Header />
-      <div id="layout" className="grid grid-cols-[240px_minmax(0,1fr)] pb-20">
+      {/* The outline floats on the left. The document and its comments are one group, centered in the window;
+          the group moves right only when the window is too narrow to keep it clear of the outline. */}
+      <div id="layout" className="grid grid-cols-[minmax(240px,1fr)_auto_minmax(0,1fr)] pb-20">
         <Outline />
-        {/* The document and its comments, as one group centered in the space right of the outline. */}
         <div className="flex min-w-0 justify-center">
           <Doc />
           <Comments />
