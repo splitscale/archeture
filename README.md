@@ -36,18 +36,24 @@ To install from source, run `make install`, or `make ui` and then `cargo install
    claude auth login
    ```
 
-2. Open your project:
+2. Create the document. This indexes the code and creates `.archeture/` with an empty document outline:
 
    ```sh
    cd path/to/your/project
+   archeture init
+   ```
+
+3. Open the app:
+
+   ```sh
    archeture
    ```
 
-   The browser opens the app. The first time, archeture indexes the code and creates `.archeture/` with an empty document.
+   The browser opens the document. If you run `archeture` without `init`, the start screen opens. Click **Choose folder…** there to create the document.
 
-3. Click **Write with agent** in the header. The agent reads the code graph and writes the empty sections. You can see its steps in the chat window.
-4. Read the document. To change a block, edit it in place, or select it and click **Ask agent**.
-5. To export, open the settings menu (gear icon) and select **PDF**, **Markdown**, **HTML** or **Print…**.
+4. Click **Write with agent** in the header. The agent reads the code graph and writes the empty sections. You can see its steps in the chat window.
+5. Read the document. To change a block, edit it in place, or select it and click **Ask agent**.
+6. To export, open the settings menu (gear icon) and select **PDF**, **Markdown**, **HTML** or **Print…**.
 
 To use Codex instead of Claude Code, set `agent = "codex"` in `.archeture/config.toml`. See [Agent](#agent).
 
