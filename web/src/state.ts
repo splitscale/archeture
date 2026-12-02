@@ -71,7 +71,7 @@ interface State {
   /** The start screen, while a project is open. */
   home: boolean;
   issues: Issue[];
-  dialog: { kind: 'new' } | { kind: 'rename'; id: string } | null;
+  dialog: { kind: 'new' } | { kind: 'code'; path: string; line?: number } | { kind: 'rename'; id: string } | null;
   ctx: Context;
   chips: Chip[];
   editing: string | null;
@@ -484,8 +484,15 @@ export async function openDoc(id: string, section?: string) {
   if (section) for (const ms of [0, 400]) setTimeout(() => document.getElementById('sec-' + section)?.scrollIntoView({ block: 'start' }), ms);
 }
 
-/** A link in the text: #s4 (a section of this document) or #core/s4.2 (a section of another one). */
+/** A mention in the text: #s4 (a section of this document), #core/s4.2 (a section of another one), or
+    code:src/a.rs:12:5 (a place in the code). */
 export function openLink(href: string) {
+  const code = href.match(/^code:(.+?)(?::(\d+)(?::\d+)?)?$/);
+  if (code) {
+    S.dialog = { kind: 'code', path: decodeURIComponent(code[1]), line: code[2] ? +code[2] : undefined };
+    update();
+    return;
+  }
   const [, doc, section] = href.match(/^#(?:([\w-]+)\/)?(?:sec-)?([\w.]*)$/) ?? [];
   if (doc && !S.D!.docs.some((d) => d.id === doc)) toast(`The document ${doc} is not in this project.`);
   else openDoc(doc || docId, section);

@@ -24,7 +24,7 @@ import { SideMenuExtension, filterSuggestionItems } from '@blocknote/core/extens
 import { GripVertical, MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
 import { TableExtendButton, TableHandle } from './TableHandle';
-import { S, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, openLink, sendMessage } from './state';
+import { S, invoke, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, openLink, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
 const SLASH_KEEP = new Set(['heading', 'heading_2', 'heading_3', 'heading_4', 'paragraph', 'bullet_list', 'numbered_list', 'check_list', 'code_block', 'table', 'quote', 'divider']);
@@ -87,6 +87,7 @@ function Toolbar({ editor, actions }: { editor: BlockNote; actions: Action[] }) 
   );
 }
 
+interface Mention { group: string; title: string; detail: string; label: string; href: string }
 type EditorBlock = BlockNote['document'][number];
 type Def = { term: string; defs: string[] } | { text: string };
 
@@ -196,10 +197,10 @@ function toMarkdown(md: string): string {
 function Editor({ markdown, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote({
     links: {
-      isValidLink: (href) => /^(https?:|mailto:|#)/i.test(href),
+      isValidLink: (href) => /^(https?:|mailto:|code:|#)/i.test(href),
       onClick: (e) => {
         const href = (e.target as HTMLElement).closest('a')?.getAttribute('href') ?? '';
-        if (href.startsWith('#')) openLink(href);
+        if (/^(#|code:)/.test(href)) openLink(href);
         else if (href) window.open(href, '_blank', 'noopener');
       },
     },
@@ -264,6 +265,14 @@ function Editor({ markdown, definitions, onChange, actions, onBlockMenu, onReady
             <HandleButton onBlockMenu={onBlockMenu} />
           </SideMenu>
         )}
+      />
+      <SuggestionMenuController
+        triggerCharacter="@"
+        shouldOpen={(tr) => !tr.selection.$from.parent.type.spec.code}
+        getItems={async (q) => (await invoke<Mention[]>('mentions', { query: q }).catch(() => [])).map((m) => ({
+          title: m.title, subtext: m.detail || undefined, group: m.group,
+          onItemClick: () => editor.insertInlineContent([{ type: 'link', href: m.href, content: m.label }, ' ']),
+        }))}
       />
       <SuggestionMenuController
         triggerCharacter="/"

@@ -235,7 +235,7 @@ impl Graph {
         };
         Ok(json!({
             "id": n.id, "label": n.label, "type": n.node_type, "file": n.source_file,
-            "location": self.location(n),
+            "mention": self.mention(n),
             "line": n.source_location.as_deref().map(|l| l.trim_start_matches('L')),
             "callers": list(Box::new(self.ins(id, "calls"))),
             "callees": list(Box::new(self.outs(id, "calls"))),
@@ -254,6 +254,37 @@ impl Graph {
             }
             None => n.source_file.clone(),
         }
+    }
+
+    /// The location as a mention: a Markdown link that the app opens.
+    pub fn mention(&self, n: &Node) -> String {
+        let label = self.location(n);
+        let at = label.replace(" ln ", ":").replace(", col ", ":");
+        format!("[{label}](code:{})", at.replace(' ', "%20"))
+    }
+
+    /// Symbols that match a query, best first: (name, its location, the target of its mention).
+    pub fn find(&self, query: &str, limit: usize) -> Vec<(String, String, String)> {
+        let q = query.to_lowercase();
+        let mut hits: Vec<(usize, &Node)> = self
+            .nodes
+            .iter()
+            .filter(|n| !matches!(n.node_type.as_str(), "module" | "file") && !n.source_file.is_empty())
+            .filter_map(|n| {
+                let l = n.label.trim_start_matches('.').to_lowercase();
+                let at = l.find(&q)?;
+                Some((at.min(1) * 1000 + l.len(), n))
+            })
+            .collect();
+        hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.source_file.cmp(&b.1.source_file)));
+        hits.into_iter()
+            .take(limit)
+            .map(|(_, n)| {
+                let label = self.location(n);
+                let at = label.replace(" ln ", ":").replace(", col ", ":").replace(' ', "%20");
+                (n.label.trim_start_matches('.').to_string(), label, format!("code:{at}"))
+            })
+            .collect()
     }
 
     /// Line number and text of a symbol's declaration.
@@ -888,7 +919,7 @@ impl Graph {
                         .map(|c| c.label.trim_start_matches('.').to_string())
                         .collect();
                     if test {
-                        t.push(row(n.label.trim_start_matches('.'), &format!("`{}`", self.location(n)), &calls.join(", ")));
+                        t.push(row(n.label.trim_start_matches('.'), &self.mention(n), &calls.join(", ")));
                     }
                 }
                 t
@@ -902,7 +933,7 @@ impl Graph {
                     if !test && !tested && Self::is_public(n, decl) {
                         t.push(vec![
                             n.label.trim_start_matches('.').to_string(),
-                            format!("`{}`", self.location(n)),
+                            self.mention(n),
                             self.ins(&n.id, "calls").count().to_string(),
                         ]);
                     }
@@ -1298,8 +1329,8 @@ mod tests {
         fs::write(root.join("graph.json"), g.to_string()).unwrap();
         let g = Graph::load(&root.join("graph.json"), &root).unwrap();
         let t = g.table("tests", "").unwrap();
-        assert_eq!(t[1..], [["checks_one()", "`src/a.rs ln 5, col 5`", "one()"].map(String::from).to_vec()]);
+        assert_eq!(t[1..], [["checks_one()", "[src/a.rs ln 5, col 5](code:src/a.rs:5:5)", "one()"].map(String::from).to_vec()]);
         let t = g.table("untested", "").unwrap();
-        assert_eq!(t[1..], [["two()", "`src/a.rs ln 2, col 1`", "0"].map(String::from).to_vec()]);
+        assert_eq!(t[1..], [["two()", "[src/a.rs ln 2, col 1](code:src/a.rs:2:1)", "0"].map(String::from).to_vec()]);
     }
 }

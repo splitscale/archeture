@@ -360,6 +360,17 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(json!(crate::files::complete(&files, a["query"].as_str().unwrap_or(""), 50)))
         }
         // Documents of the recent projects, last changed first.
+        "mentions" => {
+            let doc = app.doc(a)?;
+            mentions(&doc, &*app.graph(&doc)?, a["query"].as_str().unwrap_or("")).map_err(e)
+        }
+        // Lines around a place in the code, for a mention.
+        "read_code" => {
+            let line = arg_opt_usize(a, "line");
+            let from = line.map(|l| l.saturating_sub(8).max(1));
+            let text = crate::files::read(&app.project()?, &s("path")?, from, Some(from.unwrap_or(1) + 40)).map_err(e)?;
+            Ok(json!(text.split_once('\n').map_or("", |x| x.1)))
+        }
         "recent_docs" => {
             let mut out: Vec<(u64, Value)> = crate::local::recent()
                 .iter()
@@ -444,6 +455,38 @@ fn load(app: &Arc<App>, a: &Value) -> R<Value> {
     });
     v.as_object_mut().unwrap().extend(base.as_object().unwrap().clone());
     Ok(v)
+}
+
+/// What @ can mention in the text: sections of this document and the others, symbols and files.
+fn mentions(doc: &Doc, g: &Graph, query: &str) -> anyhow::Result<Value> {
+    let q = query.to_lowercase();
+    let mut out = vec![];
+    let mut docs = crate::doc::list(&doc.root);
+    docs.sort_by_key(|d| d.id != doc.id);
+    for d in &docs {
+        let own = d.id == doc.id;
+        let found = d
+            .file
+            .sections
+            .iter()
+            .filter(|s| !s.num.is_empty() && format!("{} {}", s.num, s.title).to_lowercase().contains(&q))
+            .take(if own { 5 } else { 3 });
+        for s in found {
+            let label = if own { format!("Section {}, {}", s.num, s.title) } else { format!("{} {}", s.num, s.title) };
+            let href = if own { format!("#{}", s.id) } else { format!("#{}/{}", d.id, s.id) };
+            out.push(json!({"group": "Sections", "title": label, "detail": if own { "" } else { d.title() }, "label": label, "href": href}));
+        }
+    }
+    if !q.is_empty() {
+        for (name, at, href) in g.find(query, 8) {
+            out.push(json!({"group": "Code", "title": name, "detail": at, "label": at, "href": href}));
+        }
+    }
+    let files = crate::files::list(doc.project_root());
+    for f in crate::files::complete(&files, query, 8).into_iter().filter(|f| !f.ends_with('/')) {
+        out.push(json!({"group": "Files", "title": f, "detail": "", "label": f, "href": format!("code:{}", f.replace(' ', "%20"))}));
+    }
+    Ok(json!(out))
 }
 
 /// A user edit with a rev check: fails when someone else wrote the block since `rev`.
