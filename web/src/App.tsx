@@ -4,6 +4,7 @@ import { Check, FolderOpen, Settings, Sparkles } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
 import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
+  nextInQueue, setLive,
   openCompose, openMenu, openProject, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
   setTheme, showComposer, startEdit, themeSetting, toast, update, useStore, type Theme,
 } from './state';
@@ -152,8 +153,7 @@ function Header() {
     <header className="top sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page px-6 py-3">
       <b>archeture</b>
       <span id="docname" className="min-w-0 truncate text-muted-foreground">
-        / {none ? '' : `${S.D!.project} · `}Software Architecture Document
-        {!none && <span id="path" title={S.D!.path} className="ml-3 font-mono text-xs text-faint">{S.D!.path_display}</span>}
+        {!none && <span id="path" title={S.D!.path} className="font-mono text-xs">{S.D!.path_display}</span>}
       </span>
       <div className="flex-1" />
       {!none && (
@@ -317,9 +317,16 @@ function useListeners() {
       listen<{ chat: string; ev: ChatEvent }>('chat', ({ payload }) => {
         const { chat, ev } = payload;
         let c = S.chats.get(chat);
+        if (ev.kind === 'delta') { setLive(chat, ev.html ?? ''); return; }
         if (!c) { c = { title: 'Chat', running: true, events: [] }; S.chats.set(chat, c); }
         c.events?.push(ev);
-        if (ev.kind === 'done') { c.running = false; c.ok = ev.ok; }
+        if (ev.kind === 'text' || ev.kind === 'done') setLive(chat, null);
+        if (ev.kind === 'done') {
+          c.running = false;
+          c.ok = ev.ok;
+          c.unread = S.active !== chat || S.minimized || document.hidden;
+          nextInQueue(chat);
+        }
         update();
       }),
       listen<string>('block', async ({ payload: id }) => {

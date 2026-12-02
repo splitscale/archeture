@@ -108,7 +108,7 @@ export function Comments() {
   }, []);
 
   return (
-    <aside ref={aside} id="comments" aria-label="Comments" className={'comments relative shrink-0' + (open.length ? ' w-100 pt-6 pr-6' : ' w-0 overflow-hidden p-0')}>
+    <aside ref={aside} id="comments" aria-label="Comments" className={'comments pointer-events-none relative shrink-0' + (open.length ? ' w-100 pt-6 pr-6' : ' w-0 overflow-hidden p-0')}>
       {open.map((t) => <Thread key={t.id} t={t} />)}
     </aside>
   );
@@ -122,7 +122,7 @@ function Thread({ t }: { t: ThreadData }) {
   const pending = t.to_agent && t.messages[t.messages.length - 1].author === 'you';
   return (
     <div data-block={t.block} data-thread={t.id}
-      className={'thread absolute right-6 left-0 overflow-hidden rounded-xl border bg-page text-[13px] shadow-soft hover:shadow-float ' + (pending ? 'border-ink' : 'border-line')}
+      className={'thread pointer-events-auto absolute right-6 left-0 overflow-hidden rounded-xl border bg-page text-[13px] shadow-soft hover:shadow-float ' + (pending ? 'border-ink' : 'border-line')}
       onMouseEnter={() => { active = t.id; paint(); }} onMouseLeave={() => { active = null; paint(); }}
       onClick={(e) => {
         if (e.target === reply.current) return;

@@ -213,7 +213,34 @@ impl Local {
         Ok(())
     }
 
+    /// Saved chats, newest first: (ID, title, time of the last change).
+    pub fn sessions(&self) -> Vec<(String, String, u64)> {
+        use std::io::BufRead;
+        let mut out: Vec<_> = fs::read_dir(self.dir.join("sessions"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|f| {
+                let id = f.file_name().to_str()?.strip_suffix(".jsonl")?.to_string();
+                let mut line = String::new();
+                std::io::BufReader::new(fs::File::open(f.path()).ok()?)
+                    .read_line(&mut line)
+                    .ok()?;
+                let meta: Value = serde_json::from_str(&line).ok()?;
+                let at = f.metadata().ok()?.modified().ok()?;
+                let at = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+                Some((id, meta["title"].as_str()?.to_string(), at))
+            })
+            .collect();
+        out.sort_by(|a, b| b.2.cmp(&a.2));
+        out
+    }
+
     pub fn events(&self, sid: &str) -> Vec<Value> {
+        // The ID is a file name: letters, digits and _ only.
+        if !sid.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return vec![];
+        }
         fs::read_to_string(self.session_path(sid))
             .unwrap_or_default()
             .lines()

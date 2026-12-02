@@ -78,7 +78,7 @@ fn tools() -> Value {
         ),
         tool(
             "add_block",
-            "Adds an empty block right after another block. For the discussion below a diagram, use render_as prose.",
+            "Adds an empty block right after another block. For the discussion below a diagram, use render_as deflist.",
             json!({"after": s("string", "Block ID to add after"), "render_as": s("string", "Render type of the new block")}),
             &["after", "render_as"]
         ),
@@ -475,7 +475,7 @@ impl Server {
 fn discuss(doc: &Doc, diagram: &str) -> String {
     match doc.discussion(diagram) {
         Some(d) => format!(" Now bring its discussion up to date: block {} (rev {}).", d.id, d.rev),
-        None => format!(" It has no discussion. Add one: add_block after {diagram}, render_as prose."),
+        None => format!(" It has no discussion. Add one: add_block after {diagram}, render_as deflist."),
     }
 }
 

@@ -20,7 +20,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// The built UI (web/ -> ui/). build.rs puts a placeholder there when it is missing.
 static UI: Dir = include_dir!("$CARGO_MANIFEST_DIR/ui");
@@ -212,6 +212,34 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             }
             Ok(Value::Null)
         }
+        "chat_history" => Ok(json!(
+            app.local()?
+                .sessions()
+                .into_iter()
+                .take(30)
+                .map(|(id, title, at)| json!({"id": id, "title": title, "at": at}))
+                .collect::<Vec<_>>()
+        )),
+        // Reopens a saved chat. The next message continues the agent's own session.
+        "chat_open" => {
+            let id = s("chat")?;
+            let evs = app.local()?.events(&id);
+            let Some(title) = evs.first().and_then(|m| m["title"].as_str()) else {
+                return Err("This chat does not exist.".into());
+            };
+            let session = evs
+                .iter()
+                .rev()
+                .find(|x| x["kind"] == "session")
+                .and_then(|x| x["id"].as_str());
+            app.chats.lock().unwrap().entry(id).or_insert_with(|| Chat {
+                title: title.into(),
+                handle: None,
+                agent_session: session.map(String::from),
+                running: false,
+            });
+            Ok(json!(title))
+        }
         "chat_events" => Ok(json!(app.local()?.events(&s("chat")?))),
         "ask_agent_comment" => ask_agent_comment(app, &s("thread")?).map(Value::from),
         "export" => {
@@ -337,9 +365,23 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value) -> R<()> {
         resume.as_deref(),
     );
     let (a, id) = (app.clone(), chat.to_string());
+    // The reply so far, sent as HTML about 15 times a second. Only whole replies go to the file.
+    let live = Mutex::new((String::new(), Instant::now()));
     let run = cmd.and_then(|cmd| {
         agent::run(&agent_name, cmd, move |mut ev| {
+            if ev["kind"] == "delta" {
+                let mut l = live.lock().unwrap();
+                l.0.push_str(ev["text"].as_str().unwrap_or(""));
+                if l.1.elapsed() >= Duration::from_millis(66) {
+                    l.1 = Instant::now();
+                    let html = crate::render::md_html(&l.0);
+                    a.emit("chat", json!({"chat": id, "ev": {"kind": "delta", "html": html}}));
+                }
+                return;
+            }
+            ev["at"] = json!(crate::local::now());
             if ev["kind"] == "text" {
+                live.lock().unwrap().0.clear();
                 ev["html"] = json!(crate::render::md_html(ev["text"].as_str().unwrap_or("")));
             }
             if let Ok(l) = a.local() {

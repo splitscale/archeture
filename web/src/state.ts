@@ -123,6 +123,18 @@ export function setTheme(t: Theme) {
 applyTheme();
 darkQuery.addEventListener('change', () => { applyTheme(); update(); });
 
+// ---------- tables ----------
+
+// Tables wider than the document overflow it. A table can wrap to fit instead: a view setting of this
+// browser, kept by project and block.
+const fitKey = (id: string) => `archeture-fit:${S.D?.path}:${id}`;
+export const tableFits = (id: string) => localStorage.getItem(fitKey(id)) !== null;
+export function setTableFit(id: string, fit: boolean) {
+  if (fit) localStorage.setItem(fitKey(id), '1');
+  else localStorage.removeItem(fitKey(id));
+  update();
+}
+
 // ---------- caret ----------
 
 // The footer reads the caret on every move. The chat chips and the agent's context follow after a short
@@ -150,13 +162,13 @@ export function setCaret(c: Caret, selected: TextRange | null) {
 
 export const LABEL: Record<RenderType, string> = {
   prose: 'Prose', table: 'Table', diagram: 'Diagram', sequence: 'Sequence', code: 'Code', adr: 'ADR',
-  rows: 'Rows', cards: 'Cards', matrix: 'Matrix', keyvalue: 'Key-value',
+  rows: 'Rows', cards: 'Cards', matrix: 'Matrix', deflist: 'Definition list', keyvalue: 'Key-value',
 };
 // Edited in place with BlockNote. Code is edited in place too, in a code field (Doc.tsx, CodeBlock).
 // The rest (diagram, sequence) open the source editor, and only from the code icon.
-export const RICH_TYPES: RenderType[] = ['prose', 'adr', 'rows', 'cards', 'table', 'matrix', 'keyvalue'];
+export const RICH_TYPES: RenderType[] = ['prose', 'adr', 'rows', 'cards', 'table', 'matrix', 'deflist', 'keyvalue'];
 export const LIVE_TYPES: RenderType[] = [...RICH_TYPES, 'code'];
-export const TEXT_TYPES: RenderType[] = ['prose', 'table', 'adr', 'rows', 'cards', 'matrix', 'keyvalue'];
+export const TEXT_TYPES: RenderType[] = ['prose', 'table', 'adr', 'rows', 'cards', 'matrix', 'deflist', 'keyvalue'];
 
 export const rich = new Map<string, RichHandle>();
 // The source editor's textarea, read when the edit finishes.
@@ -338,16 +350,14 @@ export function clearSelection() {
 }
 
 function ctxChips(): Chip[] {
-  // Section number, or the title for sections without one (Metadata).
-  const num = (id: string) => { const sec = sectionOf(block(id)?.section || ''); return sec?.num || sec?.title || ''; };
   const out: Chip[] = [];
-  for (const b of S.ctx.blocks) out.push({ type: 'block', key: 'b' + b, label: `▣ ${blockName(b)}` });
+  for (const b of S.ctx.blocks) out.push({ type: 'block', key: 'b' + b, label: blockName(b) });
   for (const t of S.ctx.text) {
     const q = t.quote.length > 24 ? t.quote.slice(0, 24) + '…' : t.quote;
-    out.push({ type: 'text', key: 't' + t.block + t.start, label: `❝ "${q}" · ${num(t.block)}`, t });
+    out.push({ type: 'text', key: 't' + t.block + t.start, label: `“${q}”`, t });
   }
   const c = S.ctx.caret;
-  if (c) out.push({ type: 'caret', key: 'c', label: `| ${num(c.block)} · Ln ${c.line}, Col ${c.col}` });
+  if (c) out.push({ type: 'caret', key: 'c', label: `Ln ${c.line}, Col ${c.col}` });
   return out;
 }
 
@@ -390,18 +400,56 @@ export async function refreshThreads() {
   update();
 }
 
+/** Unsent text of each chat ('new' for a new one), kept while the chat is minimized or another one shows. */
+export const drafts = new Map<string, string>();
+export function setDraft(chat: string, text: string) {
+  drafts.set(chat, text);
+  const t = document.getElementById('chat-text') as HTMLTextAreaElement | null;
+  if (!t || t.dataset.chat !== chat) return;
+  t.value = text;
+  t.setSelectionRange(text.length, text.length);
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+  t.focus();
+}
+
 /** Opens a new chat. `draft` puts a message in the box for the user to change or send. */
 export function openCompose(draft?: string) {
   S.active = 'new';
   S.minimized = false;
   S.chips = ctxChips();
+  if (draft !== undefined) drafts.set('new', draft);
   update();
   setTimeout(() => {
-    const t = document.getElementById('chat-text') as HTMLTextAreaElement | null;
-    if (!t) return;
-    if (draft !== undefined) { t.value = draft; t.setSelectionRange(draft.length, draft.length); }
-    t.focus();
+    if (draft !== undefined) setDraft('new', draft);
+    else document.getElementById('chat-text')?.focus();
   }, 0);
+}
+
+export function showChat(id: string) {
+  const c = S.chats.get(id);
+  if (c) c.unread = false;
+  S.active = id;
+  S.minimized = false;
+  update();
+}
+
+/** Reopens a saved chat. */
+export async function reopenChat(id: string) {
+  if (!S.chats.has(id)) S.chats.set(id, { title: await call<string>('chat_open', { chat: id }), running: false, events: null });
+  showChat(id);
+}
+
+// The reply that is being written, as HTML. Its own store: it changes many times a second.
+const live = new Map<string, string>();
+const liveListeners = new Set<() => void>();
+export function setLive(chat: string, html: string | null) {
+  if (html === null && !live.has(chat)) return;
+  if (html === null) live.delete(chat);
+  else live.set(chat, html);
+  liveListeners.forEach((l) => l());
+}
+export function useLive(chat: string | null): string | null {
+  return useSyncExternalStore((l) => (liveListeners.add(l), () => liveListeners.delete(l)), () => live.get(chat ?? '') ?? null);
 }
 
 export function trackNewChat(id: string, title: string) {
@@ -414,23 +462,46 @@ export function trackNewChat(id: string, title: string) {
 /** Paths mentioned with @ in a chat message. */
 export const mentions = (text: string) => [...new Set([...text.matchAll(/(?:^|\s)@([^\s@]+)/g)].map((m) => m[1]))];
 
-export async function sendMessage(text: string) {
+/** Sends a message to the open chat, or starts one. While the agent works, the message waits its turn. */
+export async function sendMessage(text: string, ctx: Context = { ...chipsCtx(), files: mentions(text) }) {
   if (!text.trim()) return;
-  const ctx = { ...chipsCtx(), files: mentions(text) };
-  const current = S.active && S.active !== 'new' ? S.chats.get(S.active) : undefined;
-  if (current && S.active) {
-    await call('chat_send', { chat: S.active, message: text, ctx });
+  const id = S.active && S.active !== 'new' ? S.active : null;
+  const current = id ? S.chats.get(id) : undefined;
+  if (current && id) {
+    if (current.running) {
+      (current.queue ??= []).push({ text, ctx });
+      update();
+      return;
+    }
     current.running = true;
+    update();
+    try {
+      await call('chat_send', { chat: id, message: text, ctx });
+    } catch (e) {
+      current.running = false;
+      update();
+      throw e;
+    }
   } else {
-    const title = text.trim().slice(0, 40);
-    const id = await call<string>('chat_start', { title, message: text, ctx });
-    const existing = S.chats.get(id);
+    const title = text.trim().split('\n')[0].slice(0, 40);
+    const nid = await call<string>('chat_start', { title, message: text, ctx });
+    const existing = S.chats.get(nid);
     if (existing) existing.title = title;
-    else S.chats.set(id, { title, running: true, events: [] });
-    S.active = id;
+    else S.chats.set(nid, { title, running: true, events: [] });
+    S.active = nid;
   }
   S.minimized = false;
   update();
+}
+
+/** The run ended: sends the next waiting message. After a stop or a failure they wait for the user. */
+export function nextInQueue(id: string) {
+  const c = S.chats.get(id);
+  const m = c?.ok !== false ? c?.queue?.shift() : undefined;
+  if (!c || !m) return;
+  c.running = true;
+  update();
+  call('chat_send', { chat: id, message: m.text, ctx: m.ctx }).catch(() => { c.running = false; c.queue!.unshift(m); update(); });
 }
 
 export async function closeChat(id: string | null) {

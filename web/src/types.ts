@@ -1,7 +1,7 @@
 // Shapes of the data the Rust backend sends (see src/app.rs).
 
 export type RenderType =
-  | 'prose' | 'table' | 'diagram' | 'sequence' | 'code' | 'adr' | 'rows' | 'cards' | 'matrix' | 'keyvalue';
+  | 'prose' | 'table' | 'diagram' | 'sequence' | 'code' | 'adr' | 'rows' | 'cards' | 'matrix' | 'deflist' | 'keyvalue';
 
 export interface Block {
   id: string;
@@ -81,13 +81,15 @@ export interface Context {
 
 /** One event of an agent run, as the backend streams it. */
 export interface ChatEvent {
-  kind: 'meta' | 'user' | 'session' | 'text' | 'tool' | 'tool_result' | 'done';
+  kind: 'meta' | 'user' | 'session' | 'delta' | 'text' | 'tool' | 'tool_result' | 'done';
   text?: string;
   html?: string;
   id?: string;
   name?: string;
   args?: Record<string, unknown>;
   ok?: boolean;
+  /** Unix time, in seconds. */
+  at?: number;
   context?: Partial<Context>;
 }
 
@@ -97,6 +99,10 @@ export interface Chat {
   ok?: boolean;
   /** null until loaded from the session file. */
   events: ChatEvent[] | null;
+  /** Messages sent while the agent works; they go out one at a time after it. */
+  queue?: { text: string; ctx: Context }[];
+  /** Finished while the user was not looking at it. */
+  unread?: boolean;
 }
 
 export interface Chip {

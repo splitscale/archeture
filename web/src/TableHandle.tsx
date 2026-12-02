@@ -4,13 +4,13 @@ import { createPortal } from 'react-dom';
 import { useRef, type ReactNode } from 'react';
 import {
   ArrowDown, ArrowDownAZ, ArrowDownZA, ArrowLeft, ArrowRight, ArrowUp, Bold, Code, Copy, EllipsisVertical,
-  Italic, Strikethrough, Trash2, Type,
+  Italic, MoveHorizontal, Plus, Strikethrough, Trash2, Type, WrapText,
 } from 'lucide-react';
 import { TableHandlesExtension } from '@blocknote/core/extensions';
 import {
-  useBlockNoteEditor, useComponentsContext, useExtension, useExtensionState, usePortalElement, type TableHandleProps,
+  ExtendButton, useBlockNoteEditor, useComponentsContext, useExtension, useExtensionState, usePortalElement, type ExtendButtonProps, type TableHandleProps,
 } from '@blocknote/react';
-import { toast } from './state';
+import { setTableFit, tableFits, toast } from './state';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- BlockNote's cell types depend on its schema generics
 type Cell = any;
@@ -97,6 +97,8 @@ function TableMenu({ orientation }: { orientation: 'row' | 'column' }) {
   const item = (icon: ReactNode, label: string, run: () => void) => <Menu.Item key={label} className="bn-menu-item" icon={icon} onClick={run}>{label}</Menu.Item>;
   const ic = { size: 16, className: 'icon' };
   const header = !column && i < heads;
+  const archId = editor.domElement?.closest<HTMLElement>('.block')?.id ?? '';
+  const fitted = tableFits(archId);
   return (
     <Menu.Dropdown className="bn-menu-dropdown bn-table-handle-menu">
       <Outline blockId={blk.id} column={column} index={i} />
@@ -121,6 +123,8 @@ function TableMenu({ orientation }: { orientation: 'row' | 'column' }) {
           {item(<Code {...ic} />, 'Code', () => format('code'))}
         </Menu.Dropdown>
       </Menu.Root>
+      <Menu.Divider className="bn-menu-divider" />
+      {item(fitted ? <MoveHorizontal {...ic} /> : <WrapText {...ic} />, fitted ? 'Let the table overflow' : 'Wrap the table to fit', () => setTableFit(archId, !fitted))}
       {!header && count > 1 && <Menu.Divider className="bn-menu-divider" />}
       {!header && count > 1 && item(<Trash2 {...ic} />, `Delete ${orientation}`, remove)}
     </Menu.Dropdown>
@@ -228,6 +232,8 @@ export function TableHandle({ orientation, hideOtherElements }: TableHandleProps
   // A key-value block is always two columns: only its rows have handles.
   if (!state || index === undefined || (column && editor.domElement?.closest('.rt-keyvalue'))) return null;
   const label = column ? 'Column options' : 'Row options';
+  // A row handle stays at the visible edge of a table that is scrolled sideways.
+  const scrolled = document.querySelector(`.bn-editor [data-id="${CSS.escape(state.block.id)}"] .tableWrapper`)?.scrollLeft ?? 0;
 
   const onPointerDown = (e: React.PointerEvent) => {
     dragged.current = false;
@@ -276,12 +282,27 @@ export function TableHandle({ orientation, hideOtherElements }: TableHandleProps
         }}>
         <Components.Generic.Menu.Trigger>
           <Components.TableHandle.Root className="bn-table-handle" draggable={false} onDragStart={() => {}} onDragEnd={() => {}}
-            style={column ? { transform: 'rotate(0.25turn)' } : undefined}>
+            style={column ? { transform: 'rotate(0.25turn)' } : scrolled ? { position: 'relative', left: scrolled } : undefined}>
             <span title={label} className="flex"><EllipsisVertical size={14} className="icon" role="img" aria-label={label} /></span>
           </Components.TableHandle.Root>
         </Components.Generic.Menu.Trigger>
         <TableMenu orientation={orientation} />
       </Components.Generic.Menu.Root>
     </span>
+  );
+}
+
+/** The add row and add column buttons, inside the table's own scrolling area, so its scrollbar is below them. */
+export function TableExtendButton(props: ExtendButtonProps) {
+  const id = useExtensionState(TableHandlesExtension, { selector: (state) => state?.block.id });
+  const wrap = id ? document.querySelector<HTMLElement>(`.bn-editor [data-id="${CSS.escape(id)}"] .tableWrapper`) : null;
+  const box = wrap?.querySelector<HTMLElement>('.table-widgets-container'), table = wrap?.querySelector('table');
+  if (!box || !table) return null;
+  const column = props.orientation === 'addOrRemoveColumns';
+  return createPortal(
+    <div className="table-add" style={column ? { left: table.offsetWidth + 2, bottom: 0, height: table.offsetHeight, width: 18 } : { left: 0, top: 2, width: table.offsetWidth, height: 18 }}>
+      <ExtendButton {...props}><Plus size={14} className="icon" role="img" aria-label={column ? 'Add a column' : 'Add a row'} /></ExtendButton>
+    </div>,
+    box,
   );
 }

@@ -4,7 +4,7 @@ import { ArrowUp, Code, GripVertical, Maximize2, MessageSquareText, Minimize2, P
 import type { Block as BlockData, Section } from './types';
 import {
   S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
-  resolveConflict, rich, selectBlock, setCaret, startEdit, update,
+  resolveConflict, rich, selectBlock, setCaret, startEdit, tableFits, update,
 } from './state';
 import { RichBlock, useLiveBlock } from './RichEditor';
 import { IconButton } from './IconButton';
@@ -150,9 +150,20 @@ const Note = ({ children }: { children: React.ReactNode }) => <div className="vi
 
 export function Doc() {
   const vps = viewpoints();
+  // How far a wide table may overflow to the right: to the edge of the window. Wider ones scroll inside.
+  const article = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = article.current!;
+    const set = () => el.style.setProperty('--table-room', `${Math.max(el.clientWidth, document.documentElement.clientWidth - el.getBoundingClientRect().left - 24)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el.parentElement!.parentElement!);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <main className="w-full max-w-[860px] min-w-0 px-10 pt-6 pb-20 pl-20">
-      <article id="doc" className="relative max-w-[760px]">
+      <article ref={article} id="doc" className="relative max-w-[760px]">
         <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold">Software Architecture Document</h1>
         {S.D!.sections.map((s) => {
           const vp = vps[`${s.num} ${s.title}`];
@@ -211,7 +222,7 @@ function Block({ b }: { b: BlockData }) {
           </div>
         )}
         {isRich ? (
-          <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '')}>
+          <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (tableFits(b.id) ? ' table-fit' : '') + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '')}>
             <RichBlock block={b} />
           </div>
         ) : b.render_as === 'code' ? (
@@ -232,8 +243,8 @@ function Block({ b }: { b: BlockData }) {
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 const FIT = { k: 1, x: 0, y: 0, pct: 0 }; // pct: scale of the diagram's own size, for the label
 
-/** Diagram actions, at the top right of a diagram while the pointer is on its block, and pan and zoom:
-    drag to pan, Ctrl + wheel to zoom at the pointer, and keys while the diagram has focus. */
+/** Diagram actions, at the top right of a diagram while the pointer is on its block. On the page a diagram
+    fits the column. In full screen: drag to pan, Ctrl + wheel to zoom at the pointer, and keys. */
 function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivElement | null> }) {
   const [full, setFull] = useState(false);
   // Scale and offset on top of fit (the diagram's own size, shrunk to the column or the screen).
@@ -281,14 +292,15 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
   useEffect(() => {
     const el = wrap.current, body = el?.querySelector<HTMLElement>('.body');
     if (!el || !body) return;
+    const inFull = () => document.fullscreenElement === el;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return; // a plain wheel scrolls the page
+      if (!e.ctrlKey || !inFull()) return; // a plain wheel scrolls the page
       e.preventDefault();
       acts.current.step(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
     };
     let last: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || (e.target as Element).closest('a')) return;
+      if (!inFull() || e.button !== 0 || (e.target as Element).closest('a')) return;
       last = { x: e.clientX, y: e.clientY };
       body.setPointerCapture(e.pointerId);
     };
@@ -308,7 +320,7 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
         '+': () => a.step(1), '=': () => a.step(1), '-': () => a.step(-1), 0: a.fit, f: a.toggleFull, F: a.toggleFull,
         ArrowLeft: () => a.pan(40, 0), ArrowRight: () => a.pan(-40, 0), ArrowUp: () => a.pan(0, 40), ArrowDown: () => a.pan(0, -40),
       };
-      if (!Object.hasOwn(run, e.key)) return;
+      if (!Object.hasOwn(run, e.key) || (!inFull() && e.key.toLowerCase() !== 'f')) return;
       e.preventDefault();
       run[e.key]();
     };
@@ -344,18 +356,22 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
     <div role="toolbar" aria-label="Diagram actions"
       className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-xl border border-line bg-page p-1 shadow-soft transition-opacity duration-200 ease-soft '
         + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
-      <IconButton icon={ZoomOut} alt="Zoom out" shortcut="zoomOut" onClick={() => step(-1)} />
-      <Tooltip>
-        <TooltipTrigger render={<Button variant="ghost" size="sm" className="zoom-level min-w-11 font-mono text-xs text-muted-foreground" aria-label="Zoom to fit" onClick={fit} />}>
-          {view === FIT ? 'Fit' : `${view.pct}%`}
-        </TooltipTrigger>
-        <TooltipContent>Fit. Drag the diagram to pan.<Keys id="fit" /></TooltipContent>
-      </Tooltip>
-      <IconButton icon={ZoomIn} alt="Zoom in" shortcut="zoomIn" onClick={() => step(1)} />
-      <span className="mx-0.5 my-1 w-px bg-divider" />
+      {full && (
+        <>
+          <IconButton icon={ZoomOut} alt="Zoom out" shortcut="zoomOut" onClick={() => step(-1)} />
+          <Tooltip>
+            <TooltipTrigger render={<Button variant="ghost" size="sm" className="zoom-level min-w-11 font-mono text-xs text-muted-foreground" aria-label="Zoom to fit" onClick={fit} />}>
+              {view === FIT ? 'Fit' : `${view.pct}%`}
+            </TooltipTrigger>
+            <TooltipContent>Fit. Drag the diagram to pan.<Keys id="fit" /></TooltipContent>
+          </Tooltip>
+          <IconButton icon={ZoomIn} alt="Zoom in" shortcut="zoomIn" onClick={() => step(1)} />
+          <span className="mx-0.5 my-1 w-px bg-divider" />
+        </>
+      )}
       {!full && <IconButton icon={Code} alt="Edit source" onClick={() => startEdit(b.id)} />}
       <IconButton icon={Sparkles} alt="Update with agent" onClick={() => ask('Update this diagram so it matches the current code, and the discussion below it.')} />
-      <IconButton icon={MessageSquareText} alt="Explain with agent" onClick={() => ask('Write a short discussion below this diagram: for each thing in it, what it does, how, and why.')} />
+      <IconButton icon={MessageSquareText} alt="Explain with agent" onClick={() => ask('Write the discussion below this diagram: for each thing in it, what it does, how, and why.')} />
       <IconButton icon={full ? Minimize2 : Maximize2} alt={full ? 'Exit full screen (Esc)' : 'Full screen'} shortcut="full" data-full onClick={toggleFull} />
     </div>
   );

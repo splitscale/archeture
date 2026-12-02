@@ -14,9 +14,10 @@ pub const SYSTEM_PROMPT: &str = "You write a Software Architecture Document (SAD
 Use query_graph, get_node and the generate tools to get facts about the code. Use read_file only for files that the user mentions, or when the graph does not answer. \
 Call get_outline first. Pass the block's rev to each write tool. If a write fails with a rev mismatch, read the new content and try again. \
 Change only the blocks that the user asks about, and the discussion below a diagram that you change. \
-Below each diagram, the next block is its discussion (prose). Explain each thing in the diagram to the reader: what it does, how it does it, and why it is there. \
-Keep it short: one sentence of overview, then one list item for each thing, with its name in bold, and one or two sentences. Say why only when the code, an ADR or the document shows the reason; if the reason is not known, say so. \
-If a diagram has no prose block below it, add one with add_block. When the user gives a selection, use get_context. \
+Below each diagram, the next block is its discussion, a definition list (render type deflist). Start with one sentence of overview. \
+Then write an entry for each thing in the diagram: its name on a line, and on the next line a colon, a space and one to three sentences: what it does, how it does it, and why it is there. Put an empty line between entries. \
+Say why only when the code, an ADR or the document shows the reason; if the reason is not known, say so. \
+If a diagram has no discussion below it, add one with add_block (render_as deflist). \
 Answer comments with reply_comment. Keep chat replies short.";
 
 /// The agent CLI named in `.archeture/config.toml`.
@@ -76,6 +77,7 @@ pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>) 
                 "--output-format",
                 "stream-json",
                 "--verbose",
+                "--include-partial-messages",
                 "--mcp-config",
                 &mcp,
                 "--strict-mcp-config",
@@ -193,6 +195,7 @@ pub fn normalize(agent: &str, line: &str) -> Vec<Value> {
                 }
             }
         }
+        "stream_event" if v["event"]["delta"]["type"] == "text_delta" => out.push(json!({"kind": "delta", "text": v["event"]["delta"]["text"]})),
         "user" => {
             for c in v["message"]["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "tool_result") {
                 out.push(json!({"kind": "tool_result", "id": c["tool_use_id"], "ok": c["is_error"] != true, "text": result_text(&c["content"])}));
@@ -283,6 +286,11 @@ mod tests {
             r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hi"},{"type":"tool_use","id":"t1","name":"mcp__archeture__get_outline","input":{}}]}}"#,
         );
         assert_eq!(e[0]["text"], "Hi");
+        let d = normalize(
+            "claude",
+            r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hel"}}}"#,
+        );
+        assert_eq!(d[0], json!({"kind": "delta", "text": "Hel"}));
         assert_eq!(e[1]["name"], "get_outline");
         let e = normalize(
             "claude",

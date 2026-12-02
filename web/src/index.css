@@ -126,7 +126,8 @@
   .md > :first-child { @apply mt-0; }
   .md > :last-child { @apply mb-0; }
   .md p, .md ul, .md ol, .md pre, .md table, .md blockquote { @apply mb-2; }
-  .md ul, .md ol { @apply pl-5; }
+  .md ul { @apply list-disc pl-5; }
+  .md ol { @apply list-decimal pl-5; }
   .md code { @apply rounded-md bg-soft px-1 font-mono text-xs; }
   .md pre { @apply overflow-auto rounded-lg bg-panel p-2.5; }
   .md pre code { @apply bg-transparent p-0; }
@@ -156,7 +157,7 @@
    Mermaid.js draws with its own dark theme. */
 .dark .diagram:not(.drawn) > .body { background: white; }
 .dark .diagram.drawn:fullscreen { background: var(--color-page); }
-.diagram:fullscreen > .body { display: flex; flex: 1; align-items: center; justify-content: center; overflow: auto; outline: none; cursor: default; }
+.diagram:fullscreen > .body { display: flex; flex: 1; align-items: center; justify-content: center; outline: none; }
 .diagram:fullscreen > .body svg { width: 100%; height: 100%; max-width: 100% !important; }
 
 /* People who ask for less motion get none: no fades, no eased hovers. */
@@ -177,9 +178,10 @@
 }
 .bn-container .bn-table-handle:hover, .bn-container .bn-table-handle[aria-expanded="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-page); }
 
-/* Pan and zoom: the diagram moves inside its block. */
-.diagram > .body { overflow: hidden; cursor: grab; user-select: none; touch-action: pan-y; }
-.diagram > .body.panning { cursor: grabbing; }
+/* Pan and zoom, in full screen. */
+.diagram > .body { overflow: hidden; }
+.diagram:fullscreen > .body { cursor: grab; user-select: none; touch-action: none; }
+.diagram:fullscreen > .body.panning { cursor: grabbing; }
 .bn-container .bn-table-handle svg { color: inherit; fill: none; stroke: currentColor; stroke-width: 3; flex: none; width: 14px; height: 14px; }
 /* Key-value text starts at the table's edge: keep its row handle off the text. */
 .rt-keyvalue .bn-table-handle { position: relative; left: -10px; }
@@ -193,3 +195,23 @@
 .table-drop { position: absolute; z-index: 19; pointer-events: none; background: var(--color-ink); border-radius: 1px; }
 .dragging-table, .dragging-table * { cursor: grabbing !important; user-select: none; }
 .bn-container .bn-table-handle { cursor: grab; touch-action: none; }
+
+/* Agent chat. */
+.chat .chat-input:focus-visible { outline: none; box-shadow: none; }
+.md .blk-ref { display: inline; height: auto; padding: 0 4px; border: 0; border-radius: 6px; background: var(--color-soft); color: inherit; font: inherit; }
+.md .blk-ref:hover { background: var(--color-mark); }
+.block.flash { animation: flash 1200ms var(--ease-soft); border-radius: 8px; }
+@keyframes flash { from { background-color: var(--color-comment); } }
+
+/* Definition lists in the editor: a line with lines indented under it is a term. */
+.rich.rt-deflist .bn-block:has(> .bn-block-group) > .bn-block-content { font-weight: 600; }
+.rich.rt-deflist .bn-block-group .bn-block-group .bn-block-outer:not([data-prev-depth-changed])::before { border-left: 0; }
+
+/* Wide tables overflow the document to the right, up to the window's edge (--table-room, Doc.tsx), then scroll. */
+.rich .bn-editor .tableWrapper { flex-shrink: 0; width: max-content !important; min-width: 100%; max-width: var(--table-room, 100%); }
+.rich.table-fit .bn-editor .tableWrapper { width: 100% !important; }
+.rich.table-fit .bn-editor table { width: 100% !important; min-width: 0 !important; table-layout: auto !important; --default-cell-min-width: 0px !important; }
+.rich.table-fit .bn-editor table col { width: auto !important; min-width: 0 !important; }
+.rich.table-fit .bn-editor :is(td, th) { min-width: 0 !important; overflow-wrap: break-word; word-break: normal; }
+.table-add { position: absolute; display: flex; }
+.table-add .bn-extend-button { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 6px; }

@@ -1,47 +1,17 @@
 // Floating agent chat window and the tab bar of open chats.
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Check, CircleDot, CircleX, Maximize2, Minimize2, Minus, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  ArrowUp, Check, CircleStop, CircleX, History as HistoryIcon, LoaderCircle, Maximize2, MessageSquareDot, Minimize2, Minus,
+  Quote, Square, TextCursor, X,
+} from 'lucide-react';
 import type { Chat as ChatData, ChatEvent } from './types';
 import { IconButton } from './IconButton';
-import { S, blockName, call, closeChat, invoke, openCompose, sendMessage, update, useCaret } from './state';
-
-const SKIP_ARGS = ['markdown', 'mermaid', 'rows', 'src', 'context', 'decision', 'rationale', 'consequences'];
-
-function shortArgs(a: ChatEvent['args']): string {
-  if (!a) return '';
-  return Object.entries(a)
-    .filter(([k]) => !SKIP_ARGS.includes(k))
-    .map(([k, v]) => `${k}: ${String(typeof v === 'object' ? JSON.stringify(v) : v).slice(0, 40)}`)
-    .join(', ');
-}
-
-interface ToolLine { ev: ChatEvent; ok: boolean | null; error: string }
-type Item =
-  | { kind: 'user' | 'text' | 'done'; ev: ChatEvent }
-  | { kind: 'tools'; items: ToolLine[] };
-
-/** Events grouped for display: consecutive tool calls share one box. */
-function transcript(events: ChatEvent[]): Item[] {
-  const out: Item[] = [];
-  const tools = new Map<string, ToolLine>();
-  let group: { kind: 'tools'; items: ToolLine[] } | null = null;
-  for (const ev of events) {
-    if (ev.kind !== 'tool' && ev.kind !== 'tool_result') group = null;
-    if (ev.kind === 'user') out.push({ kind: 'user', ev });
-    else if (ev.kind === 'text' && ev.text) out.push({ kind: 'text', ev });
-    else if (ev.kind === 'tool') {
-      if (!group) { group = { kind: 'tools', items: [] }; out.push(group); }
-      const line = { ev, ok: null, error: '' };
-      tools.set(ev.id || '', line);
-      group.items.push(line);
-    } else if (ev.kind === 'tool_result') {
-      const line = tools.get(ev.id || '');
-      if (line) { line.ok = ev.ok !== false; line.error = ev.ok === false ? ev.text || '' : ''; }
-    } else if (ev.kind === 'done') out.push({ kind: 'done', ev });
-  }
-  return out;
-}
-
+import { ChatLog } from './ChatLog';
+import { Kbd } from '@/components/ui/kbd';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { S, call, closeChat, drafts, invoke, openCompose, reopenChat, sendMessage, setDraft, showChat, update, useCaret } from './state';
 
 /** The @ mention being typed before the caret: where it starts and the text after @. */
 function mentionAt(t: HTMLTextAreaElement): { start: number; query: string } | null {
@@ -71,6 +41,7 @@ function useMentions(text: React.RefObject<HTMLTextAreaElement | null>) {
     const end = m.start + 1 + m.query.length;
     const insert = '@' + item + (item.endsWith('/') ? '' : ' '); // a folder: keep going inside it
     t.value = t.value.slice(0, m.start) + insert + t.value.slice(end);
+    if (t.dataset.chat) drafts.set(t.dataset.chat, t.value);
     const caret = m.start + insert.length;
     t.setSelectionRange(caret, caret);
     t.focus();
@@ -94,114 +65,127 @@ function useMentions(text: React.RefObject<HTMLTextAreaElement | null>) {
   return { m, refresh, pick, onKey, close: () => setM(null) };
 }
 
+const CHIP_ICON = { block: Square, text: Quote, caret: TextCursor };
+
+/** The message box grows with its text, up to about eight lines. */
+function fit(t: HTMLTextAreaElement) {
+  t.style.height = 'auto';
+  t.style.height = Math.min(180, t.scrollHeight + 2) + 'px';
+}
+
 export function Chat() {
   const [expanded, setExpanded] = useState(false);
+  const [hasText, setHasText] = useState(false);
   const text = useRef<HTMLTextAreaElement>(null);
-  const log = useRef<HTMLDivElement>(null);
   const mention = useMentions(text);
-  const c: ChatData | undefined = S.active === 'new' ? { title: 'New chat', running: false, events: [] } : S.chats.get(S.active || '');
+  const id = S.active;
+  const c: ChatData | undefined = id === 'new' ? { title: 'New chat', running: false, events: [] } : S.chats.get(id || '');
+  const shown = !!id && !S.minimized && !!c;
 
   useEffect(() => {
-    const id = S.active;
     if (c && c.events === null && id && id !== 'new') {
       c.events = [];
-      call<ChatEvent[]>('chat_events', { chat: id }).then((evs) => { c.events = evs; update(); });
+      call<ChatEvent[]>('chat_events', { chat: id }).then((evs) => { c.events = evs; c.ok = [...evs].reverse().find((e) => e.kind === 'done')?.ok; update(); });
     }
   });
-  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; });
+  // Each chat keeps its own draft.
+  useLayoutEffect(() => {
+    const t = text.current;
+    if (!t || !id) return;
+    t.value = drafts.get(id) ?? '';
+    setHasText(!!t.value.trim());
+    fit(t);
+  }, [id, shown]);
 
-  if (!S.active || S.minimized || !c) return null;
-  const events = c.events || [];
-  const status = c.running ? '◉ running' : c.ok === false ? '✕ failed' : events.length ? '✓ done' : '';
-  const send = () => sendMessage(text.current!.value).then(() => { text.current!.value = ''; });
-  const size = expanded ? 'h-[calc(100vh-110px)] w-[min(900px,calc(100vw-48px))]' : 'h-[520px] w-[400px]';
+  if (!shown || !id) return null;
+  const running = c.running;
+  const send = () => {
+    const t = text.current!, value = t.value;
+    if (!value.trim()) return;
+    const put = (v: string) => { t.value = v; drafts.set(id, v); setHasText(!!v.trim()); fit(t); };
+    put('');
+    mention.close();
+    sendMessage(value).catch(() => { if (text.current === t && !t.value) put(value); else drafts.set(id, value); });
+  };
+  const lastSent = [...(c.events ?? [])].reverse().find((e) => e.kind === 'user')?.text;
+  const size = expanded ? 'h-[calc(100vh-110px)] w-[min(900px,calc(100vw-48px))]' : 'h-[min(620px,calc(100vh-110px))] w-[440px]';
 
   return (
-    <section id="chat" aria-label="Agent chat" className={`chat fixed right-6 bottom-11 z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-float animate-rise ${size}`}>
-      <div className="flex items-center gap-1.5 border-b border-divider py-2 pr-2 pl-3.5">
-        <b id="chat-title" className="min-w-0 flex-1 truncate">{c.title}</b>
-        <span id="chat-status" className="text-xs whitespace-nowrap text-muted-foreground">{status}</span>
-        {c.running && <button id="chat-stop" className="h-7 rounded-lg px-2.5 text-[13px]" onClick={() => call('chat_stop', { chat: S.active })}>Stop</button>}
+    <section id="chat" aria-label="Agent chat" className={`chat fixed right-6 bottom-11 z-40 flex max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-float animate-rise ${size}`}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); S.minimized = true; update(); } }}>
+      <div className="flex items-center gap-1 border-b border-divider py-2 pr-2 pl-3.5">
+        <b id="chat-title" title={c.title} className="min-w-0 flex-1 truncate">{c.title}</b>
         <IconButton id="chat-min" icon={Minus} alt="Minimize" onClick={() => { S.minimized = true; update(); }} />
         <IconButton id="chat-exp" icon={expanded ? Minimize2 : Maximize2} alt={expanded ? 'Restore size' : 'Expand'} onClick={() => setExpanded(!expanded)} />
-        <IconButton id="chat-close" icon={X} alt="Close chat" onClick={() => closeChat(S.active)} />
+        <IconButton id="chat-close" icon={X} alt={running ? 'Stop and close chat' : 'Close chat'} onClick={() => closeChat(id)} />
       </div>
-      <div id="chat-log" ref={log} className="flex flex-1 flex-col gap-2 overflow-auto p-2.5">
-        {transcript(events).map((item, i) => {
-          if (item.kind === 'tools') {
-            return (
-              <div key={i} className="m-tools rounded-xl border border-divider bg-panel px-2.5 py-2 font-mono text-xs leading-relaxed">
-                {item.items.map((t, j) => (
-                  <div key={j} className={t.ok === false ? 'text-danger' : undefined} title={t.error || undefined}>
-                    {t.ok === null ? '◉' : t.ok ? '✓' : '✕'} {t.ev.name}({shortArgs(t.ev.args)})
-                  </div>
-                ))}
+      <ChatLog key={id} id={id} c={c} />
+      <div className="relative m-2.5 mt-0 rounded-xl border border-line focus-within:border-faint">
+        {mention.m && mention.m.items.length > 0 && (
+          <div id="mentions" role="listbox" aria-label="Project files"
+            className="absolute right-0 bottom-full left-0 z-10 mb-1.5 max-h-[220px] origin-bottom overflow-auto rounded-xl border border-line bg-page p-1 font-mono text-xs shadow-float animate-pop">
+            {mention.m.items.map((item, i) => (
+              <div key={item} role="option" aria-selected={i === mention.m!.index}
+                className={'mention cursor-pointer truncate rounded-lg px-2.5 py-1 ' + (i === mention.m!.index ? 'bg-soft text-ink' : 'text-muted-foreground')}
+                onMouseDown={(e) => { e.preventDefault(); mention.pick(item); }}>
+                {item}
               </div>
-            );
-          }
-          if (item.kind === 'user') {
-            const x = item.ev.context || {};
-            const parts = [...(x.blocks || []).map((b) => `▣ ${blockName(b)}`), ...(x.text || []).map((t) => `❝ ${t.quote.slice(0, 20)}…`), ...(x.caret ? [`| Ln ${x.caret.line}, Col ${x.caret.col}`] : [])];
+            ))}
+          </div>
+        )}
+        <div id="chips" className="flex flex-wrap gap-1 px-2 pt-2 empty:hidden">
+          {S.chips.map((chip) => {
+            const Icon = CHIP_ICON[chip.type];
             return (
-              <div key={i} className="m-user max-w-[85%] self-end rounded-2xl rounded-br-md bg-soft px-3 py-2 whitespace-pre-wrap">
-                <div className="text-[11px] text-muted-foreground">{['You', ...parts].join(' · ')}</div>{item.ev.text}
-              </div>
+              <span key={chip.key} data-type={chip.type} className="chip flex max-w-full items-center gap-1 rounded-full bg-soft py-0.5 pr-1 pl-2 text-xs text-muted-foreground">
+                <Icon size={12} aria-hidden="true" className="icon shrink-0" /><span className="truncate">{chip.label}</span>
+                <IconButton icon={X} alt="Remove from context" size="icon-xs" className="size-4 rounded-full"
+                  onClick={() => { S.chips = S.chips.filter((x) => x !== chip); update(); }} />
+              </span>
             );
-          }
-          if (item.kind === 'text') {
-            return (
-              <div key={i} className="m-agent wrap-break-word">
-                <div className="text-muted-foreground">Agent</div>
-                {item.ev.html
-                  // Rendered in Rust by comrak with raw HTML off.
-                  ? <div className="md" dangerouslySetInnerHTML={{ __html: item.ev.html }} />
-                  : <div className="md">{item.ev.text}</div>}
-              </div>
-            );
-          }
-          return (
-            <div key={i} className={'text-xs ' + (item.ev.ok ? 'text-muted-foreground' : 'whitespace-pre-wrap text-danger')}>
-              {item.ev.ok ? '✓ Done' : `✕ ${item.ev.text || 'The run failed.'}`}
-            </div>
-          );
-        })}
-      </div>
-      <div className="border-t border-divider p-2.5">
-        <div id="chips" className="mb-1.5 flex flex-wrap gap-1.5">
-          {S.chips.map((chip) => (
-            <span key={chip.key} className={'chip flex items-center gap-1 rounded-full border border-line bg-panel py-0.5 pr-1 pl-2.5 text-xs' + (chip.type === 'caret' ? ' border-dashed' : '')}>
-              {chip.label}
-              <IconButton icon={X} alt="Remove from context" size="icon-xs" className="h-4 w-4 rounded-full"
-                onClick={() => { S.chips = S.chips.filter((x) => x !== chip); update(); }} />
-            </span>
-          ))}
+          })}
         </div>
-        <div className="relative flex gap-1.5">
-          {mention.m && mention.m.items.length > 0 && (
-            <div id="mentions" role="listbox" aria-label="Project files"
-              className="absolute right-0 bottom-full left-0 z-10 mb-1.5 max-h-[220px] origin-bottom overflow-auto rounded-xl border border-line bg-page p-1 font-mono text-xs shadow-float animate-pop">
-              {mention.m.items.map((item, i) => (
-                <div key={item} role="option" aria-selected={i === mention.m!.index}
-                  className={'mention cursor-pointer truncate rounded-lg px-2.5 py-1 ' + (i === mention.m!.index ? 'bg-soft text-ink' : 'text-muted-foreground')}
-                  onMouseDown={(e) => { e.preventDefault(); mention.pick(item); }}>
-                  {item}
-                </div>
-              ))}
-            </div>
-          )}
-          <textarea id="chat-text" ref={text} rows={2} placeholder="Message the agent… Type @ to mention a file." aria-label="Message the agent"
-            className="flex-1 resize-none rounded-xl border border-line px-2.5 py-2"
-            onInput={mention.refresh} onClick={mention.refresh}
-            onKeyUp={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') mention.refresh(); }}
-            onBlur={mention.close}
-            onKeyDown={(e) => {
-              if (mention.onKey(e)) return;
-              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
-            }} />
-          <IconButton id="chat-send" icon={ArrowUp} alt="Send" variant="outline" onClick={send} className="w-10 self-stretch rounded-xl" />
+        <textarea id="chat-text" key={id} ref={text} data-chat={id} rows={1} aria-label="Message the agent"
+          placeholder={running ? 'Write the next message. It waits for the agent.' : 'Message the agent. Type @ to mention a file.'}
+          className="chat-input block max-h-[180px] w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1"
+          onInput={(e) => { const t = e.currentTarget; drafts.set(id, t.value); setHasText(!!t.value.trim()); fit(t); mention.refresh(); }}
+          onClick={mention.refresh} onBlur={mention.close}
+          onKeyUp={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') mention.refresh(); }}
+          onKeyDown={(e) => {
+            if (mention.onKey(e)) return;
+            if (e.key === 'Enter' && !e.shiftKey && !(e as unknown as KeyboardEvent).isComposing) { e.preventDefault(); send(); }
+            if (e.key === 'ArrowUp' && !e.currentTarget.value && lastSent) { e.preventDefault(); setDraft(id, lastSent); }
+          }} />
+        <div className="flex items-center justify-between gap-2 px-2 pb-2 pl-3 text-xs text-muted-foreground">
+          <span className="truncate">{hasText ? <><Kbd>Enter</Kbd> {running ? 'to queue' : 'to send'}, <Kbd>Shift</Kbd> <Kbd>Enter</Kbd> for a new line</> : S.D?.agent_name}</span>
+          {running && !hasText
+            ? <IconButton id="chat-stop" icon={CircleStop} alt="Stop the agent" variant="outline" className="rounded-full" onClick={() => call('chat_stop', { chat: id })} />
+            : <IconButton id="chat-send" icon={ArrowUp} alt={running ? 'Queue message' : 'Send'} variant="default" className="rounded-full" disabled={!hasText} onClick={send} />}
         </div>
       </div>
     </section>
+  );
+}
+
+/** Saved chats of this project. */
+function History() {
+  const [list, setList] = useState<{ id: string; title: string; at: number }[] | null>(null);
+  return (
+    <DropdownMenu modal={false} onOpenChange={(open) => { if (open) call<typeof list>('chat_history').then(setList).catch(() => setList([])); }}>
+      <DropdownMenuTrigger render={<IconButton id="chat-history" icon={HistoryIcon} alt="Chat history" size="icon-xs" />} />
+      <DropdownMenuContent id="history-menu" className="menu w-80" side="top" align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Chat history</DropdownMenuLabel>
+          {list?.map((h) => (
+            <DropdownMenuItem key={h.id} onClick={() => reopenChat(h.id)}>
+              <span className="min-w-0 flex-1 truncate">{h.title}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{new Date(h.at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+            </DropdownMenuItem>
+          ))}
+          {list && !list.length && <p className="m-0 px-1.5 py-1 text-sm text-muted-foreground">Chats with the agent show here.</p>}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -211,7 +195,7 @@ function CaretInfo() {
   const c = S.ctx.caret;
   return (
     <span id="caret" className="mr-auto flex items-center px-3 font-mono text-xs text-muted-foreground">
-      {c ? `${blockName(c.block)} · Ln ${c.line}, Col ${c.col}` : ''}
+      {c ? `Ln ${c.line}, Col ${c.col}` : ''}
     </span>
   );
 }
@@ -224,16 +208,18 @@ export function Tabs() {
         const active = id === S.active && !S.minimized;
         return (
           <div key={id} className={'tab flex max-w-[220px] cursor-pointer items-center gap-2 rounded-lg px-2.5 hover:bg-soft' + (active ? ' bg-page shadow-soft hover:bg-page' : '')}
-            onClick={() => { S.active = id; S.minimized = false; update(); }}>
-            <span className="st inline-flex text-muted-foreground" title={c.running ? 'Running' : c.ok === false ? 'Failed' : 'Done'}>
-              {c.running ? <CircleDot size={14}  className="icon" /> : c.ok === false ? <CircleX size={14}  className="icon" /> : <Check size={14}  className="icon" />}
+            role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showChat(id); } }}
+            onClick={() => showChat(id)}>
+            <span className="st inline-flex text-muted-foreground" title={c.running ? 'Working' : c.ok === false ? 'Failed or stopped' : c.unread ? 'New reply' : 'Done'}>
+              {c.running ? <LoaderCircle size={14} className="icon animate-spin" /> : c.ok === false ? <CircleX size={14} className="icon" /> : c.unread ? <MessageSquareDot size={14} className="icon text-ink" /> : <Check size={14} className="icon" />}
             </span>
-            <span className="t truncate" title={c.title}>{c.title}</span>
+            <span className={'t truncate' + (c.unread ? ' font-semibold' : '')} title={c.title}>{c.title}</span>
             <IconButton icon={X} alt={`Close ${c.title}`} size="icon-xs" className="h-5 w-5 rounded-md"
               onClick={(e) => { e.stopPropagation(); closeChat(id); }} />
           </div>
         );
       })}
+      <History />
       <button onClick={() => openCompose()} className="h-full rounded-lg border-0 bg-transparent px-3 font-semibold">+ New chat</button>
     </nav>
   );

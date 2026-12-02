@@ -4,8 +4,7 @@ import { useEffect, useMemo } from 'react';
 import {
   BasicTextStyleButton,
   BlockTypeSelect,
-  DragHandleMenu,
-  RemoveBlockItem,
+  AddBlockButton,
   SideMenu,
   SideMenuController,
   CreateLinkButton,
@@ -17,12 +16,14 @@ import {
   getDefaultReactSlashMenuItems,
   useComponentsContext,
   useCreateBlockNote,
+  useExtension,
+  useExtensionState,
 } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
-import { filterSuggestionItems } from '@blocknote/core/extensions';
-import { MessageSquare, PenLine, Sparkles } from 'lucide-react';
+import { SideMenuExtension, filterSuggestionItems } from '@blocknote/core/extensions';
+import { GripVertical, MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
-import { TableHandle } from './TableHandle';
+import { TableExtendButton, TableHandle } from './TableHandle';
 import { S, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
@@ -55,16 +56,17 @@ function ActionButton({ editor, action }: { editor: BlockNote; action: Action })
   );
 }
 
-/// Drag handle menu item that opens archeture's own block menu next to the handle.
-function BlockActionsItem({ onBlockMenu }: { onBlockMenu: (rect?: Anchor) => void }) {
+/** The handle beside a line: drag moves the line, a click opens archeture's block menu. */
+function HandleButton({ onBlockMenu }: { onBlockMenu: (rect?: Anchor) => void }) {
   const Components = useComponentsContext()!; // always set inside BlockNoteView
+  const sideMenu = useExtension(SideMenuExtension);
+  const line = useExtensionState(SideMenuExtension, { selector: (state) => state?.block });
+  if (!line) return null;
   return (
-    <Components.Generic.Menu.Item
-      className="bn-menu-item"
+    <Components.SideMenu.Button label="Block actions, or drag to move the line" className="bn-button" draggable
+      onDragStart={(e) => sideMenu.blockDragStart(e, line)} onDragEnd={() => sideMenu.blockDragEnd()}
       onClick={() => onBlockMenu(document.querySelector('.bn-side-menu')?.getBoundingClientRect())}
-    >
-      Block actions…
-    </Components.Generic.Menu.Item>
+      icon={<GripVertical size={16} />} />
   );
 }
 
@@ -85,8 +87,57 @@ function Toolbar({ editor, actions }: { editor: BlockNote; actions: Action[] }) 
   );
 }
 
+type EditorBlock = BlockNote['document'][number];
+type Def = { term: string; defs: string[] } | { text: string };
+
+/** A definition list: `Term`, then one or more `: definition`. Other text stays as it is, in its place. */
+function parseDefinitions(md: string): Def[] {
+  const lines = md.split('\n'), out: Def[] = [];
+  const isDef = (l?: string) => /^:\s+\S/.test(l ?? '');
+  const after = (i: number) => { let j = i + 1; while (j < lines.length && !lines[j].trim()) j++; return j; };
+  let cur: { term: string; defs: string[] } | null = null, text: string[] = [];
+  const flush = () => { if (text.join('').trim()) out.push({ text: text.join('\n').trim() }); text = []; };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (cur && isDef(l)) cur.defs.push(l.replace(/^:\s+/, ''));
+    else if (l.trim() && !isDef(l) && !/^\s/.test(l) && isDef(lines[after(i)]) && after(i) - i <= 2) {
+      flush();
+      cur = { term: l.trim(), defs: [] };
+      out.push(cur);
+    } else if (cur?.defs.length && l.trim() && (/^\s{2,}/.test(l) || lines[i - 1].trim())) {
+      const d = cur.defs[cur.defs.length - 1]; // the definition goes on: the same line, unless a hard break ends it
+      cur.defs[cur.defs.length - 1] = d + (d.endsWith('\\') ? '\n' : ' ') + l.trim();
+    } else if (l.trim() || text.length) { cur = null; text.push(l); }
+  }
+  flush();
+  return out;
+}
+
+/** How a block type's Markdown becomes BlockNote blocks and back. A definition list is a term with its
+    definitions indented under it: Tab indents a line, so it becomes a definition of the line above. */
+function codec(editor: BlockNote, definitions: boolean) {
+  const parse = (md: string) => editor.tryParseMarkdownToBlocks(toEditor(md));
+  const write = (blocks: EditorBlock[]) => toMarkdown(editor.blocksToMarkdownLossy(blocks));
+  if (!definitions) return { load: parse, save: () => write(editor.document) };
+  return {
+    load: (md: string) => parseDefinitions(md).flatMap((d) => {
+      if ('text' in d) return parse(d.text);
+      const term = parse(d.term)[0];
+      return [{ ...term, children: d.defs.flatMap(parse) }];
+    }),
+    save: () => (editor.document as EditorBlock[]).map((b) => {
+      const term = write([{ ...b, children: [] }]).trim();
+      const defs = b.children.map((c: EditorBlock) => write([c]).trim()).filter(Boolean);
+      if (!defs.length) return term;
+      if (!term || b.type !== 'paragraph') return [term, ...defs].filter(Boolean).join('\n\n');
+      return term.replace(/\\?\n/g, ' ') + defs.map((d: string) => '\n: ' + d.replace(/\n(?=.)/g, '\n  ')).join('');
+    }).filter(Boolean).join('\n\n') + '\n',
+  };
+}
+
 interface EditorProps {
   markdown: string;
+  definitions: boolean;
   onChange: (md: string) => void;
   actions: Action[];
   onBlockMenu: (rect?: Anchor) => void;
@@ -115,15 +166,16 @@ function toMarkdown(md: string): string {
     .join('');
 }
 
-function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
+function Editor({ markdown, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote();
   // Markdown the editor last loaded or reported. Equal output means no user change.
   const state = useMemo(() => ({ last: null as string | null, loading: false }), []);
 
+  const format = codec(editor, definitions);
   const load = (md: string) => {
     state.loading = true;
-    editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(toEditor(md || '')));
-    state.last = toMarkdown(editor.blocksToMarkdownLossy());
+    editor.replaceBlocks(editor.document, format.load(md || ''));
+    state.last = format.save();
     state.loading = false;
   };
 
@@ -131,7 +183,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
     load(markdown);
     onReady({
       setMarkdown: load,
-      getMarkdown: () => toMarkdown(editor.blocksToMarkdownLossy()),
+      getMarkdown: () => format.save(),
       focus: () => editor.focus(),
     });
   }, []);
@@ -159,7 +211,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
       tableHandles={false}
       onChange={() => {
         if (state.loading) return;
-        const md = toMarkdown(editor.blocksToMarkdownLossy());
+        const md = format.save();
         if (md !== state.last) {
           state.last = md;
           onChange(md);
@@ -167,19 +219,14 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
       }}
     >
       <FormattingToolbarController formattingToolbar={() => <Toolbar editor={editor} actions={actions} />} />
-      <TableHandlesController tableHandle={TableHandle} />
+      <TableHandlesController tableHandle={TableHandle} extendButton={TableExtendButton} />
       {/* No color item: Markdown cannot store block colors. */}
       <SideMenuController
         sideMenu={(props) => (
-          <SideMenu
-            {...props}
-            dragHandleMenu={() => (
-              <DragHandleMenu>
-                <RemoveBlockItem>Delete</RemoveBlockItem>
-                <BlockActionsItem onBlockMenu={onBlockMenu} />
-              </DragHandleMenu>
-            )}
-          />
+          <SideMenu {...props}>
+            <AddBlockButton />
+            <HandleButton onBlockMenu={onBlockMenu} />
+          </SideMenu>
         )}
       />
       <SuggestionMenuController
@@ -235,7 +282,9 @@ export function RichBlock({ block }: { block: Block }) {
 
   return (
     <Editor
+      key={String(block.render_as === 'deflist')} // another format: a new editor
       markdown={block.content}
+      definitions={block.render_as === 'deflist'}
       onChange={(md) => scheduleRichSave(id, md)}
       onCaret={(line, col, q) => setCaret({ block: id, line, col }, q ? textRange(id, q) : null)}
       actions={actions}
