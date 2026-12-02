@@ -186,8 +186,10 @@
   > .bn-block-outer .bn-block-content { padding-block: 2px; }
   > .bn-block-outer > .bn-block > [data-content-type="heading"] { margin: 0; --level: 14px; }
   > .bn-block-outer > .bn-block > [data-content-type="heading"] .bn-inline-content { font-size: 14px; font-weight: 400; color: var(--color-muted-foreground); }
-  /* The room that the table keeps below it for its add-row button. */
-  > .bn-block-outer:has(> .bn-block > [data-content-type="table"]) { margin-bottom: -46px; }
+  /* Rows below the table are headings: no add-row band under the table, so nothing covers the next row.
+     Its row menu still inserts rows. */
+  .tableWrapper { padding-bottom: 0 !important; }
+  .table-add { display: none; }
 }
 
 /* Row and column handles of rich tables (TableHandle.tsx): a small pill on the table's edge. */

@@ -209,6 +209,7 @@ function Header() {
                 <DropdownMenuLabel>Document</DropdownMenuLabel>
                 <DropdownMenuCheckboxItem checked={docTablesFit()} onCheckedChange={setDocTablesFit}>Wrap all tables to fit</DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem checked={S.D!.watch_code} onCheckedChange={setWatchCode}>Rebuild the graph when code changes</DropdownMenuCheckboxItem>
+                <DropdownMenuItem id="rebuild-graph" onClick={rebuildGraph}>Rebuild the graph now</DropdownMenuItem>
               </DropdownMenuGroup>
             </>
           )}
@@ -232,6 +233,11 @@ function Header() {
       </DropdownMenu>
     </header>
   );
+}
+
+async function rebuildGraph() {
+  toast('Rebuilding the code graph…');
+  await call<string>('rebuild_graph').then(toast, (e) => toast(`The graph could not be rebuilt. ${e}`, 7000));
 }
 
 async function setWatchCode(on: boolean) {

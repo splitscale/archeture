@@ -357,6 +357,13 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(json!(d.id))
         }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
+        // Rebuilds the code graph now, from the Settings menu.
+        "rebuild_graph" => {
+            let root = app.project()?;
+            let sum = crate::graph::rebuild(&root, &root.join(".archeture/graph")).map_err(e)?;
+            *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
+            Ok(json!(sum.to_string()))
+        }
         // Turns the worker that rebuilds the graph on code changes on or off, for this project.
         "set_watch_code" => {
             let root = app.project()?;
