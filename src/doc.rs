@@ -726,7 +726,8 @@ impl Doc {
     pub fn issue_line(&self, i: &Issue) -> String {
         let s = self.section(&i.section).map(|s| format!("Section {} {}", s.num, s.title)).unwrap_or_default();
         let b = i.block.as_deref().map(|b| format!(" ({b})")).unwrap_or_default();
-        format!("{}: {s}{b}: {}", i.level, i.text)
+        let f = i.field.map(|f| format!("{f}: ")).unwrap_or_default();
+        format!("{}: {s}{b}: {f}{}", i.level, i.text)
     }
 
     pub fn blocks(&self, s: &Section) -> Result<Vec<Block>> {
