@@ -82,7 +82,7 @@ To use Codex instead of Claude Code, see [Agent](#agent).
 - The footer counts what `archeture validate` found. Each issue shows under its block, with **Fix with agent**, **Fix manually** and **Ignore**.
 - When only you can decide something, the agent asks in the chat with choices.
 - The document has an outline with the status of each section (empty, draft or stale). Text blocks edit in place with a formatting toolbar and a `/` menu, and changes save as you type.
-- Tables have row and column handles to sort, move, insert and delete. A wide table overflows to the right, or you can wrap it to fit.
+- Tables have row and column handles to sort, move, insert and delete. A wide table wraps to fit, or you can let it overflow to the right.
 - Diagrams are Mermaid. Each one has a toolbar to edit the source, ask the agent to update or explain it, or view it full screen with pan and zoom.
 - Select text or a block to ask the agent about it, comment on it, highlight it or turn it into another block type. Comment threads stay level with the line they quote, and the agent can answer them.
 - The agent chat shows each step in words and the reply as it is written. You can mention project files with `@`, queue the next message while the agent works, and reopen old chats from the history.
