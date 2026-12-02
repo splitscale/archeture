@@ -6,6 +6,7 @@ import {
   S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
   resolveConflict, rich, selectBlock, setCaret, startEdit, tableFits, update,
 } from './state';
+import { BlockIssues } from './Issues';
 import { RichBlock, useLiveBlock } from './RichEditor';
 import { IconButton } from './IconButton';
 import { useMermaid } from './mermaid';
@@ -135,7 +136,7 @@ export function Outline() {
 function viewpoints(): Record<string, { vp: string; concerns: string }> {
   const s3 = S.D!.sections.find((s) => s.num === '3');
   const out: Record<string, { vp: string; concerns: string }> = {};
-  if (!s3) return out;
+  if (!s3 || S.D!.doc?.kind !== 'sad') return out;
   const rows = s3.blocks.map((b) => b.content).join('\n').split('\n')
     .filter((l) => l.trim().startsWith('|') && !l.includes('---'))
     .map((l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
@@ -150,6 +151,7 @@ const Note = ({ children }: { children: React.ReactNode }) => <div className="vi
 
 export function Doc() {
   const vps = viewpoints();
+  const sad = S.D!.doc?.kind === 'sad';
   // How far a wide table may overflow to the right: to the edge of the window. Wider ones scroll inside.
   const article = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -162,9 +164,9 @@ export function Doc() {
     return () => ro.disconnect();
   }, []);
   return (
-    <main className="w-full max-w-[860px] min-w-0 px-10 pt-6 pb-20 pl-20">
+    <main className="w-[860px] max-w-full min-w-0 px-10 pt-6 pb-20 pl-20">
       <article ref={article} id="doc" className="relative max-w-[760px]">
-        <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold">Software Architecture Document</h1>
+        <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold">{S.D!.doc!.title}</h1>
         {S.D!.sections.map((s) => {
           const vp = vps[`${s.num} ${s.title}`];
           const sub = s.num.includes('.');
@@ -176,8 +178,8 @@ export function Doc() {
                 </div>
               )}
               {vp && <Note>Viewpoint: {vp.vp} · concerns framed: {vp.concerns}</Note>}
-              {s.num === '4' && <Note>One view for each viewpoint (IEEE 1016 design viewpoints)</Note>}
-              {s.num === '7' && <Note>Viewpoint: Security · method: STRIDE per element</Note>}
+              {sad && s.num === '4' && <Note>One view for each viewpoint (IEEE 1016 design viewpoints)</Note>}
+              {sad && s.num === '7' && <Note>Viewpoint: Security · method: STRIDE per element</Note>}
               {s.blocks.map((b) => <Block key={b.id} b={b} />)}
             </div>
           );
@@ -258,6 +260,7 @@ function Block({ b }: { b: BlockData }) {
         ) : (
           <SourceBody b={b} selected={selected} />
         )}
+        <BlockIssues id={b.id} />
         {conflict && <ConflictBar id={b.id} fresh={conflict.fresh} />}
       </div>
       {S.composer?.block === b.id && <Composer />}

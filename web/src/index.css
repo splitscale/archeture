@@ -121,7 +121,7 @@
   .rt-matrix td:first-child { @apply text-left; }
   .rt-keyvalue table, .rt-keyvalue td, .rt-keyvalue th { @apply border-0 bg-transparent py-0.5 pr-4 pl-0; }
   .rt-keyvalue thead { @apply hidden; }
-  .rt-keyvalue td:first-child { @apply w-[130px] text-muted-foreground; }
+  .rt-keyvalue td:first-child { @apply w-[150px] text-muted-foreground; }
   .render-error { @apply text-[13px] text-danger; }
 
   .md > :first-child { @apply mt-0; }
@@ -170,7 +170,7 @@
    Unlayered with !important, because BlockNote's table styles are unlayered and more specific. */
 .rich.rt-keyvalue .bn-editor table tr:has(th) { display: none; }
 .rich.rt-keyvalue .bn-editor td { border: 0 !important; background: transparent !important; padding: 2px 16px 2px 0 !important; }
-.rich.rt-keyvalue .bn-editor td:first-child { width: 130px; color: var(--color-muted-foreground); }
+.rich.rt-keyvalue .bn-editor td:first-child { width: 150px; color: var(--color-muted-foreground); }
 
 /* Row and column handles of rich tables (TableHandle.tsx): a small pill on the table's edge. */
 .bn-container .bn-table-handle {

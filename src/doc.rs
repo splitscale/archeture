@@ -1,4 +1,5 @@
-//! Document model and block store in `.archeture/`.
+//! Document model and block store: `.archeture/docs/<id>/doc.json` and `blocks/`.
+//! One project holds any number of documents. They share the code graph and the configuration.
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -24,10 +25,40 @@ pub struct Section {
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct DocFile {
+    #[serde(default = "default_kind")]
+    pub kind: String,
+    /// The user's title. Empty means the name of the kind.
+    #[serde(default)]
+    pub title: String,
+    /// IDs of documents that this one can cite.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
+    /// Issues that the user ignores, by their key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
     pub sections: Vec<Section>,
     /// IDs of deleted blocks. New blocks never reuse them.
     #[serde(default)]
     pub deleted: Vec<String>,
+}
+
+fn default_kind() -> String {
+    "sad".into()
+}
+
+/// Something that `validate` found.
+#[derive(Serialize, Clone, Debug)]
+pub struct Issue {
+    /// Stays the same while the issue exists: "<block or section>:<rule>".
+    pub key: String,
+    pub level: &'static str, // "error" or "warning"
+    /// Section ID, and the block when the issue is about one block.
+    pub section: String,
+    pub block: Option<String>,
+    /// The field of the block, for a test case.
+    pub field: Option<&'static str>,
+    pub text: String,
+    pub ignored: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -50,127 +81,249 @@ pub struct Block {
 }
 
 pub struct Doc {
+    /// `.archeture/`
+    pub root: PathBuf,
+    pub id: String,
+    /// `.archeture/docs/<id>/`
     pub dir: PathBuf,
     pub file: DocFile,
 }
 
-/// (num, title, render types of its blocks). An empty list means a heading with no block.
-const OUTLINE: &[(&str, &str, &[&str])] = &[
-    ("", "Metadata", &["keyvalue"]),
-    ("1", "Introduction", &[]),
-    ("1.1", "Purpose", &["prose"]),
-    ("1.2", "Scope", &["prose"]),
-    (
-        "1.3",
-        "Definitions, acronyms and abbreviations",
-        &["table"],
-    ),
-    ("1.4", "References", &["prose"]),
-    ("2", "Stakeholders and concerns", &["table"]),
-    ("3", "Architecture viewpoints", &["table"]),
-    ("4", "Architecture views", &[]),
-    ("4.1", "Context view", &["diagram", "deflist"]),
-    ("4.2", "Composition view", &["diagram", "deflist"]),
-    ("4.3", "Logical view", &["diagram", "deflist"]),
-    ("4.4", "Dependency view", &["diagram", "deflist"]),
-    ("4.5", "Information view", &["diagram", "deflist"]),
-    ("4.6", "Interface view", &["table", "code"]),
-    ("4.7", "Interaction view", &["sequence", "deflist"]),
-    ("4.8", "State dynamics view", &["diagram", "deflist"]),
-    ("4.9", "Resource view", &["diagram", "deflist"]),
-    ("5", "Correspondences between views", &["matrix"]),
-    ("6", "Architecture decisions and rationale", &["adr"]),
-    ("7", "Threat model", &[]),
-    ("7.1", "Assets and trust boundaries", &["diagram", "deflist", "table"]),
-    ("7.2", "STRIDE analysis", &["matrix"]),
-    ("7.3", "Threats and mitigations", &["table"]),
-    ("8", "Known issues and risks", &["rows"]),
-    ("A", "Appendix: traceability to requirements", &["table"]),
-];
+/// `.archeture/` in `start` or a parent folder. Moves the single document of v0.2 to `docs/sad/`.
+pub fn find_root(start: &Path) -> Result<PathBuf> {
+    let mut p = Some(start);
+    while let Some(d) = p {
+        let root = d.join(".archeture");
+        if root.join("doc.json").exists() {
+            migrate(&root)?;
+        }
+        if root.join("docs").is_dir() {
+            return Ok(root);
+        }
+        p = d.parent();
+    }
+    bail!("No .archeture/ found. Run `archeture init` in the project folder.")
+}
 
-/// IEEE 1016 viewpoints, one row for each §4 view.
-const VIEWPOINTS: &str = "\
-| Viewpoint | Concerns framed | Model kinds | View |
-| --- | --- | --- | --- |
-| Context | System boundary, actors, external services | Context diagram | 4.1 Context view |
-| Composition | Parts of the system and what each part does | Component diagram | 4.2 Composition view |
-| Logical | Classes, interfaces and their relations | UML class diagram | 4.3 Logical view |
-| Dependency | Module and package dependencies | Dependency graph | 4.4 Dependency view |
-| Information | Data entities, stores and data flow | Entity-relationship diagram | 4.5 Information view |
-| Interface | Public APIs and their contracts | Interface table, code | 4.6 Interface view |
-| Interaction | Runtime calls and messages between parts | Sequence diagram | 4.7 Interaction view |
-| State dynamics | States and transitions of key entities | State machine diagram | 4.8 State dynamics view |
-| Resource | Runtime resources, deployment and limits | Deployment diagram | 4.9 Resource view |
-";
+/// doc.json moves last, so an interrupted move continues the next time.
+fn migrate(root: &Path) -> Result<()> {
+    let to = root.join("docs/sad");
+    if to.join("doc.json").exists() {
+        bail!("{} and {} both exist. Remove one of them.", root.join("doc.json").display(), to.join("doc.json").display());
+    }
+    fs::create_dir_all(&to)?;
+    if root.join("blocks").exists() {
+        fs::rename(root.join("blocks"), to.join("blocks"))?;
+    }
+    fs::rename(root.join("doc.json"), to.join("doc.json"))?;
+    Ok(())
+}
+
+/// IDs of the documents, by title.
+pub fn list(root: &Path) -> Vec<Doc> {
+    let mut out: Vec<Doc> = fs::read_dir(root.join("docs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Doc::load(root, e.file_name().to_str()?).ok())
+        .collect();
+    out.sort_by_key(|d| (d.kind().id.clone(), d.title().to_lowercase()));
+    out
+}
+
+/// A folder name from a title.
+pub fn slug(title: &str) -> String {
+    let s: String = title
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let s: Vec<&str> = s.split('-').filter(|p| !p.is_empty()).collect();
+    if s.is_empty() { "untitled".into() } else { s.join("-") }
+}
+
+/// Refuses an empty title, and one that another document of the project has.
+fn check_title(root: &Path, title: &str, own: Option<&str>) -> Result<String> {
+    let t = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.is_empty() {
+        bail!("Give the document a title.");
+    }
+    if list(root)
+        .iter()
+        .any(|d| Some(d.id.as_str()) != own && d.title().to_lowercase() == t.to_lowercase())
+    {
+        bail!("This project already has a document with the title {t}.");
+    }
+    Ok(t)
+}
+
+/// A new folder for a document with this title.
+fn new_dir(root: &Path, title: &str) -> (String, PathBuf) {
+    let base = slug(title);
+    let mut id = base.clone();
+    let mut n = 2;
+    while root.join("docs").join(&id).exists() {
+        id = format!("{base}-{n}");
+        n += 1;
+    }
+    let dir = root.join("docs").join(&id);
+    (id, dir)
+}
 
 impl Doc {
-    /// Finds `.archeture/` in `start` or a parent folder.
-    pub fn open(start: &Path) -> Result<Doc> {
-        let mut p = Some(start);
-        while let Some(d) = p {
-            let dir = d.join(".archeture");
-            if dir.join("doc.json").exists() {
-                let file = serde_json::from_str(&fs::read_to_string(dir.join("doc.json"))?)
-                    .context("doc.json is not valid")?;
-                return Ok(Doc { dir, file });
-            }
-            p = d.parent();
+    /// The document `id` of the project at `start` or above it. With no ID, the only document.
+    pub fn open(start: &Path, id: Option<&str>) -> Result<Doc> {
+        let root = find_root(start)?;
+        if let Some(id) = id {
+            return Doc::load(&root, id);
         }
-        bail!("No .archeture/ found. Run `archeture init` in the project folder.")
+        let mut docs = list(&root);
+        match docs.len() {
+            1 => Ok(docs.remove(0)),
+            0 => bail!("This project has no document. Run `archeture new <kind>`."),
+            _ => bail!(
+                "This project has {} documents. Give one with --doc: {}.",
+                docs.len(),
+                docs.iter().map(|d| d.id.as_str()).collect::<Vec<_>>().join(", ")
+            ),
+        }
+    }
+
+    fn load(root: &Path, id: &str) -> Result<Doc> {
+        // The ID is a folder name.
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            bail!("Document ID {id} is not valid.");
+        }
+        let dir = root.join("docs").join(id);
+        let raw = fs::read_to_string(dir.join("doc.json"))
+            .with_context(|| format!("Document {id} does not exist."))?;
+        let file: DocFile = serde_json::from_str(&raw).context("doc.json is not valid")?;
+        crate::kinds::get(&file.kind)?;
+        Ok(Doc { root: root.to_path_buf(), id: id.into(), dir, file })
+    }
+
+    pub fn kind(&self) -> &'static crate::kinds::Kind {
+        crate::kinds::get(&self.file.kind).expect("load checks the kind")
+    }
+
+    pub fn title(&self) -> &str {
+        if self.file.title.is_empty() { &self.kind().name } else { &self.file.title }
+    }
+
+    /// When the document last changed, as Unix time.
+    pub fn changed(&self) -> u64 {
+        fs::read_dir(self.dir.join("blocks"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|f| f.path())
+            .chain([self.dir.join("doc.json")])
+            .filter_map(|p| fs::metadata(p).ok()?.modified().ok())
+            .max()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs())
     }
 
     pub fn project_root(&self) -> &Path {
-        self.dir.parent().unwrap()
+        self.root.parent().unwrap()
     }
 
     pub fn graph_path(&self) -> PathBuf {
-        self.dir.join("graph/graph.json")
+        self.root.join("graph/graph.json")
     }
 
-    /// Creates `.archeture/` with the default SAD outline. `meta` fills the metadata block.
-    pub fn init(root: &Path, meta: &[(String, String)]) -> Result<Doc> {
-        let dir = root.join(".archeture");
-        if dir.join("doc.json").exists() {
-            bail!("{} already exists.", dir.display());
+    /// Adds a document of `kind` to the project in `project`, with the kind's outline.
+    /// `meta` fills the metadata block.
+    pub fn create(
+        project: &Path,
+        kind: &str,
+        title: &str,
+        links: &[String],
+        meta: &[(String, String)],
+    ) -> Result<Doc> {
+        let kind = crate::kinds::creatable(kind)?;
+        let root = project.join(".archeture");
+        let title = check_title(&root, if title.trim().is_empty() { &kind.name } else { title }, None)?;
+        for l in links {
+            Doc::load(&root, l)?;
         }
+        fs::create_dir_all(root.join("docs"))?;
+        if !root.join("config.toml").exists() {
+            atomic_write(
+                &root.join("config.toml"),
+                "# Agent CLI that archeture starts for a chat: \"claude\" or \"codex\".\nagent = \"claude\"\n",
+            )?;
+        }
+        if !root.join(".gitignore").exists() {
+            fs::write(root.join(".gitignore"), "export/\n")?;
+        }
+        let (id, dir) = new_dir(&root, &title);
         fs::create_dir_all(dir.join("blocks"))?;
-        atomic_write(
-            &dir.join("config.toml"),
-            "# Agent CLI that archeture starts for a chat: \"claude\" or \"codex\".\nagent = \"claude\"\n",
-        )?;
         let mut doc = Doc {
+            root,
+            id,
             dir,
-            file: DocFile::default(),
+            file: DocFile { kind: kind.id.clone(), title, links: links.to_vec(), ..DocFile::default() },
         };
-        for (num, title, types) in OUTLINE {
-            let id = if num.is_empty() {
-                "meta".to_string()
-            } else {
-                format!("s{num}")
-            };
+        for ks in &kind.sections {
+            let id = if ks.num.is_empty() { "meta".to_string() } else { format!("s{}", ks.num) };
             doc.file.sections.push(Section {
                 id: id.clone(),
-                num: num.to_string(),
-                title: title.to_string(),
-                required: !types.is_empty(),
+                num: ks.num.clone(),
+                title: ks.title.clone(),
+                required: !ks.blocks.is_empty(),
                 blocks: vec![],
             });
-            for t in *types {
-                let content = match (*num, *t) {
-                    ("", _) => kv_table(meta),
-                    ("3", _) => VIEWPOINTS.to_string(),
-                    _ => String::new(),
-                };
-                let origin = if content.is_empty() {
-                    "agent"
+            for t in &ks.blocks {
+                let content = if ks.num.is_empty() {
+                    kv_table(meta)
                 } else {
-                    "generated:init"
+                    kind.init.get(&ks.num).cloned().unwrap_or_default()
                 };
+                let origin = if content.is_empty() { "agent" } else { "generated:init" };
                 doc.new_block(&id, t, content, origin)?;
             }
         }
         doc.save()?;
         Ok(doc)
+    }
+
+    /// Changes the title. The folder keeps its name, so links into the document stay valid.
+    pub fn rename(&mut self, title: &str) -> Result<()> {
+        self.file.title = check_title(&self.root, title, Some(&self.id))?;
+        self.save()
+    }
+
+    /// A copy of the whole document with a title of its own.
+    pub fn copy(&self) -> Result<Doc> {
+        let titles: Vec<String> = list(&self.root).iter().map(|d| d.title().to_lowercase()).collect();
+        let mut title = format!("{} copy", self.title());
+        let mut n = 2;
+        while titles.contains(&title.to_lowercase()) {
+            title = format!("{} copy {n}", self.title());
+            n += 1;
+        }
+        let (id, dir) = new_dir(&self.root, &title);
+        fs::create_dir_all(dir.join("blocks"))?;
+        for f in fs::read_dir(self.dir.join("blocks"))? {
+            let f = f?;
+            fs::copy(f.path(), dir.join("blocks").join(f.file_name()))?;
+        }
+        let raw = serde_json::to_string(&self.file)?;
+        let mut file: DocFile = serde_json::from_str(&raw)?;
+        file.title = title;
+        let doc = Doc { root: self.root.clone(), id, dir, file };
+        doc.save()?;
+        Ok(doc)
+    }
+
+    /// Ignores an issue, or shows it again.
+    pub fn ignore(&mut self, key: &str, ignored: bool) -> Result<()> {
+        self.file.ignored.retain(|k| k != key);
+        if ignored {
+            self.file.ignored.push(key.into());
+        }
+        self.save()
     }
 
     pub fn save(&self) -> Result<()> {
@@ -448,7 +601,7 @@ impl Doc {
             .find_map(|l| key_value(l, "Project"))
             .map(|v| v.trim_end_matches(" |").to_string())
             .unwrap_or_default();
-        md += &format!("# Software Architecture Document: {project}\n\n");
+        md += &format!("# {}: {project}\n\n", self.title());
         for s in &self.file.sections {
             let level = if s.num.is_empty() {
                 2
@@ -482,61 +635,139 @@ impl Doc {
         Ok(md)
     }
 
-    /// Finds views without a viewpoint, stale cites, empty required sections and broken diagrams.
-    pub fn validate(&self, graph_ids: &HashSet<String>) -> Result<Vec<String>> {
-        let mut issues = vec![];
-        let viewpoints = self
-            .section("3")?
-            .blocks
-            .iter()
-            .map(|id| self.block(id).map(|b| b.content))
-            .collect::<Result<String>>()?;
+    /// Finds stale cites, empty required sections, broken diagrams, and what the kind's own rules say.
+    pub fn validate(&self, graph_ids: &HashSet<String>) -> Result<Vec<Issue>> {
+        let mut out = vec![];
+        let mut add = |level, s: &Section, b: Option<&Block>, rule: &str, field, text: String| {
+            let key = format!("{}:{rule}", b.map_or(&s.id, |b| &b.id));
+            out.push(Issue {
+                ignored: self.file.ignored.contains(&key),
+                key,
+                level,
+                section: s.id.clone(),
+                block: b.map(|b| b.id.clone()),
+                field,
+                text,
+            });
+        };
+        let sad = self.file.kind == "sad";
+        let viewpoints = if sad { self.section_text("3")? } else { String::new() };
         for s in &self.file.sections {
-            if s.num.starts_with("4.") && !viewpoints.contains(&format!("{} {}", s.num, s.title)) {
-                issues.push(format!(
-                    "§{} {}: no viewpoint in §3 names this view.",
-                    s.num, s.title
-                ));
+            if sad && s.num.starts_with("4.") && !viewpoints.contains(&format!("{} {}", s.num, s.title)) {
+                add("warning", s, None, "viewpoint", None, "No viewpoint in Section 3 names this view.".into());
             }
-            let blocks: Vec<Block> = s
-                .blocks
-                .iter()
-                .map(|id| self.block(id))
-                .collect::<Result<_>>()?;
+            let blocks = self.blocks(s)?;
             if s.required && blocks.iter().all(|b| b.content.trim().is_empty()) {
-                issues.push(format!(
-                    "§{} {}: required section is empty.",
-                    s.num, s.title
-                ));
+                add("warning", s, None, "empty", None, "The required section is empty.".into());
             }
             for b in &blocks {
                 for c in b.cites.iter().filter(|c| !graph_ids.contains(*c)) {
-                    issues.push(format!(
-                        "{} (§{}): cite {c} is not in the graph.",
-                        b.id, s.num
-                    ));
+                    add("warning", s, Some(b), &format!("cite-{c}"), None, format!("The cite {c} is not in the graph."));
                 }
-                if matches!(b.render_as.as_str(), "diagram" | "sequence")
-                    && !b.content.trim().is_empty()
-                    && let Err(e) = crate::graph::check_mermaid(&b.content)
-                {
-                    issues.push(format!("{} (§{}): {e}", b.id, s.num));
+                if !matches!(b.render_as.as_str(), "diagram" | "sequence") || b.content.trim().is_empty() {
+                    continue;
                 }
-                if matches!(b.render_as.as_str(), "diagram" | "sequence")
-                    && !b.content.trim().is_empty()
-                    && self
-                        .discussion(&b.id)
-                        .is_none_or(|d| d.content.trim().is_empty())
-                {
-                    issues.push(format!(
-                        "{} (§{}): the diagram has no discussion below it.",
-                        b.id, s.num
-                    ));
+                if let Err(e) = crate::graph::check_mermaid(&b.content) {
+                    add("error", s, Some(b), "diagram", None, e.to_string());
+                }
+                if self.discussion(&b.id).is_none_or(|d| d.content.trim().is_empty()) {
+                    add("warning", s, Some(b), "discussion", None, "The diagram has no discussion below it.".into());
                 }
             }
         }
-        Ok(issues)
+        if self.file.kind == "test-spec" {
+            let s = self.section("5")?;
+            let mut seen = HashSet::new();
+            let mut traced = String::new();
+            for b in self.blocks(s)?.iter().filter(|b| !b.content.trim().is_empty()) {
+                let get = |k| field(&b.content, k);
+                let id = get("ID");
+                if id.is_empty() {
+                    add("error", s, Some(b), "id", Some("ID"), "No ID".into());
+                } else if !seen.insert(id.clone()) {
+                    add("error", s, Some(b), "id", Some("ID"), format!("Another case has the ID {id}"));
+                }
+                if get("Expected result").is_empty() {
+                    add("error", s, Some(b), "expected", Some("Expected result"), "No expected result".into());
+                }
+                let t = get("Traces to");
+                if t.is_empty() {
+                    add("error", s, Some(b), "trace", Some("Traces to"), "Traces to nothing".into());
+                } else if !t.contains(" ln ") {
+                    add("warning", s, Some(b), "location", Some("Traces to"), "No code location".into());
+                }
+                traced += &format!("{} {t} ", get("Objective"));
+            }
+            let s = self.section("4")?;
+            for b in self.blocks(s)? {
+                for id in first_column(&b.content).iter().filter(|c| c.starts_with("COND-")) {
+                    if !words(&traced).contains(&id.as_str()) {
+                        add("warning", s, Some(&b), &format!("case-{id}"), None, format!("No test case for {id}"));
+                    }
+                }
+            }
+            let s = self.section("6")?;
+            for b in self.blocks(s)? {
+                for id in words(&b.content).into_iter().filter(|w| is_case_id(w) && !seen.contains(*w)) {
+                    add("error", s, Some(&b), &format!("procedure-{id}"), None, format!("{id} is not a test case"));
+                }
+            }
+        }
+        Ok(out)
     }
+
+    /// The issue as one line of text.
+    pub fn issue_line(&self, i: &Issue) -> String {
+        let s = self.section(&i.section).map(|s| format!("Section {} {}", s.num, s.title)).unwrap_or_default();
+        let b = i.block.as_deref().map(|b| format!(" ({b})")).unwrap_or_default();
+        format!("{}: {s}{b}: {}", i.level, i.text)
+    }
+
+    pub fn blocks(&self, s: &Section) -> Result<Vec<Block>> {
+        s.blocks.iter().map(|id| self.block(id)).collect()
+    }
+
+    pub fn section_text(&self, id: &str) -> Result<String> {
+        Ok(self.blocks(self.section(id)?)?.into_iter().map(|b| b.content).collect())
+    }
+}
+
+/// The value of a row in a key-value table, or nothing.
+pub fn field(md: &str, key: &str) -> String {
+    let v = md.lines().find_map(|l| key_value(l, key)).unwrap_or("").replace("\\|", "|");
+    // A value that is code as a whole, for example an ID.
+    match v.strip_prefix('`').and_then(|x| x.strip_suffix('`')) {
+        Some(x) if !x.contains('`') => x.to_string(),
+        _ => v,
+    }
+}
+
+/// Words of a Markdown text: letters, digits and hyphens.
+pub fn words(md: &str) -> Vec<&str> {
+    md.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').filter(|w| !w.is_empty()).collect()
+}
+
+pub fn is_case_id(w: &str) -> bool {
+    w.strip_prefix("TC-").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// First cell of each row of the Markdown tables in `md`, without the header rows.
+pub fn first_column(md: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut body = false;
+    for l in md.lines() {
+        let Some(r) = l.trim().strip_prefix('|') else {
+            body = false;
+            continue;
+        };
+        let cell = r.split('|').next().unwrap_or("").trim();
+        if cell.len() >= 3 && cell.chars().all(|c| c == '-' || c == ':') {
+            body = true;
+        } else if body {
+            out.push(cell.trim_matches('`').to_string());
+        }
+    }
+    out
 }
 
 pub fn check_render_type(t: &str) -> Result<()> {
@@ -587,13 +818,12 @@ pub fn md_table(rows: &[Vec<String>]) -> String {
     out
 }
 
-fn kv_table(meta: &[(String, String)]) -> String {
+pub fn kv_table(meta: &[(String, String)]) -> String {
     let mut rows = vec![vec!["Key".to_string(), "Value".to_string()]];
     rows.extend(meta.iter().map(|(k, v)| vec![k.clone(), v.clone()]));
     md_table(&rows)
 }
 
-/// Writes to a temp file, then renames it over the target.
 /// The value of `key` in a row of a key-value table. Editors may pad the cells.
 pub fn key_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let row = line.trim().strip_prefix('|')?.strip_suffix('|')?;
@@ -601,6 +831,7 @@ pub fn key_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     (k.trim() == key).then_some(v.trim())
 }
 
+/// Writes to a temp file, then renames it over the target.
 pub fn atomic_write(path: &Path, s: &str) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, s)?;
@@ -617,7 +848,7 @@ mod tests {
             std::env::temp_dir().join(format!("archeture-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        Doc::init(&root, &[("Project".into(), "demo".into())]).unwrap()
+        Doc::create(&root, "sad", "", &[], &[("Project".into(), "demo".into())]).unwrap()
     }
 
     /// Phase 1 gate: the outline round-trips to Markdown.
@@ -632,7 +863,7 @@ mod tests {
         .unwrap();
         doc.create_section("4", "Deployment view", "diagram")
             .unwrap();
-        let doc = Doc::open(doc.project_root()).unwrap();
+        let doc = Doc::open(doc.project_root(), None).unwrap();
         let md = doc.export_md().unwrap();
         let heads: Vec<String> = md
             .lines()
@@ -656,7 +887,7 @@ mod tests {
         assert!(want.contains(&"4.10 Deployment view".to_string()));
         assert!(md.contains(&format!("<!-- {id} -->\nExplains the system.")));
         assert!(md.contains("| Project | demo |"));
-        let mut d2 = Doc::open(doc.project_root()).unwrap();
+        let mut d2 = Doc::open(doc.project_root(), None).unwrap();
         let gone = d2.block(&id).unwrap();
         let sec = d2.section(&gone.section).unwrap().blocks.clone();
         d2.delete(&id).unwrap();
@@ -692,5 +923,62 @@ mod tests {
             })
             .unwrap_err();
         assert!(err.to_string().contains("Current content:\na"));
+    }
+
+    #[test]
+    fn single_document_of_v02_moves_to_docs() {
+        let doc = tmp_doc("migrate");
+        let root = doc.root.clone();
+        fs::rename(doc.dir.join("doc.json"), root.join("doc.json")).unwrap();
+        fs::rename(doc.dir.join("blocks"), root.join("blocks")).unwrap();
+        fs::remove_dir_all(root.join("docs")).unwrap();
+        let d = Doc::open(doc.project_root(), None).unwrap();
+        assert_eq!((d.id.as_str(), d.title()), ("sad", "Software Architecture Document"));
+        assert!(d.block(&d.section("1.1").unwrap().blocks[0]).is_ok());
+        assert!(!root.join("doc.json").exists());
+    }
+
+    #[test]
+    fn documents_have_their_own_titles() {
+        let doc = tmp_doc("titles");
+        let p = doc.project_root().to_path_buf();
+        assert!(Doc::create(&p, "sad", "", &[], &[]).is_err());
+        assert!(Doc::create(&p, "srs", "", &[], &[]).is_err());
+        let mut web = Doc::create(&p, "sad", "Web app: architecture", &[], &[]).unwrap();
+        assert_eq!(web.id, "web-app-architecture");
+        assert!(web.rename(" software architecture DOCUMENT ").is_err());
+        web.rename("Front end").unwrap();
+        let web = Doc::open(&p, Some("web-app-architecture")).unwrap();
+        assert_eq!(web.title(), "Front end");
+        assert_eq!(web.copy().unwrap().title(), "Front end copy");
+        assert_eq!(web.copy().unwrap().title(), "Front end copy 2");
+        assert!(Doc::open(&p, None).is_err());
+        assert!(Doc::open(&p, Some("../x")).is_err());
+        assert!(Doc::create(&p, "test-spec", "", &["nope".into()], &[]).is_err());
+    }
+
+    #[test]
+    fn test_spec_rules() {
+        let doc = tmp_doc("cases");
+        let mut t = Doc::create(doc.project_root(), "test-spec", "", &[doc.id.clone()], &[]).unwrap();
+        let put = |t: &Doc, id: &str, md: &str| {
+            t.write(id, None, "user", |b| {
+                b.content = md.into();
+                Ok(())
+            })
+            .unwrap();
+        };
+        let first = |t: &Doc, s: &str| t.section(s).unwrap().blocks[0].clone();
+        put(&t, &first(&t, "4"), "| ID | Feature | Condition |\n| --- | --- | --- |\n| COND-001 | a | b |\n| COND-002 | a | c |\n");
+        put(&t, &first(&t, "5"), "| Key | Value |\n| --- | --- |\n| ID | `TC-001` |\n| Objective | COND-001 |\n| Traces to | [4.2](#sad/s4.2) |\n| Expected result |  |\n");
+        put(&t, &first(&t, "6"), "| ID | Cases |\n| --- | --- |\n| TP-001 | TC-001, TC-009 |\n");
+        let keys = |t: &Doc| -> Vec<String> {
+            let v = t.validate(&HashSet::new()).unwrap();
+            v.iter().filter(|i| i.block.is_some() && !i.ignored).map(|i| i.key.split(':').nth(1).unwrap().to_string()).collect()
+        };
+        assert_eq!(keys(&t), ["expected", "location", "case-COND-002", "procedure-TC-009"]);
+        t.ignore(&format!("{}:expected", first(&t, "5")), true).unwrap();
+        assert_eq!(keys(&t), ["location", "case-COND-002", "procedure-TC-009"]);
+        assert!(t.export_md().is_ok());
     }
 }

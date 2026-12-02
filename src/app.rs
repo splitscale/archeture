@@ -36,6 +36,8 @@ fn e(x: impl std::fmt::Display) -> String {
 
 struct Chat {
     title: String,
+    /// The document that the agent writes.
+    doc: String,
     handle: Option<agent::Handle>,
     agent_session: Option<String>,
     running: bool,
@@ -56,18 +58,30 @@ pub struct App {
 }
 
 impl App {
-    fn doc(&self) -> R<Doc> {
-        let start = self
-            .start
+    fn project(&self) -> R<PathBuf> {
+        self.start
             .lock()
             .unwrap()
             .clone()
-            .ok_or("No project is open.")?;
-        Doc::open(&start).map_err(e)
+            .ok_or("No project is open.".into())
+    }
+
+    /// The document that a request names.
+    fn doc(&self, a: &Value) -> R<Doc> {
+        self.doc_id(a["doc"].as_str().ok_or("No document is open.")?)
+    }
+
+    fn doc_id(&self, id: &str) -> R<Doc> {
+        Doc::open(&self.project()?, Some(id)).map_err(e)
     }
 
     fn local(&self) -> R<Local> {
-        Local::for_project(self.doc()?.project_root()).map_err(e)
+        Local::for_project(&self.project()?).map_err(e)
+    }
+
+    /// The agent CLI of the project.
+    fn agent(&self) -> String {
+        agent::configured(&self.project().unwrap_or_default().join(".archeture"))
     }
 
     fn graph(&self, doc: &Doc) -> R<Arc<Graph>> {
@@ -122,44 +136,44 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
     let s = |k| arg_str(a, k);
     let ok = |_: ()| Value::Null;
     match cmd {
-        "load" => load(app),
+        "load" => load(app, a),
         "get_block" => {
-            let doc = app.doc()?;
+            let doc = app.doc(a)?;
             app.block_json(&doc, &doc.block(&s("id")?).map_err(e)?)
         }
         "save_block" => {
             let content = s("content")?;
-            write_block(app, &s("id")?, arg_u64(a, "rev")?, |b| b.content = content)
+            write_block(app, a, &s("id")?, arg_u64(a, "rev")?, |b| b.content = content)
         }
         "turn_into" => {
             let render_as = s("render_as")?;
             crate::doc::check_render_type(&render_as).map_err(e)?;
-            write_block(app, &s("id")?, arg_u64(a, "rev")?, |b| b.render_as = render_as)
+            write_block(app, a, &s("id")?, arg_u64(a, "rev")?, |b| b.render_as = render_as)
         }
         "highlight_range" => {
             let (start, end) = (arg_u64(a, "start")? as usize, arg_u64(a, "end")? as usize);
-            write_block(app, &s("id")?, arg_u64(a, "rev")?, |b| {
+            write_block(app, a, &s("id")?, arg_u64(a, "rev")?, |b| {
                 b.content = highlight(&b.content, start, end)
             })
         }
-        "regenerate" => regenerate(app, &s("id")?),
+        "regenerate" => regenerate(app, a, &s("id")?),
         "insert_block" => Ok(json!(
-            app.doc()?
+            app.doc(a)?
                 .insert_after(&s("after")?, &s("render_as")?)
                 .map_err(e)?
                 .id
         )),
-        "duplicate_block" => Ok(json!(app.doc()?.duplicate(&s("id")?).map_err(e)?.id)),
-        "delete_block" => app.doc()?.delete(&s("id")?).map_err(e).map(ok),
+        "duplicate_block" => Ok(json!(app.doc(a)?.duplicate(&s("id")?).map_err(e)?.id)),
+        "delete_block" => app.doc(a)?.delete(&s("id")?).map_err(e).map(ok),
         "restore_block" => {
             let mut b: Block = serde_json::from_value(a["block"].clone()).map_err(e)?;
             b.content = a["block"]["content"].as_str().unwrap_or("").to_string();
-            let mut doc = app.doc()?;
+            let mut doc = app.doc(a)?;
             let b = doc.restore(b, a["before"].as_str()).map_err(e)?;
             app.block_json(&doc, &b)
         }
         "move_block" => app
-            .doc()?
+            .doc(a)?
             .move_block(&s("id")?, &s("section")?, a["before"].as_str())
             .map_err(e)
             .map(ok),
@@ -167,6 +181,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         "add_comment" => Ok(json!(
             app.local()?
                 .add_thread(
+                    &app.doc(a)?.id,
                     &s("block")?,
                     a["quote"].as_str().unwrap_or(""),
                     arg_opt_usize(a, "start"),
@@ -180,7 +195,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
                 .reply(&s("thread")?, "you", &s("text")?)
                 .map_err(e)?
         )),
-        "list_threads" => Ok(json!(app.local()?.threads().map_err(e)?)),
+        "list_threads" => Ok(json!(app.local()?.threads(&app.doc(a)?.id).map_err(e)?)),
         "resolve_comment" => {
             let l = app.local()?;
             let mut t = l.thread(&s("thread")?).map_err(e)?;
@@ -189,6 +204,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         }
         "chat_start" => chat_start(
             app,
+            &app.doc(a)?.id,
             a["title"].as_str().unwrap_or(""),
             &s("message")?,
             &a["ctx"],
@@ -197,7 +213,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         .map(Value::from),
         "chat_send" => send(app, &s("chat")?, &s("message")?, &a["ctx"], &agent::Opts::from(a), false).map(ok),
         "chat_compact" => {
-            if agent::configured(&app.doc()?.dir) != "claude" {
+            if app.agent() != "claude" {
                 return Err("Only Claude Code can compact a chat. Clear the context instead.".into());
             }
             send(app, &s("chat")?, "/compact", &Value::Null, &agent::Opts::from(a), true).map(ok)
@@ -220,7 +236,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         }
         "agent_status" => Ok(agent_status(app)),
         "agent_login" => {
-            let name = agent::configured(&app.doc()?.dir);
+            let name = app.agent();
             if let Some((h, _)) = app.login.lock().unwrap().take() {
                 agent::stop(&h);
             }
@@ -240,7 +256,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(Value::Null)
         }
         "agent_logout" => {
-            agent::logout(&agent::configured(&app.doc()?.dir)).map_err(e)?;
+            agent::logout(&app.agent()).map_err(e)?;
             let st = agent_status(app);
             app.emit("agent", st.clone());
             Ok(st)
@@ -290,6 +306,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
                 .and_then(|x| x["id"].as_str());
             app.chats.lock().unwrap().entry(id).or_insert_with(|| Chat {
                 title: title.into(),
+                doc: evs[0]["doc"].as_str().unwrap_or("sad").into(),
                 handle: None,
                 agent_session: session.map(String::from),
                 running: false,
@@ -299,28 +316,65 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         "chat_events" => Ok(json!(app.local()?.events(&s("chat")?))),
         "ask_agent_comment" => ask_agent_comment(app, &s("thread")?, a).map(Value::from),
         "export" => {
-            let doc = app.doc()?;
+            let doc = app.doc(a)?;
             crate::export_to(&doc, &s("kind")?, None)
                 .map(|p| json!(p.display().to_string()))
                 .map_err(e)
         }
         // The HTML export, for the browser to print.
-        "print_html" => crate::render::export_html(&app.doc()?).map(Value::from).map_err(e),
+        "print_html" => crate::render::export_html(&app.doc(a)?).map(Value::from).map_err(e),
+        "issues" => {
+            let doc = app.doc(a)?;
+            let ids = app.graph(&doc)?.ids();
+            doc.validate(&ids).map(|v| json!(v)).map_err(e)
+        }
+        "ignore_issue" => app
+            .doc(a)?
+            .ignore(&s("key")?, a["ignored"] == true)
+            .map_err(e)
+            .map(ok),
+        "new_doc" => {
+            let links: Vec<String> = serde_json::from_value(a["links"].clone()).unwrap_or_default();
+            let project = app.project()?;
+            let first = !project.join(".archeture").is_dir();
+            let doc = crate::new_document(&project, &s("kind")?, a["title"].as_str().unwrap_or(""), &links).map_err(e)?;
+            if first {
+                activate(app, &project).map_err(e)?;
+            }
+            app.emit("docs", Value::Null);
+            Ok(json!(doc.id))
+        }
+        "rename_doc" => {
+            app.doc_id(&s("id")?)?.rename(&s("title")?).map_err(e)?;
+            app.emit("docs", Value::Null);
+            Ok(Value::Null)
+        }
+        "copy_doc" => {
+            let d = app.doc_id(&s("id")?)?.copy().map_err(e)?;
+            app.emit("docs", Value::Null);
+            Ok(json!(d.id))
+        }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
         "list_files" => {
-            let doc = app.doc()?;
-            let files = crate::files::list(doc.project_root());
+            let files = crate::files::list(&app.project()?);
             Ok(json!(crate::files::complete(&files, a["query"].as_str().unwrap_or(""), 50)))
         }
-        "recent_projects" => Ok(json!(
-            crate::local::recent()
+        // Documents of the recent projects, last changed first.
+        "recent_docs" => {
+            let mut out: Vec<(u64, Value)> = crate::local::recent()
                 .iter()
-                .map(|p| json!({
-                    "path": p.display().to_string(),
-                    "name": p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                }))
-                .collect::<Vec<_>>()
-        )),
+                .filter_map(|p| crate::doc::find_root(p).ok())
+                .flat_map(|r| crate::doc::list(&r))
+                .map(|d| {
+                    let at = d.changed();
+                    let root = d.project_root();
+                    let folder = root.join(".archeture/docs").join(&d.id);
+                    (at, json!({"path": root.display().to_string(), "id": d.id, "tag": d.kind().tag, "title": d.title(), "folder": tilde(&folder), "at": at}))
+                })
+                .collect();
+            out.sort_by_key(|x| std::cmp::Reverse(x.0));
+            Ok(json!(out.into_iter().take(8).map(|x| x.1).collect::<Vec<_>>()))
+        }
         // The server runs on the user's computer, so it can show the desktop's folder dialog.
         // A page cannot: browser pickers never give it the folder's path.
         "pick_folder" => Ok(json!(
@@ -334,11 +388,33 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
     }
 }
 
-fn load(app: &Arc<App>) -> R<Value> {
-    if app.start.lock().unwrap().is_none() {
-        return Ok(json!({"no_project": true}));
-    }
-    let doc = app.doc()?;
+/// The documents of the project, and the one that the request names. Without a name: the one that
+/// changed last. `home` asks for the list only.
+fn load(app: &Arc<App>, a: &Value) -> R<Value> {
+    let kinds = json!(crate::kinds::all());
+    let Ok(project) = app.project() else {
+        return Ok(json!({"no_project": true, "kinds": kinds, "docs": []}));
+    };
+    let list = crate::doc::find_root(&project).map(|r| crate::doc::list(&r)).unwrap_or_default();
+    let docs: Vec<Value> = list
+        .iter()
+        .map(|d| {
+            let has = |s: &&crate::doc::Section| d.blocks(s).is_ok_and(|b| b.iter().any(|b| !b.content.trim().is_empty()));
+            let req = || d.file.sections.iter().filter(|s| s.required);
+            json!({"id": d.id, "kind": d.file.kind, "tag": d.kind().tag, "title": d.title(), "done": req().filter(has).count(), "total": req().count()})
+        })
+        .collect();
+    let base = json!({
+        "project": project.file_name().map(|n| n.to_string_lossy().into_owned()),
+        "path": project.display().to_string(), "path_display": tilde(&project), "docs": docs, "kinds": kinds,
+    });
+    let want = a["doc"].as_str();
+    let found = list.iter().find(|d| Some(d.id.as_str()) == want);
+    let Some(doc) = found.or_else(|| list.iter().max_by_key(|d| d.changed())).filter(|_| a["home"] != true) else {
+        let mut v = base;
+        v["no_doc"] = json!(true);
+        return Ok(v);
+    };
     let mut sections = vec![];
     for s in &doc.file.sections {
         let blocks = s
@@ -347,12 +423,12 @@ fn load(app: &Arc<App>) -> R<Value> {
             .map(|id| {
                 doc.block(id)
                     .map_err(e)
-                    .and_then(|b| app.block_json(&doc, &b))
+                    .and_then(|b| app.block_json(doc, &b))
             })
             .collect::<R<Vec<_>>>()?;
         sections.push(json!({"id": s.id, "num": s.num, "title": s.title, "blocks": blocks}));
     }
-    let agent = agent::configured(&doc.dir);
+    let agent = app.agent();
     let chats: Vec<Value> = app
         .chats
         .lock()
@@ -360,19 +436,19 @@ fn load(app: &Arc<App>) -> R<Value> {
         .iter()
         .map(|(id, c)| json!({"id": id, "title": c.title, "running": c.running}))
         .collect();
-    Ok(json!({
-        "project": doc.project_root().file_name().map(|n| n.to_string_lossy().into_owned()),
-        "path": doc.project_root().display().to_string(),
-        "path_display": tilde(doc.project_root()),
+    let mut v = json!({
+        "doc": {"id": doc.id, "kind": doc.file.kind, "title": doc.title(), "write": doc.kind().write},
         "agent": agent, "agent_name": agent::display_name(&agent), "limits": app.limits.lock().unwrap().clone(),
-        "sections": sections, "threads": app.local()?.threads().map_err(e)?, "chats": chats,
+        "sections": sections, "threads": app.local()?.threads(&doc.id).map_err(e)?, "chats": chats,
         "render_types": crate::doc::RENDER_TYPES,
-    }))
+    });
+    v.as_object_mut().unwrap().extend(base.as_object().unwrap().clone());
+    Ok(v)
 }
 
 /// A user edit with a rev check: fails when someone else wrote the block since `rev`.
-fn write_block(app: &Arc<App>, id: &str, rev: u64, f: impl FnOnce(&mut Block)) -> R<Value> {
-    let doc = app.doc()?;
+fn write_block(app: &Arc<App>, a: &Value, id: &str, rev: u64, f: impl FnOnce(&mut Block)) -> R<Value> {
+    let doc = app.doc(a)?;
     let b = doc
         .write(id, Some(rev), "user", |b| {
             f(b);
@@ -382,8 +458,8 @@ fn write_block(app: &Arc<App>, id: &str, rev: u64, f: impl FnOnce(&mut Block)) -
     app.block_json(&doc, &b)
 }
 
-fn regenerate(app: &Arc<App>, id: &str) -> R<Value> {
-    let doc = app.doc()?;
+fn regenerate(app: &Arc<App>, a: &Value, id: &str) -> R<Value> {
+    let doc = app.doc(a)?;
     let b = doc.block(id).map_err(e)?;
     let g = b
         .generator
@@ -400,9 +476,10 @@ fn regenerate(app: &Arc<App>, id: &str) -> R<Value> {
 
 /// Starts a chat run, or continues one. Events go to the session file and the browser.
 fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value, opts: &agent::Opts, compact: bool) -> R<()> {
-    let doc = app.doc()?;
+    let doc_id = app.chats.lock().unwrap().get(chat).map(|c| c.doc.clone()).ok_or("This chat is closed.")?;
+    let doc = app.doc_id(&doc_id)?;
     let local = app.local()?;
-    let agent_name = agent::configured(&doc.dir);
+    let agent_name = app.agent();
     let resume = {
         let mut chats = app.chats.lock().unwrap();
         let c = chats.get_mut(chat).ok_or("This chat is closed.")?;
@@ -426,7 +503,7 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value, opts: &agent::Op
     app.emit("chat", json!({"chat": chat, "ev": user}));
     let cmd = agent::command(
         &agent_name,
-        doc.project_root(),
+        &doc,
         &if compact { message.to_string() } else { agent::prompt(message, ctx) },
         resume.as_deref(),
         opts,
@@ -492,7 +569,7 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value, opts: &agent::Op
 
 /// The agent's account, its plan limits, and a login that waits, if any.
 fn agent_status(app: &Arc<App>) -> Value {
-    let name = app.doc().map(|d| agent::configured(&d.dir)).unwrap_or_else(|_| "claude".into());
+    let name = app.agent();
     let mut v = agent::account(&name);
     v["agent"] = json!(name);
     v["limits"] = app.limits.lock().unwrap().clone();
@@ -502,7 +579,7 @@ fn agent_status(app: &Arc<App>) -> Value {
     v
 }
 
-fn chat_start(app: &Arc<App>, title: &str, message: &str, ctx: &Value, opts: &Value) -> R<String> {
+fn chat_start(app: &Arc<App>, doc: &str, title: &str, message: &str, ctx: &Value, opts: &Value) -> R<String> {
     let id = format!("chat_{}", crate::local::rand_hex());
     let title = if title.trim().is_empty() {
         message.chars().take(40).collect()
@@ -510,12 +587,13 @@ fn chat_start(app: &Arc<App>, title: &str, message: &str, ctx: &Value, opts: &Va
         title.to_string()
     };
     app.local()?
-        .append_event(&id, &json!({"kind": "meta", "title": title}))
+        .append_event(&id, &json!({"kind": "meta", "title": title, "doc": doc}))
         .map_err(e)?;
     app.chats.lock().unwrap().insert(
         id.clone(),
         Chat {
             title,
+            doc: doc.into(),
             handle: None,
             agent_session: None,
             running: false,
@@ -536,7 +614,7 @@ fn ask_agent_comment(app: &Arc<App>, thread: &str, opts: &Value) -> R<String> {
         "Answer comment thread {} on block {} with reply_comment. Change the block if the comment asks for it.",
         t.id, t.block
     );
-    chat_start(app, &format!("Comment on {}", t.block), &msg, &ctx, opts)
+    chat_start(app, &t.doc, &format!("Comment on {}", t.block), &msg, &ctx, opts)
 }
 
 /// The path with the home folder written as ~, for display.
@@ -563,14 +641,13 @@ fn folder(path: &str) -> R<PathBuf> {
     Ok(dir)
 }
 
-/// Opens a project folder. Creates and indexes `.archeture/` first when the folder has none.
+/// Opens a project folder. A folder without documents opens with an empty list, and nothing is written to it.
 fn open_project(app: &Arc<App>, path: &str) -> R<String> {
     let dir = folder(path)?;
-    let doc = match Doc::open(&dir) {
-        Ok(d) => d,
-        Err(_) => crate::init_project(&dir).map_err(e)?.0,
+    let root = match crate::doc::find_root(&dir) {
+        Ok(r) => r.parent().unwrap().to_path_buf(),
+        Err(_) => dir,
     };
-    let root = doc.project_root().to_path_buf();
     activate(app, &root).map_err(e)?;
     Ok(root.display().to_string())
 }
@@ -579,16 +656,20 @@ fn open_project(app: &Arc<App>, path: &str) -> R<String> {
 fn activate(app: &Arc<App>, root: &Path) -> anyhow::Result<()> {
     *app.start.lock().unwrap() = Some(root.to_path_buf());
     *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
-    let doc = Doc::open(root)?;
+    let dir = root.join(".archeture");
+    if !dir.is_dir() {
+        *app.watcher.lock().unwrap() = None;
+        return Ok(());
+    }
     let local = Local::for_project(root)?;
-    *app.watcher.lock().unwrap() = Some(watch(app.clone(), &doc, &local)?);
+    *app.watcher.lock().unwrap() = Some(watch(app.clone(), &dir, &local)?);
     // The recent list is a convenience: a write error must not stop the project from opening.
     let _ = crate::local::add_recent(root);
     Ok(())
 }
 
 /// Pushes file changes to the browser: "block" (id), "outline" and "comments".
-fn watch(app: Arc<App>, doc: &Doc, local: &Local) -> notify::Result<notify::RecommendedWatcher> {
+fn watch(app: Arc<App>, dir: &Path, local: &Local) -> notify::Result<notify::RecommendedWatcher> {
     use notify::{RecursiveMode, Watcher};
     let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(ev) = res else { return };
@@ -619,7 +700,7 @@ fn watch(app: Arc<App>, doc: &Doc, local: &Local) -> notify::Result<notify::Reco
             }
         }
     })?;
-    w.watch(&doc.dir, RecursiveMode::Recursive)?;
+    w.watch(dir, RecursiveMode::Recursive)?;
     w.watch(&local.dir.join("comments"), RecursiveMode::NonRecursive)?;
     Ok(w)
 }
@@ -765,7 +846,7 @@ fn open_browser(url: &str) {
 
 /// Serves the app until Ctrl+C. `port` 0 picks a free port. `ui_url` points the browser at
 /// another server for the page (Vite in dev mode), which forwards /api here.
-pub fn open(start: PathBuf, port: u16, browser: bool, ui_url: Option<String>) -> anyhow::Result<()> {
+pub fn open(start: PathBuf, doc: Option<String>, port: u16, browser: bool, ui_url: Option<String>) -> anyhow::Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
     let port = listener.local_addr()?.port();
     let token = new_token();
@@ -779,11 +860,17 @@ pub fn open(start: PathBuf, port: u16, browser: bool, ui_url: Option<String>) ->
         login: Mutex::new(None),
     });
     // A folder without a document opens the start screen.
-    if let Ok(d) = Doc::open(&start) {
-        activate(&app, &d.project_root().to_path_buf())?;
+    if let Ok(root) = crate::doc::find_root(&start) {
+        activate(&app, root.parent().unwrap())?;
+        if let Some(id) = &doc {
+            Doc::open(&start, Some(id))?;
+        }
+    } else if let Some(id) = doc {
+        anyhow::bail!("Document {id} does not exist.");
     }
     let base = ui_url.unwrap_or_else(|| format!("http://127.0.0.1:{port}"));
-    let url = format!("{}/?token={token}", base.trim_end_matches('/'));
+    let doc = doc.map(|d| format!("&doc={d}")).unwrap_or_default();
+    let url = format!("{}/?token={token}{doc}", base.trim_end_matches('/'));
     println!("archeture is running at:\n\n  {url}\n\nPress Ctrl+C to stop.");
     if browser {
         open_browser(&url);

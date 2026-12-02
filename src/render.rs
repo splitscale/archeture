@@ -70,8 +70,9 @@ pre{background:#f6f6f6;padding:12px;overflow:auto}svg{max-width:100%;height:auto
 pub fn export_html(doc: &Doc) -> Result<String> {
     let name = project_name(doc)?;
     let mut h = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Software Architecture Document: {0}</title><style>{EXPORT_CSS}</style></head><body><h1>Software Architecture Document: {0}</h1>\n",
-        esc(&name)
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{1}: {0}</title><style>{EXPORT_CSS}</style></head><body><h1>{1}: {0}</h1>\n",
+        esc(&name),
+        esc(doc.title())
     );
     for s in &doc.file.sections {
         let level = if s.num.is_empty() {
@@ -164,6 +165,8 @@ fn typ<'a>(n: &'a AstNode<'a>, out: &mut String, base: usize) {
                 lit(c.literal.trim_end())
             )
         }
+        // A link to a section of this or another document: its text names the section.
+        NodeValue::Link(l) if l.url.starts_with('#') => *out += &kids(n, base),
         NodeValue::Link(l) => *out += &format!("#link({})[{}]", lit(&l.url), kids(n, base)),
         NodeValue::List(l) => {
             let items: Vec<String> = n
@@ -244,7 +247,7 @@ pub fn typst_source(doc: &Doc) -> Result<(String, Vec<SvgFile>)> {
     );
     t += &format!(
         "#align(center)[#v(4cm)#text(24pt, weight: \"bold\")[{}] \\\n#v(0.5em)#text(16pt)[{}]]\n#pagebreak()\n#outline(depth: 3)\n#pagebreak()\n",
-        ts("Software Architecture Document"),
+        ts(doc.title()),
         ts(&name)
     );
     for s in &doc.file.sections {

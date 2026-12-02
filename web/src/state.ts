@@ -1,7 +1,7 @@
 // App state as one external store (React's useSyncExternalStore pattern) plus the actions that change it.
 // Components read S during render; actions mutate S and call update(), which re-renders subscribers.
 import { useSyncExternalStore } from 'react';
-import type { Anchor, Block, Caret, Chat, Chip, Context, LoadResult, Menu, RenderType, Section, TextRange, Thread } from './types';
+import type { Anchor, Block, Caret, Chat, Chip, Context, LoadResult, Issue, Menu, RenderType, Section, TextRange, Thread } from './types';
 
 // The access token comes in the address that archeture prints (?token=...). Keep it for reloads
 // of this tab, and take it out of the address bar.
@@ -11,10 +11,20 @@ const token = (() => {
   if (t) {
     sessionStorage.setItem('archeture-token', t);
     url.searchParams.delete('token');
+    const doc = url.searchParams.get('doc'); // archeture open --doc
+    if (doc) sessionStorage.setItem('archeture-doc', doc);
+    url.searchParams.delete('doc');
     history.replaceState(null, '', url);
   }
   return t || sessionStorage.getItem('archeture-token') || '';
 })();
+
+// The document that this tab shows. Each request names it, so tabs can show different documents.
+let docId = sessionStorage.getItem('archeture-doc') ?? '';
+function setDocId(id: string) {
+  docId = id;
+  sessionStorage.setItem('archeture-doc', id);
+}
 
 /** Runs a backend command (src/app.rs). Rejects with the backend's error text. */
 export async function invoke<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -23,7 +33,7 @@ export async function invoke<T = unknown>(cmd: string, args: Record<string, unkn
     res = await fetch('/api/' + cmd, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Archeture-Token': token },
-      body: JSON.stringify(args),
+      body: JSON.stringify(docId ? { doc: docId, ...args } : args),
     });
   } catch {
     throw 'archeture is not running. Start it again with archeture open, then reload this page.';
@@ -58,6 +68,10 @@ export interface RichHandle {
 
 interface State {
   D: LoadResult | null;
+  /** The start screen, while a project is open. */
+  home: boolean;
+  issues: Issue[];
+  dialog: { kind: 'new' } | { kind: 'rename'; id: string } | null;
   ctx: Context;
   chips: Chip[];
   editing: string | null;
@@ -80,6 +94,9 @@ interface State {
 
 export const S: State = {
   D: null,
+  home: false,
+  issues: [],
+  dialog: null,
   ctx: { blocks: [], text: [], caret: null },
   chips: [],
   editing: null,
@@ -215,6 +232,7 @@ export function setBlock(nb: Block) {
   const s = sectionOf(nb.section);
   const i = s ? s.blocks.findIndex((x) => x.id === nb.id) : -1;
   if (s && i >= 0) s.blocks[i] = nb;
+  scheduleIssues();
 }
 export function blockName(id: string): string {
   const b = block(id);
@@ -226,11 +244,33 @@ export function blockName(id: string): string {
 
 export async function reload() {
   if (S.editing) { S.needReload = true; return; }
-  const d = await call<LoadResult>('load');
+  const d = await call<LoadResult>('load', { home: S.home });
+  if (d.doc && d.doc.id !== docId) setDocId(d.doc.id);
   S.D = d;
+  if (d.doc) scheduleIssues(0);
   for (const c of d.chats || []) if (!S.chats.has(c.id)) S.chats.set(c.id, { title: c.title, running: c.running, events: null });
   update();
 }
+let issueTimer: ReturnType<typeof setTimeout> | undefined;
+/** Validates the document again, after a short pause. */
+export function scheduleIssues(ms = 800) {
+  clearTimeout(issueTimer);
+  issueTimer = setTimeout(async () => {
+    const id = docId;
+    const list = await invoke<Issue[]>('issues').catch(() => null);
+    if (list && id === docId) { S.issues = list; update(); }
+  }, ms);
+}
+export async function ignoreIssue(key: string, ignored: boolean) {
+  await call('ignore_issue', { key, ignored });
+  scheduleIssues(0);
+}
+export function fixWithAgent(i: Issue) {
+  S.active = null;
+  const ctx = { blocks: i.block ? [i.block] : [], text: [], caret: null };
+  sendMessage(`Fix this issue${i.field ? ` in the field ${i.field}` : ''}: ${i.text}. Change only what it needs.`, ctx).catch(() => {});
+}
+
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 export function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(reload, 200); }
 
@@ -299,6 +339,18 @@ export async function saveNow() {
   }
   if (S.editing) { await finishEdit(S.editing); if (S.editing) return; }
   toast('Saved.');
+}
+
+/** Saves pending edits before the page shows another document. Returns false when one could not be saved. */
+async function flush(): Promise<boolean> {
+  for (const [id, r] of rich) {
+    if (!r.saveTimer) continue;
+    clearTimeout(r.saveTimer);
+    r.saveTimer = null;
+    if (!(await saveRich(id, r.getMarkdown()))) return false;
+  }
+  if (S.editing) await finishEdit(S.editing);
+  return !S.editing;
 }
 
 /** Returns false when the block was not saved; the user sees why. */
@@ -400,17 +452,90 @@ export function closeMenus() { if (S.menu) { S.menu = null; update(); } }
 
 export function showComposer(block: string, t: TextRange | null) { S.composer = { block, t }; update(); }
 
-/** Opens another project folder (indexing it first when it has no document) and starts clean. */
-export async function openProject(path: string) {
-  await call('open_project', { path });
+// ---------- documents ----------
+
+/** Forgets what belongs to the document on the page. */
+function leaveDoc() {
   S.ctx = { blocks: [], text: [], caret: null };
   S.chips = [];
   S.composer = null;
   S.selbar = null;
   S.conflicts = {};
   S.menu = null;
+  S.issues = [];
+}
+
+async function show(id: string, home: boolean) {
+  leaveDoc();
+  S.home = home;
+  setDocId(id);
+  history.replaceState(null, '', location.pathname);
   await reload();
   window.scrollTo(0, 0);
+}
+
+/** Shows a document of the project, at a section if one is given. */
+export async function openDoc(id: string, section?: string) {
+  if (S.home || id !== docId) {
+    if (!S.home && !(await flush())) return;
+    await show(id, false);
+  }
+  // Rich blocks change height while they mount, so go again after that.
+  if (section) for (const ms of [0, 400]) setTimeout(() => document.getElementById('sec-' + section)?.scrollIntoView({ block: 'start' }), ms);
+}
+
+/** A link in the text: #s4 (a section of this document) or #core/s4.2 (a section of another one). */
+export function openLink(href: string) {
+  const [, doc, section] = href.match(/^#(?:([\w-]+)\/)?(?:sec-)?([\w.]*)$/) ?? [];
+  if (doc && !S.D!.docs.some((d) => d.id === doc)) toast(`The document ${doc} is not in this project.`);
+  else openDoc(doc || docId, section);
+}
+
+export async function goHome() {
+  if (await flush()) await show(docId, true);
+}
+
+/** Opens another project folder. Without a document, the start screen shows what is in the folder. */
+export async function openProject(path: string, doc = '') {
+  if (S.D?.doc && !(await flush())) return;
+  await call('open_project', { path });
+  S.chats.clear();
+  S.active = null;
+  await show(doc, !doc);
+}
+
+export async function pickFolder() {
+  const path = await call<string | null>('pick_folder');
+  if (path) await openProject(path); // null: Cancel
+}
+
+export async function newDoc(kind: string, title: string, links: string[], write: boolean) {
+  if (S.D?.doc && !S.home && !(await flush())) return;
+  const id = await invoke<string>('new_doc', { kind, title, links });
+  await show(id, false);
+  if (write && S.D?.doc) { S.active = null; sendMessage(S.D.doc.write, S.ctx).catch(() => {}); }
+}
+
+export async function renameDoc(id: string, title: string) {
+  await invoke('rename_doc', { id, title });
+  await reload();
+}
+
+/** Copies a document and shows the copy. */
+export async function copyDoc(id: string): Promise<string> {
+  if (!(await flush())) throw 'Not saved';
+  const copy = await call<string>('copy_doc', { id });
+  await show(copy, false);
+  return copy;
+}
+
+/** How long ago, or the date. */
+export function ago(at: number): string {
+  const s = Math.floor(Date.now() / 1000) - at;
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return new Date(at * 1000).toLocaleDateString();
 }
 
 export async function refreshThreads() {

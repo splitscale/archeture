@@ -6,6 +6,7 @@ import { IconButton } from './IconButton';
 import { Swap, useSteady } from './Swap';
 import { Button } from '@/components/ui/button';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { Questions, type Question } from './Questions';
 import { FollowScroll } from './FollowScroll';
 import { Marker, MarkerContent } from '@/components/ui/marker';
 
@@ -17,7 +18,8 @@ type Item =
   | { kind: 'user' | 'text'; ev: ChatEvent }
   | { kind: 'done'; ev: ChatEvent; from?: number; reply: string; ask?: ChatEvent }
   | { kind: 'steps'; steps: Step[] }
-  | { kind: 'note'; ev: ChatEvent };
+  | { kind: 'note'; ev: ChatEvent }
+  | { kind: 'ask'; ev: ChatEvent };
 
 /** Events grouped for display: the agent's steps between two texts are one group. */
 function transcript(events: ChatEvent[]): Item[] {
@@ -30,6 +32,7 @@ function transcript(events: ChatEvent[]): Item[] {
     else if (ev.kind === 'compacted' || ev.kind === 'cleared') { group = null; out.push({ kind: 'note', ev }); }
     else if (ev.kind === 'done' && ask?.kind === 'compact' && ev.ok) { group = null; ask = undefined; }
     else if (ev.kind === 'text' && ev.text) { reply = ev.text; group = null; out.push({ kind: 'text', ev }); }
+    else if (ev.kind === 'tool' && ev.name === 'ask_user') { group = null; out.push({ kind: 'ask', ev }); }
     else if (ev.kind === 'tool') {
       if (!group) { group = []; out.push({ kind: 'steps', steps: group }); }
       const step = { ev, ok: null, error: '' };
@@ -67,6 +70,7 @@ function stepLabel(ev: ChatEvent, done: boolean): string {
     write_diagram: ['Drawing', 'Drew', b],
     create_section: ['Adding', 'Added', `the section ${str('title')}`],
     add_block: ['Adding', 'Added', `a block after ${on('after')}`],
+    add_test_case: ['Adding', 'Added', 'a test case'],
     add_adr: ['Adding', 'Added', 'a decision record'],
     set_render_type: ['Changing', 'Changed', `the type of ${b}`],
     add_code_ref: ['Citing', 'Cited', `code in ${b}`],
@@ -242,6 +246,8 @@ export function ChatLog({ id, c }: { id: string | null; c: Chat }) {
                 )}
                 {item.kind === 'text' && <div className="m-agent">{item.ev.html ? <Markdown html={item.ev.html} /> : <div className="md">{item.ev.text}</div>}</div>}
                 {item.kind === 'steps' && <Steps steps={item.steps} running={c.running} />}
+                {item.kind === 'ask' && Array.isArray(item.ev.args?.questions) && !items.slice(i).some((x) => x.kind === 'user') && !c.queue?.length
+                  && <Questions list={item.ev.args.questions as Question[]} />}
                 {item.kind === 'note' && (
                   <Marker variant="separator" className="m-note chat-enter text-xs"><MarkerContent>
                     {item.ev.kind === 'cleared' ? 'Context cleared. The next message starts a new session.'

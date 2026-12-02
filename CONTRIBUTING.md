@@ -72,8 +72,8 @@ The page talks to archeture over HTTP: `POST /api/<command>` runs a command, and
 ```text
 <project>/.archeture/          in the repo, committed
   config.toml                  agent CLI
-  doc.json                     sections, block order, deleted block IDs
-  blocks/blk_4f2a.md           one file for each block: TOML front matter, then the body
+  docs/<id>/doc.json           kind, title, links, sections, block order, ignored issues
+  docs/<id>/blocks/blk_4f2a.md one file for each block: TOML front matter, then the body
   graph/graph.json             graphify-rs output
   export/                      exports (ignored by git)
 
@@ -87,6 +87,10 @@ The page talks to archeture over HTTP: `POST /api/<command>` runs a command, and
 
 Each write goes to a temp file first. Then archeture renames the temp file over the target. The server watches these files, so agent writes show as they land.
 
+## Document kinds
+
+A kind is a TOML file in `src/kinds/`: the outline, the standard, the prompt of the agent and the first content. To add a kind, write the file and list it in `SOURCES` in `src/kinds.rs`. Rules that only one kind has are in `Doc::validate`. [docs/kinds](docs/kinds/README.md) describes each kind.
+
 ## MCP tools
 
 | Group | Tools |
@@ -95,8 +99,9 @@ Each write goes to a temp file first. Then archeture renames the temp file over 
 | Graph | `query_graph`, `get_node` |
 | Guide | `get_guide` (writing, diagrams), `define_term` |
 | Source | `read_file`: a project file with line numbers, for files that the user mentions with @. It refuses paths outside the project. |
-| Generate | `generate_diagram` (component, dependency, class, sequence, dfd), `generate_table` (module, interfaces, stride, assets, traceability) |
-| Write | `create_section`, `add_block`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr`, `set_render_type`, `add_code_ref`, `reply_comment` |
+| Generate | `generate_diagram` (component, dependency, class, sequence, dfd), `generate_table` (module, interfaces, stride, assets, traceability, tests, untested, test_traceability) |
+| Write | `create_section`, `add_block`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr` (SAD), `add_test_case` (Test Specification), `set_render_type`, `add_code_ref`, `reply_comment` |
+| Ask | `ask_user`: questions with choices in the chat |
 | Check | `validate` |
 
 Each write tool needs the block's `rev`. If another writer changed the block, the call fails and returns the current content. Each tool result ends with the number of comments that wait for the agent.

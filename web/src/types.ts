@@ -42,8 +42,53 @@ export interface Thread {
   messages: Message[];
 }
 
+export interface DocInfo {
+  id: string;
+  kind: string;
+  tag: string;
+  title: string;
+  /** Required sections with content, and all of them. */
+  done: number;
+  total: number;
+}
+
+export interface Kind {
+  id: string;
+  tag: string;
+  name: string;
+  standard: string;
+  summary: string;
+  planned: boolean;
+  sections: { num: string; title: string; blocks: RenderType[]; source: 'graph' | 'agent' | 'you' }[];
+}
+
+export interface RecentDoc {
+  path: string;
+  id: string;
+  tag: string;
+  title: string;
+  folder: string;
+  at: number;
+}
+
+/** Something that validate found. */
+export interface Issue {
+  key: string;
+  level: 'error' | 'warning';
+  section: string;
+  block: string | null;
+  field: string | null;
+  text: string;
+  ignored: boolean;
+}
+
 export interface LoadResult {
   no_project?: boolean;
+  /** A project is open, but no document: the start screen. */
+  no_doc?: boolean;
+  docs: DocInfo[];
+  kinds: Kind[];
+  doc?: { id: string; kind: string; title: string; write: string };
   project: string;
   /** Project root, and the same with the home folder as ~. */
   path: string;

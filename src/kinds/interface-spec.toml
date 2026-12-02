@@ -1,0 +1,6 @@
+id = "interface-spec"
+tag = "API"
+name = "Interface Specification"
+standard = "ISO/IEC/IEEE 29148:2018, IEEE 1016-2009"
+summary = "Public interfaces and their contracts."
+planned = true

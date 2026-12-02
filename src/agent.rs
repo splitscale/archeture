@@ -10,7 +10,8 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-pub const SYSTEM_PROMPT: &str = "You write a Software Architecture Document (SAD) in the archeture app. \
+/// What the agent is told about every kind of document. The kind's own prompt goes before it.
+const RULES: &str = "\
 Use query_graph, get_node and the generate tools to get facts about the code. Use read_file only for files that the user mentions, or when the graph does not answer. \
 Call get_outline first. Pass the block's rev to each write tool. If a write fails with a rev mismatch, read the new content and try again. \
 Change only the blocks that the user asks about, and the discussion below a diagram that you change. \
@@ -23,7 +24,12 @@ No semicolons, contractions or words that sell. shall: requirement, should: reco
 Use standard terms as the standards define them (define_term). \
 Diagrams: one message each, at most 15 elements and 20 lines, no crossing lines, parents above children, no styling. Split a larger diagram. \
 Read get_guide (writing, diagrams) before your first write in a chat. A write tool returns style notes: fix them. They apply only to text that you write, not to the user's own text. \
+When only the user can decide something, ask with ask_user, then end your turn: the answers are the next message. \
 Answer comments with reply_comment. Keep chat replies short.";
+
+pub fn system_prompt(kind: &crate::kinds::Kind) -> String {
+    format!("{} {RULES}", kind.prompt.trim())
+}
 
 /// The agent CLI named in `.archeture/config.toml`.
 pub fn configured(archeture_dir: &Path) -> String {
@@ -78,16 +84,18 @@ impl Opts {
     }
 }
 
-pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>, opts: &Opts) -> Result<Command> {
+pub fn command(agent: &str, doc: &crate::doc::Doc, prompt: &str, resume: Option<&str>, opts: &Opts) -> Result<Command> {
     let exe = std::env::current_exe()?;
+    let project = doc.project_root();
     let (exe, dir) = (
         exe.to_string_lossy().into_owned(),
         project.to_string_lossy().into_owned(),
     );
+    let system = system_prompt(doc.kind());
     let mut c = match agent {
         "claude" => {
             let mcp =
-                json!({"mcpServers": {"archeture": {"command": exe, "args": ["-C", dir, "mcp"]}}})
+                json!({"mcpServers": {"archeture": {"command": exe, "args": ["-C", dir, "--doc", doc.id, "mcp"]}}})
                     .to_string();
             let mut c = Command::new(find_exe("claude"));
             c.args([
@@ -108,7 +116,7 @@ pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>, 
                 "--allowedTools",
                 "mcp__archeture",
                 "--append-system-prompt",
-                SYSTEM_PROMPT,
+                &system,
             ]);
             if let Some(r) = resume {
                 c.args(["--resume", r]);
@@ -138,9 +146,9 @@ pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>, 
             c.args(["-c", &format!("mcp_servers.archeture.command={}", q(&exe))]);
             c.args([
                 "-c",
-                &format!("mcp_servers.archeture.args=[\"-C\",{},\"mcp\"]", q(&dir)),
+                &format!("mcp_servers.archeture.args=[\"-C\",{},\"--doc\",{},\"mcp\"]", q(&dir), q(&doc.id)),
             ]);
-            c.arg(format!("{SYSTEM_PROMPT}\n\n{prompt}"));
+            c.arg(format!("{system}\n\n{prompt}"));
             c
         }
         a => bail!(

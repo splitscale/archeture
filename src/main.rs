@@ -4,6 +4,7 @@ mod doc;
 mod files;
 mod graph;
 mod guide;
+mod kinds;
 mod local;
 mod mcp;
 mod render;
@@ -13,13 +14,16 @@ use clap::{Parser, Subcommand};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Writes a Software Architecture Document with an AI agent.
+/// Writes software engineering documents with an AI agent.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
     /// Project folder. Default: the current folder.
     #[arg(short = 'C', global = true, default_value = ".")]
     dir: PathBuf,
+    /// Document ID: the name of its folder in .archeture/docs/. Default: the only document.
+    #[arg(long, global = true)]
+    doc: Option<String>,
     /// With no command, archeture opens the document in the browser.
     #[command(subcommand)]
     cmd: Option<Cmd>,
@@ -27,8 +31,28 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Index the repo and create .archeture/ with the SAD outline.
-    Init,
+    /// Index the repo and create .archeture/ with one document.
+    Init {
+        /// Kind of document: sad or test-spec.
+        #[arg(long, default_value = "sad")]
+        kind: String,
+        /// Title. Default: the name of the kind.
+        #[arg(long, default_value = "")]
+        title: String,
+    },
+    /// Add a document to the project.
+    New {
+        /// Kind of document: sad or test-spec.
+        kind: String,
+        /// Title. Default: the name of the kind.
+        #[arg(long, default_value = "")]
+        title: String,
+        /// Document that this one can cite. Repeat it for more.
+        #[arg(long)]
+        link: Vec<String>,
+    },
+    /// List the documents of the project.
+    List,
     /// Rebuild the code graph in .archeture/graph/.
     Index,
     /// Open the document in the browser. Runs a local server until Ctrl+C.
@@ -52,7 +76,7 @@ enum Cmd {
         #[arg(long)]
         block: Option<String>,
     },
-    /// Check views and viewpoints, stale cites, empty required sections and diagrams.
+    /// Check every document, or the one that --doc names.
     Validate,
     /// Write the document as Markdown, HTML or PDF.
     Export {
@@ -62,7 +86,7 @@ enum Cmd {
         pdf: bool,
         #[arg(long)]
         html: bool,
-        /// Output file. Default: standard output for --md, .archeture/export/sad.<ext> for the others.
+        /// Output file. Default: standard output for --md, .archeture/export/<document>.<ext> for the others.
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
@@ -76,30 +100,43 @@ fn main() -> Result<()> {
         no_browser: false,
         ui_url: None,
     }) {
-        Cmd::Init => {
-            let (doc, n) = init_project(&dir)?;
-            println!("Created {} and indexed {n} code files.", doc.dir.display());
+        Cmd::Init { kind, title } => {
+            if dir.join(".archeture").exists() {
+                bail!("{} already exists. To add a document, run `archeture new <kind>`.", dir.join(".archeture").display());
+            }
+            let doc = new_document(&dir, &kind, &title, &[])?;
+            println!("Created {} and indexed the code.", doc.dir.display());
             println!("Open it: archeture -C {} open", dir.display());
         }
+        Cmd::New { kind, title, link } => {
+            let root = doc::find_root(&dir)?;
+            let doc = new_document(root.parent().unwrap(), &kind, &title, &link)?;
+            println!("Created {}.", doc.dir.display());
+        }
+        Cmd::List => {
+            for d in doc::list(&doc::find_root(&dir)?) {
+                println!("{}\t{}\t{}", d.id, d.kind().tag, d.title());
+            }
+        }
         Cmd::Index => {
-            let doc = doc::Doc::open(&dir)?;
+            let root = doc::find_root(&dir)?;
             // ponytail: full rebuild each time (about 1 s on 200 files). Add --update with graphify's manifest when repos get large.
-            let n = graph::index(doc.project_root(), &doc.graph_path().with_file_name(""))?;
+            let n = graph::index(root.parent().unwrap(), &root.join("graph"))?;
             println!("Indexed {n} code files.");
         }
         Cmd::Open {
             port,
             no_browser,
             ui_url,
-        } => app::open(dir, port, !no_browser, ui_url)?,
-        Cmd::Mcp => mcp::serve(dir)?,
+        } => app::open(dir, cli.doc, port, !no_browser, ui_url)?,
+        Cmd::Mcp => mcp::serve(dir, cli.doc)?,
         Cmd::Ask { message, block } => {
-            let doc = doc::Doc::open(&dir)?;
-            let name = agent::configured(&doc.dir);
+            let doc = doc::Doc::open(&dir, cli.doc.as_deref())?;
+            let name = agent::configured(&doc.root);
             let ctx = serde_json::json!({"blocks": block.iter().collect::<Vec<_>>(), "text": [], "caret": null});
             let cmd = agent::command(
                 &name,
-                doc.project_root(),
+                &doc,
                 &agent::prompt(&message, &ctx),
                 None,
                 &agent::Opts::default(),
@@ -128,14 +165,21 @@ fn main() -> Result<()> {
             }
         }
         Cmd::Validate => {
-            let doc = doc::Doc::open(&dir)?;
-            let g = graph::Graph::load(&doc.graph_path(), doc.project_root())?;
-            let issues = doc.validate(&g.ids())?;
-            for i in &issues {
-                println!("{i}");
+            let docs = match &cli.doc {
+                Some(id) => vec![doc::Doc::open(&dir, Some(id))?],
+                None => doc::list(&doc::find_root(&dir)?),
+            };
+            let mut n = 0;
+            for d in &docs {
+                let g = graph::Graph::load(&d.graph_path(), d.project_root())?;
+                for i in d.validate(&g.ids())?.iter().filter(|i| !i.ignored) {
+                    let name = if docs.len() > 1 { format!("{}: ", d.id) } else { String::new() };
+                    println!("{name}{}", d.issue_line(i));
+                    n += 1;
+                }
             }
-            if !issues.is_empty() {
-                bail!("{} issues.", issues.len());
+            if n > 0 {
+                bail!("{n} issues.");
             }
             println!("No issues.");
         }
@@ -146,7 +190,7 @@ fn main() -> Result<()> {
                 (false, false, true) => "pdf",
                 _ => bail!("Give one of --md, --html or --pdf."),
             };
-            let doc = doc::Doc::open(&dir)?;
+            let doc = doc::Doc::open(&dir, cli.doc.as_deref())?;
             if kind == "md" && out.is_none() {
                 print!("{}", doc.export_md()?);
             } else {
@@ -157,15 +201,16 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// Creates `.archeture/` with the SAD outline and indexes the code. Returns the number of code files.
-pub fn init_project(dir: &Path) -> Result<(doc::Doc, usize)> {
-    let doc = doc::Doc::init(dir, &metadata(dir))?;
-    fs::write(doc.dir.join(".gitignore"), "export/\n")?;
-    let n = graph::index(dir, &doc.graph_path().with_file_name(""))?;
-    Ok((doc, n))
+/// Adds a document to the project, and indexes the code when the project has no graph.
+pub fn new_document(project: &Path, kind: &str, title: &str, links: &[String]) -> Result<doc::Doc> {
+    let doc = doc::Doc::create(project, kind, title, links, &metadata(project, kinds::creatable(kind)?))?;
+    if !doc.graph_path().exists() {
+        graph::index(project, &doc.graph_path().with_file_name(""))?;
+    }
+    Ok(doc)
 }
 
-/// Writes the document in one format. The default path is .archeture/export/sad.<ext>.
+/// Writes the document in one format. The default path is .archeture/export/<document>.<ext>.
 pub fn export_to(doc: &doc::Doc, kind: &str, out: Option<PathBuf>) -> Result<PathBuf> {
     let bytes = match kind {
         "md" => doc.export_md()?.into_bytes(),
@@ -173,7 +218,7 @@ pub fn export_to(doc: &doc::Doc, kind: &str, out: Option<PathBuf>) -> Result<Pat
         "pdf" => render::export_pdf(doc)?,
         _ => bail!("Export format {kind} is not valid. Use md, html or pdf."),
     };
-    let path = out.unwrap_or_else(|| doc.dir.join("export").join(format!("sad.{kind}")));
+    let path = out.unwrap_or_else(|| doc.root.join("export").join(format!("{}.{kind}", doc.id)));
     if let Some(d) = path.parent() {
         fs::create_dir_all(d)?;
     }
@@ -182,7 +227,7 @@ pub fn export_to(doc: &doc::Doc, kind: &str, out: Option<PathBuf>) -> Result<Pat
 }
 
 /// Metadata from Cargo.toml, package.json or the git remote, in that order.
-fn metadata(root: &Path) -> Vec<(String, String)> {
+fn metadata(root: &Path, kind: &kinds::Kind) -> Vec<(String, String)> {
     let read = |f: &str| fs::read_to_string(root.join(f)).ok();
     let mut name = None;
     let mut version = None;
@@ -225,10 +270,7 @@ fn metadata(root: &Path) -> Vec<(String, String)> {
         ("System".into(), name),
         ("Version".into(), version.unwrap_or_else(|| "0.1.0".into())),
         ("Status".into(), "Draft".into()),
-        (
-            "Conforms to".into(),
-            "ISO/IEC/IEEE 42010:2022, IEEE 1016-2009 viewpoints, STRIDE".into(),
-        ),
+        ("Conforms to".into(), kind.standard.clone()),
         ("Repository".into(), remote.unwrap_or_default()),
     ]
 }

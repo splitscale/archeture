@@ -7,6 +7,7 @@ import {
 import type { Chat as ChatData, ChatEvent } from './types';
 import { IconButton } from './IconButton';
 import { ChatLog } from './ChatLog';
+import { IssueCounts } from './Issues';
 import { Swap } from './Swap';
 import { ContextMeter, RunPickers } from './Agent';
 import {
@@ -199,7 +200,7 @@ function CaretInfo() {
   useCaret();
   const c = S.ctx.caret;
   return (
-    <span id="caret" className="mr-auto flex items-center px-3 font-mono text-xs text-muted-foreground">
+    <span id="caret" className="flex items-center px-3 font-mono text-xs text-muted-foreground">
       {c ? `Ln ${c.line}, Col ${c.col}` : ''}
     </span>
   );
@@ -209,6 +210,7 @@ export function Tabs() {
   return (
     <nav id="tabs" aria-label="Agent conversations" className="tabs fixed right-0 bottom-0 left-0 z-41 flex h-8 items-stretch justify-end gap-1 border-t border-line bg-panel px-1 py-1 text-[13px]">
       <CaretInfo />
+      <IssueCounts />
       {[...S.chats.entries()].map(([id, c]) => {
         const active = id === S.active && !S.minimized;
         return (

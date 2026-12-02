@@ -1,12 +1,12 @@
 // The archeture window.
 import { AgentMenu, noteModel } from './Agent';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, FolderOpen, Settings, Sparkles } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Check, Settings, Sparkles } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
 import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
   nextInQueue, setLive,
-  openCompose, openMenu, openProject, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
+  goHome, openCompose, openMenu, pickFolder, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
   docTablesFit, setDocTablesFit, setTableFit, setTheme, showComposer, tableFits, startEdit, themeSetting, toast, update, useStore, type Theme,
 } from './state';
 import { clearHistory, deleteBlocks, duplicateBlock, highlight, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
@@ -21,6 +21,7 @@ import {
 import { Doc, Outline } from './Doc';
 import { Comments } from './Comments';
 import { Chat, Tabs } from './Chat';
+import { DocDialogs, Start, Switcher, copyId, openDialog } from './Docs';
 
 interface FloatingProps {
   rect: Anchor;
@@ -143,16 +144,8 @@ function SelBar({ rect }: { rect: Anchor }) {
   );
 }
 
-async function openFolder() {
-  const path = await call<string | null>('pick_folder');
-  if (!path) return;
-  toast(`Opening ${path}. Indexing a new project can take a minute.`, 60000);
-  await openProject(path);
-  toast(`Opened ${path}`);
-}
-
 function Header() {
-  const none = !S.D || S.D.no_project;
+  const none = !S.D?.doc;
   const running = [...S.chats.values()].filter((c) => c.running).length;
   const theme = themeSetting();
   // Prints the HTML export from a hidden frame, so the page shows the document only.
@@ -175,13 +168,17 @@ function Header() {
     const path = await call<string>('export', { kind });
     toast(`Wrote ${path}`, 8000);
   };
-  const writeWithAgent = () => openCompose('Write the empty and stale sections of the document from the code.');
+  const writeWithAgent = () => openCompose(S.D!.doc!.write);
   return (
     <header className="top sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page px-6 py-3">
-      <b>archeture</b>
+      {S.D && !S.D.no_project && S.D.doc
+        ? <button id="home" onClick={goHome} title="Documents" className="h-auto border-0 bg-transparent p-0 font-bold hover:bg-transparent">archeture</button>
+        : <b>archeture</b>}
       <span id="docname" className="min-w-0 truncate text-muted-foreground">
         {!none && <span id="path" title={S.D!.path} className="font-mono text-xs">{S.D!.path_display}</span>}
       </span>
+      {!none && <span aria-hidden="true" className="text-faint">/</span>}
+      {!none && <Switcher />}
       <div className="flex-1" />
       {!none && (
         <>
@@ -215,7 +212,7 @@ function Header() {
           )}
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem onClick={openFolder}>Open folder…<Shortcuts id="open" /></DropdownMenuItem>
+            <DropdownMenuItem onClick={pickFolder}>Open folder…<Shortcuts id="open" /></DropdownMenuItem>
             <DropdownMenuItem onClick={() => { S.help = true; update(); }}>Keyboard shortcuts<Shortcuts id="help" /></DropdownMenuItem>
           </DropdownMenuGroup>
           {!none && <DropdownMenuSeparator />}
@@ -235,58 +232,6 @@ function Header() {
   );
 }
 
-/** Choose folder… shows the desktop's folder dialog: the same dialog a page gets for a file upload.
-    The server opens it, because a dialog opened by the page never tells the page the folder's path. */
-function Start() {
-  const [busy, setBusy] = useState('');
-  const [recent, setRecent] = useState<{ path: string; name: string }[]>([]);
-  useEffect(() => { call<{ path: string; name: string }[]>('recent_projects').then(setRecent).catch(() => {}); }, []);
-  const open = async (path: string) => {
-    setBusy(`Opening ${path}. Indexing a new project can take a minute.`);
-    await openProject(path);
-  };
-  const choose = async () => {
-    setBusy('Choose a folder in the dialog.');
-    try {
-      const path = await call<string | null>('pick_folder');
-      if (path) await open(path); // null: Cancel
-    } finally {
-      setBusy('');
-    }
-  };
-  return (
-    <section id="start" className="mx-auto my-40 max-w-[560px]">
-      <h1 className="mb-2 text-[30px] font-bold">archeture</h1>
-      <p>Choose the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
-      <div className="mt-4 flex items-center gap-3">
-        <button id="choose-folder" disabled={!!busy} onClick={choose} className="flex h-10 items-center gap-2 rounded-xl border-ink px-4 font-semibold">
-          <FolderOpen size={16} className="icon" /> Choose folder…
-        </button>
-        <span id="start-status" className="text-muted-foreground">{busy}</span>
-      </div>
-      <nav id="recent" aria-label="Open recent project" className="mt-10">
-        <h2 className="mb-2 text-[13px] font-semibold text-muted-foreground">Open recent project</h2>
-        {recent.length === 0 && <p className="m-0 rounded-xl border border-dashed border-line px-3 py-3 text-[13px] text-muted-foreground">No recent projects yet. Projects that you open show here.</p>}
-        {recent.length > 0 && (
-          <ul className="m-0 list-none overflow-hidden rounded-xl border border-line p-1 shadow-soft">
-            {recent.map((r) => (
-              <li key={r.path}>
-                <button disabled={!!busy} title={r.path}
-                  className="recent flex h-auto w-full flex-col items-start rounded-lg border-0 bg-transparent px-3 py-2 text-left"
-                  onClick={() => open(r.path).catch(() => {}).finally(() => setBusy(''))}>
-                  <span className="font-medium">{r.name}</span>
-                  <span className="w-full truncate font-mono text-xs text-muted-foreground">{r.path}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </nav>
-    </section>
-  );
-}
-
-
 /** Selects one block as an object. */
 function pick(id: string) {
   S.ctx.blocks = [id];
@@ -305,9 +250,10 @@ function onShortcut(e: KeyboardEvent) {
   const m = mod(e), key = e.key.toLowerCase();
   const take = (f: () => unknown) => { e.preventDefault(); f(); };
   if (m && !e.altKey && key === '/') return take(() => { S.help = !S.help; update(); });
-  if (S.help || S.menu || t.closest('[role="menu"], [role="dialog"]')) return;
-  if (m && !e.altKey && !e.shiftKey && key === 'o') return take(openFolder);
-  if (!S.D || S.D.no_project) return;
+  if (S.help || S.menu || S.dialog || t.closest('[role="menu"], [role="dialog"]')) return;
+  if (m && !e.altKey && !e.shiftKey && key === 'o') return take(pickFolder);
+  if (S.D && !S.D.no_project && m && e.altKey && key === 'n') return take(() => openDialog({ kind: 'new' }));
+  if (!S.D?.doc) return;
   if (m && !e.altKey && !e.shiftKey && key === 's') return take(saveNow);
   if (m && !e.altKey && !e.shiftKey && key === 'j') return take(() => openCompose());
   if (m && e.altKey && key === 'm') {
@@ -379,6 +325,7 @@ function useListeners() {
         update();
       }),
       listen('outline', scheduleReload),
+      listen('docs', scheduleReload),
       listen('comments', () => refreshThreads()),
     ];
     // A click outside the blocks clears the selection. Places that act on the selection keep it.
@@ -389,10 +336,12 @@ function useListeners() {
     const onKey = (e: KeyboardEvent) => onShortcut(e);
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    document.addEventListener('click', copyId);
     return () => {
       unlisten.forEach((f) => f());
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('click', copyId);
     };
   }, []);
 }
@@ -410,10 +359,10 @@ function Toast() {
 export function App() {
   useStore();
   useListeners();
-  useEffect(() => { document.title = S.D?.project ? `${S.D.project} · archeture` : 'archeture'; });
-  useEffect(clearHistory, [S.D?.path]); // another project: its undo steps do not apply
+  useEffect(() => { document.title = S.D?.project ? `${S.D.doc ? S.D.doc.title + ', ' : ''}${S.D.project} · archeture` : 'archeture'; });
+  useEffect(clearHistory, [S.D?.path, S.D?.doc?.id]); // another project: its undo steps do not apply
   if (!S.D) return <><Header /><ShortcutsDialog /><Toast /></>;
-  if (S.D.no_project) return <><Header /><Start /><ShortcutsDialog /><Toast /></>;
+  if (!S.D.doc) return <><Header /><Start /><DocDialogs /><ShortcutsDialog /><Toast /></>;
   return (
     <>
       <Header />
@@ -422,7 +371,7 @@ export function App() {
       <div id="layout" className="grid grid-cols-[minmax(240px,1fr)_auto_minmax(0,1fr)] pb-20">
         <Outline />
         <div className="flex min-w-0 justify-center">
-          <Doc />
+          <Doc key={S.D.doc.id} />
           <Comments />
         </div>
       </div>
@@ -431,6 +380,7 @@ export function App() {
       {S.menu?.kind === 'turn' && <TurnMenu id={S.menu.id} rect={S.menu.rect} />}
       <Chat />
       <Tabs />
+      <DocDialogs />
       <ShortcutsDialog />
       <Toast />
     </>
