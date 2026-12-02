@@ -1,5 +1,5 @@
 // Outline and document column.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, GripVertical, Plus } from 'lucide-react';
 import type { Block as BlockData, Section } from './types';
 import {
@@ -22,7 +22,74 @@ interface OutlineNode { s: Section; children: OutlineNode[] }
 const STATUS_COLOR = { empty: 'text-faint', stale: 'text-stale', draft: 'text-ink' } as const;
 
 /** Nested ordered list: "4.1" goes under "4". Numbers stay text, because "A" is not a CSS counter. */
+// A heading counts as the current section once its top passes this line (px from the window top):
+// the sticky header plus a little room.
+const SPY_LINE = 90;
+// After a jump from the outline, the clicked section stays current while the smooth scroll runs.
+let spyPausedUntil = 0;
+
+/** The current section follows the scroll position and the address bar's hash (#sec-<id>). */
+function useCurrentSection(): [string | null, (id: string) => void] {
+  const [current, setCurrent] = useState<string | null>(null);
+  const mark = (id: string) => {
+    setCurrent(id);
+    if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id); // no Back history for each scroll
+  };
+  useEffect(() => {
+    const jump = (smooth: boolean) => {
+      const id = decodeURIComponent(location.hash.slice(1));
+      const el = id ? document.getElementById(id) : null;
+      if (!el?.classList.contains('sec-head')) return false;
+      spyPausedUntil = Date.now() + (smooth ? 1000 : 400);
+      setCurrent(id);
+      el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+      return true;
+    };
+    let frame = 0;
+    const spy = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (Date.now() < spyPausedUntil) return;
+        const heads = [...document.querySelectorAll<HTMLElement>('.sec-head')];
+        if (!heads.length) return;
+        let cur = heads[0];
+        for (const h of heads) {
+          if (h.getBoundingClientRect().top <= SPY_LINE) cur = h;
+          else break;
+        }
+        // At the end of the page, the last headings never reach the line.
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = heads[heads.length - 1];
+        mark(cur.id);
+      });
+    };
+    // Opened with #sec-<id>: go there. Rich blocks change height while they mount, so go again after that.
+    if (jump(false)) setTimeout(() => jump(false), 300);
+    else spy();
+    const onHash = () => jump(true);
+    window.addEventListener('scroll', spy, { passive: true });
+    window.addEventListener('hashchange', onHash);
+    return () => { window.removeEventListener('scroll', spy); window.removeEventListener('hashchange', onHash); cancelAnimationFrame(frame); };
+  }, []);
+  const go = (id: string) => {
+    spyPausedUntil = Date.now() + 1000;
+    mark(id);
+    scrollTo(id);
+  };
+  return [current, go];
+}
+
 export function Outline() {
+  const [current, go] = useCurrentSection();
+  const nav = useRef<HTMLElement>(null);
+  // Keep the current item in view. Scrolls only the outline, never the page.
+  useEffect(() => {
+    const n = nav.current;
+    const a = n?.querySelector<HTMLElement>('a[aria-current]');
+    if (!n || !a) return;
+    const top = a.getBoundingClientRect().top - n.getBoundingClientRect().top + n.scrollTop;
+    if (top < n.scrollTop + 8) n.scrollTop = top - 8;
+    else if (top + a.offsetHeight > n.scrollTop + n.clientHeight - 8) n.scrollTop = top + a.offsetHeight - n.clientHeight + 8;
+  }, [current]);
   const tree: OutlineNode[] = [];
   const stack: { depth: number; children: OutlineNode[] }[] = [{ depth: -1, children: tree }];
   for (const s of S.D!.sections) {
@@ -37,11 +104,12 @@ export function Outline() {
     <ol className={'m-0 list-none p-0' + (nested ? ' pl-4 text-[13px]' : '')}>
       {nodes.map(({ s, children }) => {
         const st = sectionStatus(s);
+        const here = current === 'sec-' + s.id;
         return (
           <li key={s.id}>
-            <a href={'#sec-' + s.id} title={st ? `Status: ${st}` : undefined}
-              className={`block py-1 no-underline hover:underline ${st ? `st-${st} ${STATUS_COLOR[st]}` : 'text-ink'}`}
-              onClick={(e) => { e.preventDefault(); scrollTo('sec-' + s.id); }}>
+            <a href={'#sec-' + s.id} title={st ? `Status: ${st}` : undefined} aria-current={here ? 'location' : undefined}
+              className={`block py-1 no-underline hover:underline ${st ? `st-${st} ${STATUS_COLOR[st]}` : 'text-ink'}${here ? ' font-semibold' : ''}`}
+              onClick={(e) => { e.preventDefault(); go('sec-' + s.id); }}>
               {s.num} {s.title}
             </a>
             {children.length > 0 && list(children, true)}
@@ -51,7 +119,7 @@ export function Outline() {
     </ol>
   );
   return (
-    <nav id="outline" aria-label="Outline" className="sticky top-[58px] max-h-[calc(100vh-90px)] self-start overflow-auto p-6">
+    <nav ref={nav} id="outline" aria-label="Outline" className="sticky top-[58px] max-h-[calc(100vh-90px)] self-start overflow-auto p-6">
       {list(tree, false)}
     </nav>
   );
@@ -86,7 +154,7 @@ export function Doc() {
           return (
             <div key={s.id}>
               {s.num && (
-                <div className="sec-head mt-7 mb-1.5" id={'sec-' + s.id}>
+                <div className="sec-head mt-7 mb-1.5 scroll-mt-[70px]" id={'sec-' + s.id}>
                   {sub ? <h3 className="m-0 text-[17px] font-semibold">{s.num} {s.title}</h3> : <h2 className="m-0 text-[21px] font-semibold">{s.num} {s.title}</h2>}
                 </div>
               )}

@@ -36,7 +36,7 @@ make build
 | Area | What it does |
 | --- | --- |
 | Header | Project name, agent CLI, number of running chats, Validate, Export. |
-| Outline | Sections with status (empty, draft, stale) and render type. Click a section to go to it. |
+| Outline | Sections with status (empty, draft, stale). Click a section to go to it. The section at the top of the page is bold, and the address ends with its link (`#sec-…`), so you can copy or bookmark it. |
 | Rich blocks | Prose, ADR, rows and cards blocks are always editable in BlockNote: formatting toolbar, slash menu (`/`), and a drag handle for the paragraphs inside the block. The handle menu has **Block actions…**, which opens the block menu. Changes save about a second after you stop typing. |
 | Blocks | Click a table, diagram, code, matrix, key-value or definition-list block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
