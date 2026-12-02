@@ -235,6 +235,7 @@ impl Graph {
         };
         Ok(json!({
             "id": n.id, "label": n.label, "type": n.node_type, "file": n.source_file,
+            "location": self.location(n),
             "line": n.source_location.as_deref().map(|l| l.trim_start_matches('L')),
             "callers": list(Box::new(self.ins(id, "calls"))),
             "callees": list(Box::new(self.outs(id, "calls"))),
@@ -243,6 +244,83 @@ impl Graph {
             "uses": list(Box::new(self.outs(id, "uses"))),
             "used_by": list(Box::new(self.ins(id, "uses"))),
         }))
+    }
+
+    /// Where a symbol is, as documents name it: "src/doc.rs ln 131, col 5".
+    pub fn location(&self, n: &Node) -> String {
+        match self.declaration(n) {
+            Some((ln, text)) => {
+                format!("{} ln {ln}, col {}", n.source_file, text.len() - text.trim_start().len() + 1)
+            }
+            None => n.source_file.clone(),
+        }
+    }
+
+    /// Line number and text of a symbol's declaration.
+    fn declaration(&self, n: &Node) -> Option<(usize, String)> {
+        let ln: usize = n.source_location.as_deref()?.trim_start_matches('L').parse().ok()?;
+        let src = fs::read_to_string(self.root.join(&n.source_file)).ok()?;
+        Some((ln, src.lines().nth(ln.checked_sub(1)?)?.to_string()))
+    }
+
+    /// ponytail: by path, name and the attribute above it. Covers Rust, Java, Kotlin, C#, Python, JS, Go.
+    fn is_test(&self, n: &Node, lines: &[&str]) -> bool {
+        let f = n.source_file.to_lowercase();
+        let file = f.rsplit('/').next().unwrap_or(&f);
+        let stem = file.split('.').next().unwrap_or(file);
+        if f.split('/').any(|d| matches!(d, "test" | "tests" | "__tests__" | "spec"))
+            || file.contains(".test.")
+            || file.contains(".spec.")
+            || stem.starts_with("test_")
+            || stem.ends_with("_test")
+            || n.source_file.rsplit('/').next().is_some_and(|f| f.contains("Test."))
+            || n.source_file.rsplit('/').next().is_some_and(|f| f.contains("Tests."))
+        {
+            return true;
+        }
+        let ln = n.source_location.as_deref().and_then(|l| l.trim_start_matches('L').parse::<usize>().ok()).unwrap_or(0);
+        lines[..ln.saturating_sub(1).min(lines.len())].iter().rev().take(3).any(|l| {
+            let l = l.trim();
+            l.starts_with("#[") && l.contains("test]") || ["@Test", "[Test]", "[Fact]", "[Theory]"].iter().any(|a| l.starts_with(a))
+        })
+    }
+
+    /// Functions and methods in scope: (node, is a test, its declaration line).
+    fn functions(&self, scope: &str) -> Vec<(&Node, bool, String)> {
+        let mut src: HashMap<&str, String> = HashMap::new();
+        let mut out = vec![];
+        for n in &self.nodes {
+            if !matches!(n.node_type.as_str(), "function" | "method") || !Self::in_scope(n, scope) {
+                continue;
+            }
+            let text = src
+                .entry(&n.source_file)
+                .or_insert_with(|| fs::read_to_string(self.root.join(&n.source_file)).unwrap_or_default());
+            let lines: Vec<&str> = text.lines().collect();
+            let decl = n
+                .source_location
+                .as_deref()
+                .and_then(|l| l.trim_start_matches('L').parse::<usize>().ok())
+                .and_then(|l| lines.get(l.checked_sub(1)?).copied())
+                .unwrap_or("")
+                .to_string();
+            out.push((n, self.is_test(n, &lines), decl));
+        }
+        out
+    }
+
+    /// Other code can call it. Languages without a keyword for it: every name that does not start with _.
+    fn is_public(n: &Node, decl: &str) -> bool {
+        let has = |w: &str| decl.split(|c: char| !c.is_alphanumeric()).any(|x| x == w);
+        match n.source_file.rsplit('.').next().unwrap_or("") {
+            "rs" => has("pub"),
+            "java" | "cs" => has("public"),
+            "kt" => !has("private") && !has("internal"),
+            "ts" | "tsx" | "js" | "jsx" | "mjs" => has("export"),
+            "go" => n.label.trim_start_matches('.').starts_with(char::is_uppercase),
+            "py" => !n.label.trim_start_matches('.').starts_with('_'),
+            _ => false,
+        }
     }
 
     /// Class or interface that defines a method, or the file stem.
@@ -800,11 +878,42 @@ impl Graph {
                 }));
                 t
             }
-            "traceability" => bail!(
-                "The traceability table needs §2. Call generate_table on a block, not the graph alone."
+            "tests" => {
+                let row = |a: &str, b: &str, c: &str| vec![a.to_string(), b.to_string(), c.to_string()];
+                let mut t = vec![row("Test", "Location", "Calls")];
+                for (n, test, _) in self.functions(scope) {
+                    let calls: Vec<String> = self
+                        .outs(&n.id, "calls")
+                        .take(4)
+                        .map(|c| c.label.trim_start_matches('.').to_string())
+                        .collect();
+                    if test {
+                        t.push(row(n.label.trim_start_matches('.'), &format!("`{}`", self.location(n)), &calls.join(", ")));
+                    }
+                }
+                t
+            }
+            "untested" => {
+                let fns = self.functions(scope);
+                let tests: HashSet<&str> = fns.iter().filter(|f| f.1).map(|f| f.0.id.as_str()).collect();
+                let mut t = vec![["Function without a test", "Location", "Callers"].map(String::from).to_vec()];
+                for (n, test, decl) in &fns {
+                    let tested = self.ins(&n.id, "calls").any(|c| tests.contains(c.id.as_str()));
+                    if !test && !tested && Self::is_public(n, decl) {
+                        t.push(vec![
+                            n.label.trim_start_matches('.').to_string(),
+                            format!("`{}`", self.location(n)),
+                            self.ins(&n.id, "calls").count().to_string(),
+                        ]);
+                    }
+                }
+                t
+            }
+            "traceability" | "test_traceability" => bail!(
+                "The traceability table needs the document. Call generate_table on a block, not the graph alone."
             ),
             _ => bail!(
-                "Table kind {kind} is not valid. Use module, interfaces, stride, assets or traceability."
+                "Table kind {kind} is not valid. Use module, interfaces, stride, assets, traceability, tests, untested or test_traceability."
             ),
         })
     }
@@ -1177,5 +1286,20 @@ mod tests {
             check_mermaid("flowchart LR\n  A -->").is_err()
                 || check_mermaid("not a diagram").is_err()
         );
+    }
+
+    #[test]
+    fn tests_and_untested_functions() {
+        let root = std::env::temp_dir().join(format!("archeture-graph-tests-{}", std::process::id()));
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src/a.rs"), "pub fn one() {}\npub fn two() {}\nfn three() {}\n#[test]\n    fn checks_one() {}\n").unwrap();
+        let n = |id: &str, l: u32| json!({"id": id, "label": format!("{id}()"), "node_type": "function", "source_file": "src/a.rs", "source_location": format!("L{l}")});
+        let g = json!({"nodes": [n("one", 1), n("two", 2), n("three", 3), n("checks_one", 5)], "links": [{"source": "checks_one", "target": "one", "relation": "calls"}]});
+        fs::write(root.join("graph.json"), g.to_string()).unwrap();
+        let g = Graph::load(&root.join("graph.json"), &root).unwrap();
+        let t = g.table("tests", "").unwrap();
+        assert_eq!(t[1..], [["checks_one()", "`src/a.rs ln 5, col 5`", "one()"].map(String::from).to_vec()]);
+        let t = g.table("untested", "").unwrap();
+        assert_eq!(t[1..], [["two()", "`src/a.rs ln 2, col 1`", "0"].map(String::from).to_vec()]);
     }
 }

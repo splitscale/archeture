@@ -1,0 +1,6 @@
+id = "srs"
+tag = "SRS"
+name = "Software Requirements Specification"
+standard = "ISO/IEC/IEEE 29148:2018 (replaced IEEE 830)"
+summary = "Requirements recovered from code, for a person to check."
+planned = true

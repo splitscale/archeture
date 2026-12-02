@@ -2,7 +2,7 @@
 
 <h1>archeture</h1>
 
-<p>Write a Software Architecture Document with an AI agent.<br>
+<p>Write software architecture documents and test specifications with an AI agent.<br>
 archeture indexes your code, and the agent writes the views, diagrams and decisions from it.<br>
 Edit the document in the browser, comment on any line, and export it as PDF, Markdown or HTML.</p>
 
@@ -19,9 +19,9 @@ Edit the document in the browser, comment on any line, and export it as PDF, Mar
 
 </div>
 
-archeture writes a Software Architecture Document (SAD) with an AI agent. It indexes your code into a graph. The agent reads the graph through archeture's tools, writes the sections, and draws and checks the diagrams. You read and edit the result in a local web app.
+archeture writes software engineering documents with an AI agent: the Software Architecture Document (SAD) and the Test Specification. A project can hold any number of documents, also several of the same kind. archeture indexes your code into a graph. The agent reads the graph through archeture's tools, writes the sections, and draws and checks the diagrams. You read and edit the result in a local web app.
 
-The SAD follows ISO/IEC/IEEE 42010. The views follow the IEEE 1016 viewpoints, and the threat model uses STRIDE per element.
+The SAD follows ISO/IEC/IEEE 42010. The views follow the IEEE 1016 viewpoints, and the threat model uses STRIDE per element. The Test Specification follows ISO/IEC/IEEE 29119-3. Other kinds are planned: see [docs/kinds](docs/kinds/README.md).
 
 archeture is one binary with a local web server, an MCP server, the code index (graphify-rs), a diagram renderer (merman) and a PDF engine (Typst). The only other program it needs is an agent CLI: Claude Code or Codex.
 
@@ -55,7 +55,7 @@ To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
    claude auth login
    ```
 
-2. Create the document. This indexes the code and creates `.archeture/` with an empty document outline:
+2. Create the first document. This indexes the code and creates `.archeture/` with an empty SAD. For a Test Specification, add `--kind test-spec`:
 
    ```sh
    cd path/to/your/project
@@ -68,7 +68,7 @@ To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
    archeture
    ```
 
-   The browser opens the document. If you run `archeture` without `init`, the start screen opens. Click **Choose folder…** there to create the document.
+   The browser opens the document. If you run `archeture` without `init`, the start screen opens. Click **Choose folder…**, then **New document…**. To add more documents later, click the document title in the header.
 
 4. Click **Write with agent** in the header. The agent reads the code graph and writes the empty sections. You can see its steps in the chat window.
 5. Read the document. To change a block, edit it in place, or select it and click **Ask agent**.
@@ -78,6 +78,9 @@ To use Codex instead of Claude Code, see [Agent](#agent).
 
 ## Features
 
+- The document title in the header lists the documents of the project. You can switch, add, rename and duplicate them there. Click **archeture** to see all of them and the recent ones.
+- The footer counts what `archeture validate` found. Each issue shows under its block, with **Fix with agent**, **Fix manually** and **Ignore**.
+- When only you can decide something, the agent asks in the chat with choices.
 - The document has an outline with the status of each section (empty, draft or stale). Text blocks edit in place with a formatting toolbar and a `/` menu, and changes save as you type.
 - Tables have row and column handles to sort, move, insert and delete. A wide table overflows to the right, or you can wrap it to fit.
 - Diagrams are Mermaid. Each one has a toolbar to edit the source, ask the agent to update or explain it, or view it full screen with pan and zoom.
@@ -98,27 +101,30 @@ archeture starts the agent itself, one process for each chat run, connected to `
 
 ## Where the document lives
 
-`.archeture/` in your project holds the document: `doc.json` for the sections and one Markdown file for each block in `blocks/`. Commit it with your code. Comments, chat transcripts and the recent-projects list stay on your computer, in the app data folder, and never go in the repository.
+`.archeture/docs/` in your project has one folder for each document: `doc.json` for the sections and one Markdown file for each block in `blocks/`. The folder keeps its name when you rename the document. The first run on a project of v0.2 moves its document to `.archeture/docs/sad/`. Commit it with your code. Comments, chat transcripts and the recent-projects list stay on your computer, in the app data folder, and never go in the repository.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `archeture init` | Indexes the repo and creates `.archeture/` with the SAD outline. Fills metadata from `Cargo.toml`, `package.json` or the git remote. |
+| `archeture init [--kind K] [--title T]` | Indexes the repo and creates `.archeture/` with one document (`sad` by default, or `test-spec`). Fills metadata from `Cargo.toml`, `package.json` or the git remote. |
+| `archeture new <kind> [--title T] [--link ID]` | Adds a document. `--link` names a document that it can cite. |
+| `archeture list` | Lists the documents: ID, kind and title. |
 | `archeture index` | Rebuilds the code graph. |
 | `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one. |
 | `archeture mcp` | MCP server on stdio for an agent CLI. |
 | `archeture ask "<message>" [--block <id>]` | One headless agent run without the app. |
-| `archeture validate` | Finds views without a viewpoint, stale cites, empty required sections, diagrams that do not render and diagrams without a discussion. Exits with code 1 when it finds issues. |
+| `archeture validate` | Finds stale cites, empty required sections, diagrams that do not render or have no discussion, views without a viewpoint, and test cases without an expected result or a trace. Checks every document, or the one that `--doc` names. Exits with code 1 when it finds issues. |
 | `archeture export --md \| --html \| --pdf [-o FILE]` | Writes the document. Markdown goes to standard output by default. HTML and PDF go to `.archeture/export/` by default. |
 
-Use `-C DIR` with any command to run it in another folder.
+Use `-C DIR` with any command to run it in another folder. Use `--doc ID` to name the document when the project has more than one.
 
 ## Known limits
 
 - graphify-rs does not emit inheritance edges. The class diagram reads the declaration line of each class to find its base types. This works for Java, Kotlin, C#, TypeScript and Python. It does not find Rust `impl Trait for Type` blocks.
 - The class diagram shows methods only. The graph has no fields.
 - The DFD and STRIDE tables sort components by folder name (for example `persistence` becomes a data store). The agent or the user corrects the result.
+- The list of tests finds them by path, name and attribute. A function counts as tested only when a test calls it directly.
 - Traceability matches the §2 concerns to sections and components by keywords.
 - `archeture index` rebuilds the full graph each time.
 - The Codex adapter follows the `codex exec --json` event format. It has no test against a real Codex install.

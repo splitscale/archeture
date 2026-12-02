@@ -9,6 +9,7 @@ export const SHORTCUTS = {
   chat: { keys: ['Mod', 'J'], label: 'New chat with the agent', group: 'Document' },
   comment: { keys: ['Mod', 'Alt', 'M'], label: 'Comment on the selection', group: 'Document' },
   open: { keys: ['Mod', 'O'], label: 'Open folder', group: 'Document' },
+  newDoc: { keys: ['Mod', 'Alt', 'N'], label: 'New document', group: 'Document' },
   help: { keys: ['Mod', '/'], label: 'Keyboard shortcuts', group: 'Document' },
   select: { keys: ['Esc'], label: 'Select the block you are editing, then deselect it', group: 'Selected block' },
   next: { keys: ['↑', '↓'], label: 'Select the block above or below', group: 'Selected block' },

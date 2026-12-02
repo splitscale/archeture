@@ -1,0 +1,6 @@
+id = "sdd"
+tag = "SDD"
+name = "Software Design Description"
+standard = "IEEE 1016-2009"
+summary = "Design views at module level."
+planned = true

@@ -24,7 +24,7 @@ import { SideMenuExtension, filterSuggestionItems } from '@blocknote/core/extens
 import { GripVertical, MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
 import { TableExtendButton, TableHandle } from './TableHandle';
-import { S, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state';
+import { S, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, openLink, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
 const SLASH_KEEP = new Set(['heading', 'heading_2', 'heading_3', 'heading_4', 'paragraph', 'bullet_list', 'numbered_list', 'check_list', 'code_block', 'table', 'quote', 'divider']);
@@ -167,7 +167,16 @@ function toMarkdown(md: string): string {
 }
 
 function Editor({ markdown, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
-  const editor = useCreateBlockNote();
+  const editor = useCreateBlockNote({
+    links: {
+      isValidLink: (href) => /^(https?:|mailto:|#)/i.test(href),
+      onClick: (e) => {
+        const href = (e.target as HTMLElement).closest('a')?.getAttribute('href') ?? '';
+        if (href.startsWith('#')) openLink(href);
+        else if (href) window.open(href, '_blank', 'noopener');
+      },
+    },
+  });
   // Markdown the editor last loaded or reported. Equal output means no user change.
   const state = useMemo(() => ({ last: null as string | null, loading: false }), []);
 

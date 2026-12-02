@@ -19,6 +19,9 @@ pub struct Message {
 pub struct Thread {
     pub id: String,
     pub block: String,
+    /// The document of the block. Threads of v0.2 have none: they are on the migrated `sad`.
+    #[serde(default = "sad")]
+    pub doc: String,
     #[serde(default)]
     pub quote: String,
     #[serde(default)]
@@ -31,6 +34,10 @@ pub struct Thread {
     #[serde(default)]
     pub resolved: bool,
     pub messages: Vec<Message>,
+}
+
+fn sad() -> String {
+    "sad".into()
 }
 
 impl Thread {
@@ -81,7 +88,7 @@ pub fn recent() -> Vec<PathBuf> {
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
     list.into_iter()
-        .filter(|p| p.join(".archeture").join("doc.json").exists())
+        .filter(|p| p.join(".archeture/docs").is_dir() || p.join(".archeture/doc.json").exists())
         .collect()
 }
 
@@ -133,11 +140,13 @@ impl Local {
         Ok(self.dir.join("comments").join(format!("{id}.json")))
     }
 
-    pub fn threads(&self) -> Result<Vec<Thread>> {
+    /// The threads of one document.
+    pub fn threads(&self, doc: &str) -> Result<Vec<Thread>> {
         let mut out: Vec<Thread> = fs::read_dir(self.dir.join("comments"))?
             .filter_map(|e| e.ok())
             .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
             .filter_map(|e| serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok())
+            .filter(|t: &Thread| t.doc == doc)
             .collect();
         out.sort_by_key(|t| t.messages.first().map_or(0, |m| m.at));
         Ok(out)
@@ -156,6 +165,7 @@ impl Local {
 
     pub fn add_thread(
         &self,
+        doc: &str,
         block: &str,
         quote: &str,
         start: Option<usize>,
@@ -165,6 +175,7 @@ impl Local {
         let t = Thread {
             id: format!("c_{}", rand_hex()),
             block: block.into(),
+            doc: doc.into(),
             quote: quote.into(),
             start,
             end,
@@ -191,9 +202,9 @@ impl Local {
         Ok(t)
     }
 
-    pub fn pending_line(&self) -> String {
+    pub fn pending_line(&self, doc: &str) -> String {
         let n = self
-            .threads()
+            .threads(doc)
             .map(|t| t.iter().filter(|t| t.pending()).count())
             .unwrap_or(0);
         format!("[{n} user comment(s) wait for the agent. Read them with get_comments.]")

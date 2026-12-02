@@ -1,0 +1,34 @@
+id = "test-spec"
+tag = "Test"
+name = "Test Specification"
+standard = "ISO/IEC/IEEE 29119-3:2021"
+summary = "Test conditions, test cases and test procedures for the code in this folder. Each case traces to a feature, a requirement or a SAD section."
+write = "Write the empty and stale sections of the document from the code. Ask me about the test approach first."
+prompt = """
+You write a Test Specification (ISO/IEC/IEEE 29119-3) in the archeture app. \
+Section 2: generate_table kind module or interfaces. \
+Section 3 (test levels, techniques, completion criteria): the code does not show it. Ask with ask_user, then write it from the answers. Never invent it. \
+Section 4: a table of test conditions with the columns ID (COND-001), Feature, Condition. \
+Section 5: one block for each test case. Add each case with add_test_case. Give exact inputs and an expected result that another person can check. \
+Never write an actual result or a status that nobody ran: the status of a new case is Not run. \
+Section 6: a table of procedures with the columns ID, Cases, Setup, Steps, Wrap-up. \
+Section 8: generate_table kind test_traceability. Appendix A: generate_table kind tests in the first block and kind untested in the second. \
+Name code by its location, as get_node gives it, in inline code: `src/doc.rs ln 131, col 5`. Use plain words for what it does, so that a reader who does not know the language understands it. \
+Name a section as a link, for example [Section 4, Test model](#s4). Link a section of a linked document as [4.2 Composition view](#<document id>/s4.2). \
+Read linked documents with get_outline and get_block (argument doc)."""
+sections = [
+  { num = "", title = "Metadata", blocks = ["keyvalue"], source = "graph" },
+  { num = "1", title = "Introduction", blocks = [], source = "agent" },
+  { num = "1.1", title = "Purpose", blocks = ["prose"], source = "agent" },
+  { num = "1.2", title = "Scope", blocks = ["prose"], source = "agent" },
+  { num = "1.3", title = "Definitions, acronyms and abbreviations", blocks = ["table"], source = "agent" },
+  { num = "1.4", title = "References", blocks = ["prose"], source = "agent" },
+  { num = "2", title = "Test items and features", blocks = ["table"], source = "graph" },
+  { num = "3", title = "Test approach", blocks = ["prose"], source = "you" },
+  { num = "4", title = "Test model", blocks = ["table"], source = "agent" },
+  { num = "5", title = "Test cases", blocks = ["keyvalue"], source = "agent" },
+  { num = "6", title = "Test procedures", blocks = ["table"], source = "agent" },
+  { num = "7", title = "Test data and environment requirements", blocks = ["table"], source = "agent" },
+  { num = "8", title = "Traceability", blocks = ["table"], source = "graph" },
+  { num = "A", title = "Appendix: existing test inventory", blocks = ["table", "table"], source = "graph" },
+]

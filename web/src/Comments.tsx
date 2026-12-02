@@ -3,15 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Check, Sparkles } from 'lucide-react';
 import type { Message, Thread as ThreadData } from './types';
 import { IconButton } from './IconButton';
-import { S, block, blockName, call, refreshThreads, sectionOf, trackNewChat, runOpts } from './state';
-
-function ago(at: number): string {
-  const s = Math.floor(Date.now() / 1000) - at;
-  if (s < 60) return 'now';
-  if (s < 3600) return `${Math.floor(s / 60)} min`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h`;
-  return new Date(at * 1000).toLocaleDateString();
-}
+import { S, ago, block, blockName, call, refreshThreads, sectionOf, trackNewChat, runOpts } from './state';
 
 const who = (m: Message) => (m.author === 'agent' ? 'Agent' : 'You');
 

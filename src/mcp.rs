@@ -11,7 +11,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-fn tools() -> Value {
+fn tools(kind: &str) -> Value {
     let s = |t: &str, d: &str| json!({"type": t, "description": d});
     let rev = s(
         "integer",
@@ -27,17 +27,18 @@ fn tools() -> Value {
         "Overwrite a block that the user edited (pinned). Default false.",
     );
     let tool = |name: &str, desc: &str, props: Value, req: &[&str]| json!({"name": name, "description": desc, "inputSchema": {"type": "object", "properties": props, "required": req}});
-    json!([
+    let doc = s("string", "ID of a linked document, to read it. Default: the document that you write.");
+    let mut list = json!([
         tool(
             "get_outline",
-            "Sections, block IDs, render types, revs and status (empty, draft, stale).",
-            json!({}),
+            "Sections, block IDs, render types, revs and status (empty, draft, stale), and the linked documents.",
+            json!({"doc": doc}),
             &[]
         ),
         tool(
             "get_block",
             "Block content, render type, cites, origin and rev.",
-            json!({"id": id}),
+            json!({"id": id, "doc": doc}),
             &["id"]
         ),
         tool(
@@ -78,8 +79,8 @@ fn tools() -> Value {
         ),
         tool(
             "generate_table",
-            "Builds a table from the graph and stores it in the block. Kinds: module, interfaces, stride (STRIDE per DFD element), assets, traceability (§2 concerns against sections and components).",
-            json!({"block_id": id, "kind": s("string", "module | interfaces | stride | assets | traceability"), "scope": scope, "force": force}),
+            "Builds a table from the graph and stores it in the block. Kinds: module, interfaces, stride (STRIDE per DFD element), assets, traceability (Section 2 concerns against sections and components), tests (existing tests), untested (public functions that no test calls), test_traceability (Section 2 features against test cases).",
+            json!({"block_id": id, "kind": s("string", "module | interfaces | stride | assets | traceability | tests | untested | test_traceability"), "scope": scope, "force": force}),
             &["block_id", "kind"]
         ),
         tool(
@@ -132,6 +133,18 @@ fn tools() -> Value {
             ]
         ),
         tool(
+            "add_test_case",
+            "Adds a test case as a new block in Section 5. It gets the next ID.",
+            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": s("string", "High | Medium | Low"), "traces_to": s("string", "The code location in inline code, and links to sections"), "preconditions": s("string", ""), "inputs": s("string", "Exact values"), "expected": s("string", "The result that another person can check")}),
+            &["objective", "priority", "traces_to", "preconditions", "inputs", "expected"]
+        ),
+        tool(
+            "ask_user",
+            "Shows questions with choices to the user in the chat. The answers are the user's next message, so end your turn after this call.",
+            json!({"questions": {"type": "array", "items": {"type": "object", "properties": {"question": s("string", ""), "options": {"type": "array", "items": {"type": "string"}}, "multiple": s("boolean", "More than one option can apply")}, "required": ["question", "options"]}}}),
+            &["questions"]
+        ),
+        tool(
             "set_render_type",
             "Turn into: same content, different render type.",
             json!({"block_id": id, "rev": rev, "render_as": s("string", crate::doc::RENDER_TYPES.join(" | ").as_str())}),
@@ -163,11 +176,14 @@ fn tools() -> Value {
         ),
         tool(
             "validate",
-            "Finds views without a viewpoint, stale cites, empty required sections and diagrams that do not render.",
+            "Finds stale cites, empty required sections, diagrams that do not render, and what the kind of document requires.",
             json!({}),
             &[]
         ),
-    ])
+    ]);
+    let hide = if kind == "sad" { "add_test_case" } else { "add_adr" };
+    list.as_array_mut().unwrap().retain(|t| t["name"] != hide);
+    list
 }
 
 /// Runs a generate tool into a block and records how to regenerate it.
@@ -202,6 +218,9 @@ pub fn generate(
         "generate_table" if kind == "traceability" => {
             (md_table(&traceability(doc, g, scope)?), vec![], "table")
         }
+        "generate_table" if kind == "test_traceability" => {
+            (md_table(&test_traceability(doc)?), vec![], "table")
+        }
         "generate_table" => (
             md_table(&g.table(kind, scope)?),
             vec![],
@@ -218,7 +237,42 @@ pub fn generate(
     })
 }
 
-/// Concerns from the §2 table against the document's sections and the DFD components.
+/// Features from the Section 2 tables against the Section 5 test cases that name them.
+fn test_traceability(doc: &Doc) -> Result<Vec<Vec<String>>> {
+    use crate::doc::{field, first_column};
+    if doc.file.kind != "test-spec" {
+        bail!("Only a Test Specification has test cases.");
+    }
+    let features = first_column(&doc.section_text("2")?);
+    if features.is_empty() {
+        bail!("Section 2 has no features. Fill it first.");
+    }
+    // A condition names its feature, and a case names its condition.
+    let model = doc.section_text("4")?;
+    let cases: Vec<(String, String)> = doc
+        .blocks(doc.section("5")?)?
+        .iter()
+        .map(|b| {
+            let mut text = format!("{} {}", field(&b.content, "Objective"), field(&b.content, "Traces to"));
+            for row in model.lines() {
+                let id = row.trim().trim_start_matches('|').split('|').next().unwrap_or("").trim().trim_matches('`');
+                if id.starts_with("COND-") && crate::doc::words(&text).contains(&id) {
+                    text += row;
+                }
+            }
+            (field(&b.content, "ID"), text.to_lowercase())
+        })
+        .filter(|c| !c.0.is_empty())
+        .collect();
+    let mut t = vec![vec!["Feature".to_string(), "Test cases".to_string()]];
+    for f in features {
+        let ids: Vec<&str> = cases.iter().filter(|c| c.1.contains(&f.to_lowercase())).map(|c| c.0.as_str()).collect();
+        t.push(vec![f, if ids.is_empty() { "None".into() } else { ids.join(", ") }]);
+    }
+    Ok(t)
+}
+
+/// Concerns from the Section 2 table against the document's sections and the DFD components.
 fn traceability(doc: &Doc, g: &Graph, scope: &str) -> Result<Vec<Vec<String>>> {
     let s2 = doc
         .section("2")?
@@ -253,7 +307,7 @@ fn traceability(doc: &Doc, g: &Graph, scope: &str) -> Result<Vec<Vec<String>>> {
     };
     if concerns.is_empty() {
         bail!(
-            "§2 has no concerns. Fill the stakeholders and concerns table first (a column named Concerns)."
+            "Section 2 has no concerns. Fill the stakeholders and concerns table first (a column named Concerns)."
         );
     }
     let mut sections = vec![];
@@ -274,6 +328,7 @@ fn traceability(doc: &Doc, g: &Graph, scope: &str) -> Result<Vec<Vec<String>>> {
 
 struct Server {
     start: PathBuf,
+    doc: Option<String>,
     graph: Graph,
     graph_mtime: Option<SystemTime>,
 }
@@ -296,7 +351,7 @@ impl Server {
     }
 
     fn call(&mut self, name: &str, a: &Value) -> Result<String> {
-        let mut doc = Doc::open(&self.start)?;
+        let mut doc = Doc::open(&self.start, self.doc.as_deref())?;
         self.refresh(&doc)?;
         let str_ = |k: &str| {
             a[k].as_str()
@@ -309,9 +364,19 @@ impl Server {
         };
         let done = |b: Block| format!("Stored {} at rev {}.{}", b.id, b.rev, crate::guide::notes(&b));
         Ok(match name {
-            "get_outline" => serde_json::to_string_pretty(&doc.outline(&self.graph.ids())?)?,
+            "get_outline" => {
+                let d = linked(&doc, &a["doc"])?;
+                let links: Vec<Value> = d
+                    .file
+                    .links
+                    .iter()
+                    .filter_map(|l| Doc::open(&self.start, Some(l)).ok())
+                    .map(|l| json!({"doc": l.id, "title": l.title(), "kind": l.kind().name}))
+                    .collect();
+                serde_json::to_string_pretty(&json!({"doc": d.id, "title": d.title(), "linked_documents": links, "sections": d.outline(&self.graph.ids())?}))?
+            }
             "get_block" => {
-                let b = doc.block(str_("id")?)?;
+                let b = linked(&doc, &a["doc"])?.block(str_("id")?)?;
                 serde_json::to_string_pretty(
                     &json!({"id": b.id, "section": b.section, "render_as": b.render_as, "lang": b.lang, "cites": b.cites, "origin": b.origin, "rev": b.rev, "content": b.content}),
                 )?
@@ -346,7 +411,7 @@ impl Server {
             }
             "get_context" => serde_json::to_string_pretty(&self.local(&doc)?.context())?,
             "get_comments" => {
-                let mut t = self.local(&doc)?.threads()?;
+                let mut t = self.local(&doc)?.threads(&doc.id)?;
                 t.retain(|t| !t.resolved && a["block_id"].as_str().is_none_or(|b| t.block == b));
                 serde_json::to_string_pretty(&t)?
             }
@@ -360,7 +425,7 @@ impl Server {
                 let (s, b) =
                     doc.create_section(str_("parent")?, str_("title")?, str_("render_as")?)?;
                 format!(
-                    "Created §{} {} with block {} (rev {}).",
+                    "Created Section {} {} with block {} (rev {}).",
                     s.num, s.title, b.id, b.rev
                 )
             }
@@ -428,6 +493,9 @@ impl Server {
                 })?)
             }
             "add_adr" => {
+                if doc.file.kind != "sad" {
+                    bail!("Only a Software Architecture Document has decision records.");
+                }
                 let blocks = doc
                     .section("6")?
                     .blocks
@@ -454,6 +522,44 @@ impl Server {
                     None => done(doc.new_block("6", "adr", md, "agent")?),
                 }
             }
+            "add_test_case" => {
+                if doc.file.kind != "test-spec" {
+                    bail!("Only a Test Specification has test cases.");
+                }
+                let blocks = doc.blocks(doc.section("5")?)?;
+                let next = blocks
+                    .iter()
+                    .filter_map(|b| crate::doc::field(&b.content, "ID").strip_prefix("TC-")?.parse::<u32>().ok())
+                    .max()
+                    .unwrap_or(0)
+                    + 1;
+                let row = |k: &str, v: &str| (k.to_string(), v.to_string());
+                let md = crate::doc::kv_table(&[
+                    row("ID", &format!("`TC-{next:03}`")),
+                    row("Objective", str_("objective")?),
+                    row("Priority", str_("priority")?),
+                    row("Traces to", str_("traces_to")?),
+                    row("Preconditions", str_("preconditions")?),
+                    row("Inputs", str_("inputs")?),
+                    row("Expected result", str_("expected")?),
+                    row("Status", "Not run"),
+                ]);
+                // The outline starts Section 5 with one empty case.
+                match blocks.iter().find(|b| b.content.trim().is_empty()) {
+                    Some(b) => done(doc.write(&b.id, Some(b.rev), "agent", |b| {
+                        b.content = md;
+                        b.render_as = "keyvalue".into();
+                        Ok(())
+                    })?),
+                    None => done(doc.new_block("5", "keyvalue", md, "agent")?),
+                }
+            }
+            "ask_user" => {
+                if !a["questions"].as_array().is_some_and(|q| !q.is_empty() && q.iter().all(|q| q["question"].is_string() && q["options"].is_array())) {
+                    bail!("Give one or more questions, each with options.");
+                }
+                "The user sees the questions. End your turn now. The answers are the next message.".into()
+            }
             "set_render_type" => {
                 let t = str_("render_as")?;
                 check_render_type(t)?;
@@ -475,7 +581,12 @@ impl Server {
                 })?)
             }
             "validate" => {
-                let issues = doc.validate(&self.graph.ids())?;
+                let issues: Vec<String> = doc
+                    .validate(&self.graph.ids())?
+                    .iter()
+                    .filter(|i| !i.ignored)
+                    .map(|i| doc.issue_line(i))
+                    .collect();
                 if issues.is_empty() {
                     "No issues.".into()
                 } else {
@@ -487,6 +598,15 @@ impl Server {
     }
 }
 
+/// The document itself, or one that it links to.
+fn linked(doc: &Doc, id: &Value) -> Result<Doc> {
+    let id = id.as_str().unwrap_or(&doc.id);
+    if id != doc.id && !doc.file.links.iter().any(|l| l == id) {
+        bail!("{id} is not a linked document.");
+    }
+    Doc::open(doc.project_root(), Some(id))
+}
+
 /// What the agent must do next about a diagram's discussion.
 fn discuss(doc: &Doc, diagram: &str) -> String {
     match doc.discussion(diagram) {
@@ -495,9 +615,12 @@ fn discuss(doc: &Doc, diagram: &str) -> String {
     }
 }
 
-pub fn serve(start: PathBuf) -> Result<()> {
+pub fn serve(start: PathBuf, doc: Option<String>) -> Result<()> {
+    // The kind sets the prompt and the tools.
+    let kind = Doc::open(&start, doc.as_deref())?.kind();
     let mut srv = Server {
         start,
+        doc,
         graph: Graph::default(),
         graph_mtime: None,
     };
@@ -524,20 +647,20 @@ pub fn serve(start: PathBuf) -> Result<()> {
                 "protocolVersion": p["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "archeture", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": crate::agent::SYSTEM_PROMPT
+                "instructions": crate::agent::system_prompt(kind)
             })),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools": tools()})),
+            "tools/list" => Ok(json!({"tools": tools(&kind.id)})),
             "tools/call" => {
                 let r = srv.call(p["name"].as_str().unwrap_or(""), &p["arguments"]);
                 let (mut text, err) = match r {
                     Ok(t) => (t, false),
                     Err(e) => (e.to_string(), true),
                 };
-                if let Ok(doc) = Doc::open(&srv.start)
+                if let Ok(doc) = Doc::open(&srv.start, srv.doc.as_deref())
                     && let Ok(l) = srv.local(&doc)
                 {
-                    text = format!("{text}\n\n{}", l.pending_line());
+                    text = format!("{text}\n\n{}", l.pending_line(&doc.id));
                 }
                 Ok(json!({"content": [{"type": "text", "text": text}], "isError": err}))
             }
