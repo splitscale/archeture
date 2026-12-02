@@ -219,6 +219,15 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
         "list_dirs" => list_dirs(a["path"].as_str().unwrap_or("")),
+        // The server runs on the user's computer, so it can show the desktop's folder dialog.
+        // A page cannot: browser pickers never give it the folder's path.
+        "pick_folder" => Ok(json!(
+            rfd::FileDialog::new()
+                .set_title("Choose the project folder")
+                .set_directory(home())
+                .pick_folder()
+                .map(|p| p.display().to_string())
+        )),
         _ => Err(format!("Command {cmd} does not exist.")),
     }
 }

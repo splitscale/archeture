@@ -1,6 +1,6 @@
 // The archeture window.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, Folder, FolderCheck, House, X } from 'lucide-react';
+import { ArrowUp, Folder, FolderCheck, FolderOpen, House, X } from 'lucide-react';
 import type { Anchor, Block, ChatEvent, DirList } from './types';
 import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
@@ -171,7 +171,8 @@ function Header() {
 
 const FOLDER_ROW = 'flex h-auto w-full items-center gap-2 border-0 border-b border-[#f0f0f0] bg-transparent px-3 py-1.5 text-left';
 
-/** Folder browser: the server lists the folders, because a page cannot read paths from a folder dialog. */
+/** Choose folder… opens the desktop's folder dialog through the server. The folder list below is the
+    fallback for when no dialog can open, for example when archeture runs over SSH. */
 function Start() {
   const [list, setList] = useState<DirList | null>(null);
   const [busy, setBusy] = useState('');
@@ -183,27 +184,40 @@ function Start() {
     input.current!.value = l.path;
   };
   useEffect(() => { go(''); }, []);
-  const open = async () => {
-    if (!list) return;
-    setBusy(`Opening ${list.path}. Indexing a new project can take a minute.`);
+  const open = async (path: string) => {
+    setBusy(`Opening ${path}. Indexing a new project can take a minute.`);
     try {
-      await call('open_project', { path: list.path });
+      await call('open_project', { path });
       await reload();
     } finally {
       setBusy('');
     }
   };
+  // The desktop's folder dialog, shown by the server. Cancel returns null.
+  const choose = async () => {
+    setBusy('Choose a folder in the dialog.');
+    const path = await call<string | null>('pick_folder').catch(() => null);
+    setBusy('');
+    if (path) open(path);
+  };
   const name = list ? list.path.split(/[\\/]/).filter(Boolean).pop() || list.path : '';
   return (
-    <section id="start" className="mx-auto my-[100px] max-w-[640px]">
+    <section id="start" className="mx-auto my-[80px] max-w-[640px]">
       <h1 className="mb-2 text-[30px] font-bold">archeture</h1>
       <p>Choose the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
+      <div className="mt-4 mb-6 flex items-center gap-3">
+        <button id="choose-folder" disabled={!!busy} onClick={choose} className="flex h-9 items-center gap-2 border-ink px-4 font-semibold">
+          <FolderOpen size={16} className="icon" /> Choose folder…
+        </button>
+        <span id="start-status" className="text-muted">{busy}</span>
+      </div>
+      <p className="mb-2 text-[13px] text-muted">Or find it here:</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); go(input.current!.value); }}>
         <input ref={input} id="folder-path" aria-label="Folder path" disabled={!!busy} spellCheck={false}
           className="h-[30px] min-w-0 flex-1 border border-faint px-2 font-mono text-[13px]" />
         <button type="submit" disabled={!!busy}>Go</button>
       </form>
-      <div id="folders" role="list" aria-label="Folders" className="mt-2 h-[340px] overflow-auto border border-line">
+      <div id="folders" role="list" aria-label="Folders" className="mt-2 h-[280px] overflow-auto border border-line">
         <div className="sticky top-0 flex gap-1 border-b border-line bg-panel px-1.5 py-1">
           <button type="button" className="flex h-[26px] items-center gap-1 border-0 bg-transparent px-2" disabled={!list?.parent || !!busy} onClick={() => go(list!.parent!)}>
             <ArrowUp size={14} className="icon" /> Up
@@ -222,10 +236,10 @@ function Start() {
         {list && !list.dirs.length && <p className="px-3 text-muted">This folder has no folders in it.</p>}
       </div>
       <div className="mt-3 flex items-center gap-3">
-        <button id="open-folder" disabled={!list || !!busy} onClick={open} className="max-w-[60%] truncate border-ink font-semibold">
+        <button id="open-folder" disabled={!list || !!busy} onClick={() => list && open(list.path)} className="max-w-[60%] truncate">
           {list?.has_doc ? `Open ${name}` : `Document ${name}`}
         </button>
-        <span id="start-status" className="text-muted">{busy || (list && !list.has_doc ? 'archeture will index this folder first.' : '')}</span>
+        <span className="text-muted">{list && !list.has_doc ? 'archeture will index this folder first.' : ''}</span>
       </div>
     </section>
   );

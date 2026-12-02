@@ -25,7 +25,7 @@ make build
 ## Use
 
 1. Run `archeture` in a project folder. archeture starts a server on `127.0.0.1`, prints its address and opens it in your browser. Press Ctrl+C in the terminal to stop it.
-2. If the page shows the start screen, choose the project folder. Click a folder to go into it, or type a path and press Enter. Folders that already have a document show **has a document**. Then click **Open**, or **Document** for a folder without a document: archeture indexes the code and creates `.archeture/`.
+2. If the page shows the start screen, click **Choose folder…** and select the project folder in your desktop's folder dialog. If no dialog can open (for example over SSH), find the folder in the list below the button: click a folder to go into it, or type a path and press Enter, then click **Open**. If the folder has no document, archeture indexes the code and creates `.archeture/`.
 
 3. Select a block or some text, then click **Ask agent**. You can also click **+ New chat** in the bar at the bottom right.
 4. To check the document, click **Validate**, or run `archeture validate`.
