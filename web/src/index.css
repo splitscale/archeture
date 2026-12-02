@@ -131,12 +131,13 @@
 ::highlight(comment) { background-color: var(--color-comment); }
 ::highlight(comment-active) { background-color: var(--color-comment-active); }
 
-/* A diagram in full screen (Doc.tsx, DiagramBar): white, and scaled to fit the screen. merman caps the SVG
+/* A diagram in full screen (Doc.tsx, DiagramBar), scaled to fit the screen. The SVG's width is capped
    with an inline max-width, so lifting the cap needs !important. */
 .diagram:fullscreen { display: flex; padding: 56px 24px 24px; background: white; }
-/* merman draws dark text on a transparent background. In the dark theme, keep diagrams on white
-   instead of restyling them. */
-.dark .diagram > .body { background: white; }
+/* merman's fallback SVG has dark text on a transparent background: keep it on white in the dark theme.
+   Mermaid.js draws with its own dark theme. */
+.dark .diagram:not(.drawn) > .body { background: white; }
+.dark .diagram.drawn:fullscreen { background: var(--color-page); }
 .diagram:fullscreen > .body { display: flex; flex: 1; align-items: center; justify-content: center; overflow: auto; outline: none; cursor: default; }
 .diagram:fullscreen > .body svg { width: 100%; height: 100%; max-width: 100% !important; }
 

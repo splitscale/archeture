@@ -8,6 +8,7 @@ import {
 } from './state';
 import { RichBlock, useLiveBlock } from './RichEditor';
 import { IconButton } from './IconButton';
+import { useMermaid } from './mermaid';
 
 function sectionStatus(s: Section): 'empty' | 'draft' | 'stale' | null {
   if (!s.blocks.length) return null;
@@ -229,7 +230,7 @@ const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 /** Diagram actions, at the top right of a diagram while the pointer is on its block. */
 function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivElement | null> }) {
   const [full, setFull] = useState(false);
-  // null: fit (merman's size, shrunk to the column or the screen). A number: scale of the natural size.
+  // null: fit (the diagram's own size, shrunk to the column or the screen). A number: scale of the natural size.
   const [zoom, setZoom] = useState<number | null>(null);
   const svg = () => wrap.current?.querySelector<SVGSVGElement>('.body svg') ?? null;
 
@@ -303,6 +304,7 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
 
 function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
+  const drawn = useMermaid(b);
   const ring = selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '';
   if (!b.html) {
     return (
@@ -318,8 +320,8 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
   const body = (
     <div
       className={`body rt-${b.render_as} min-h-6 overflow-x-auto` + ring}
-      // Rendered in Rust: comrak with raw HTML off, or merman SVG.
-      dangerouslySetInnerHTML={{ __html: b.html }}
+      // Mermaid.js in strict mode, or rendered in Rust: comrak with raw HTML off, or merman SVG.
+      dangerouslySetInnerHTML={{ __html: drawn ?? b.html }}
       onMouseUp={() => setTimeout(() => onRenderedSelection(b), 0)}
     />
   );
@@ -336,7 +338,7 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
     );
   }
   return (
-    <div ref={wrap} className="diagram relative">
+    <div ref={wrap} className={'diagram relative' + (drawn ? ' drawn' : '')}>
       {body}
       <DiagramBar b={b} wrap={wrap} />
     </div>

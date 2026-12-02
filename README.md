@@ -91,6 +91,8 @@ Rich blocks (prose, ADR, rows, cards, table, matrix, key-value) use BlockNote:
 - After you edit a rich block, BlockNote rewrites its Markdown in its own style, for example `*` for list items and padded table cells.
 - If the agent changes a block while you type in it, a bar asks whether to keep your text or use the new text.
 
+Diagrams on the page are drawn with [Mermaid.js](https://mermaid.js.org) (MIT) and the ELK layout (`src/mermaid.ts`), loaded on demand, with Mermaid's light or dark theme. merman still checks the source and draws the exports. The page shows merman's SVG while Mermaid.js loads and when Mermaid.js cannot draw a source.
+
 ## Dev mode
 
 `make dev DIR=../accounting` starts two servers on that project:
