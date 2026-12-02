@@ -1,8 +1,10 @@
 // The documents of a project: the list, the switcher in the header, and the dialogs that add and rename them.
+import type { ThemedToken } from 'shiki/core';
+import { tokens } from './highlight';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Copy, FolderOpen, Pencil, Plus } from 'lucide-react';
 import type { DocInfo, Kind, RecentDoc } from './types';
-import { S, ago, call, copyDoc, newDoc, openDoc, openProject, pickFolder, renameDoc, toast, update } from './state';
+import { S, ago, call, copyDoc, newDoc, openDoc, openProject, pickFolder, isDark, renameDoc, toast, update } from './state';
 import { Keys } from './Keys';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -92,16 +94,30 @@ function Rename({ id }: { id: string }) {
 
 /** The code around a place that the text mentions. */
 function Code({ path, line }: { path: string; line?: number }) {
-  const [text, setText] = useState('Reading…');
-  useEffect(() => { call<string>('read_code', { path, line }).then(setText, (e) => setText(String(e))); }, []);
+  // Each line comes as its number, padded to 5, two spaces, then the code (files::read).
+  const [rows, setRows] = useState<{ n: number; code: string }[] | null>(null);
+  const [error, setError] = useState('');
+  const [colors, setColors] = useState<ThemedToken[][] | null>(null);
+  useEffect(() => {
+    call<string>('read_code', { path, line }).then((text) => {
+      const r = text.replace(/\n$/, '').split('\n').map((l) => ({ n: parseInt(l.slice(0, 5)), code: l.slice(7) }));
+      setRows(r);
+      tokens(path, r.map((x) => x.code).join('\n'), isDark()).then(setColors, () => {}); // no colors: plain text
+    }, (e) => setError(String(e)));
+  }, []);
   return (
     <DialogContent id="code-view" className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl">
       <DialogHeader>
         <DialogTitle className="font-mono text-sm">{path}</DialogTitle>
         <DialogDescription>{line ? `Line ${line}, in the code as it is now.` : 'The start of the file.'}</DialogDescription>
       </DialogHeader>
-      <pre className="m-0 max-h-[60vh] overflow-auto rounded-lg bg-panel py-2 font-mono text-xs">
-        {text.split('\n').map((l, i) => <div key={i} className={'px-3' + (line && parseInt(l) === line ? ' bg-mark' : '')}>{l || ' '}</div>)}
+      <pre className="m-0 max-h-[60vh] overflow-auto rounded-lg bg-panel py-2 font-mono text-xs leading-5">
+        {error || !rows ? <div className="px-3">{error || 'Reading…'}</div> : rows.map((r, i) => (
+          <div key={i} className={'flex w-max min-w-full pr-3' + (r.n === line ? ' bg-mark' : '')}>
+            <span aria-hidden="true" className="sticky left-0 w-12 shrink-0 bg-inherit pr-3 text-right text-muted-foreground select-none">{r.n || ''}</span>
+            <code>{colors?.[i]?.length ? colors[i].map((t, j) => <span key={j} style={{ color: t.color }}>{t.content}</span>) : r.code || ' '}</code>
+          </div>
+        ))}
       </pre>
     </DialogContent>
   );
