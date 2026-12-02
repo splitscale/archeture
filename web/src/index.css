@@ -110,10 +110,10 @@
   .body:not(.rich) thead tr:first-child > :last-child { @apply rounded-tr-xl; }
   .body:not(.rich) tbody tr:last-child > :first-child { @apply rounded-bl-xl; }
   .body:not(.rich) tbody tr:last-child > :last-child { @apply rounded-br-xl; }
-  .body svg { @apply h-auto max-w-full; }
+  .body:not(.rich) svg { @apply h-auto max-w-full; }
   /* merman sizes diagram labels with its own width estimate, which is narrower than the font the browser draws.
      Let label text run past its box, and past the diagram's edge, in place of cutting it off. */
-  .body svg, .body svg foreignObject { overflow: visible; }
+  .body:not(.rich) svg, .body svg foreignObject { overflow: visible; }
   .body pre { @apply overflow-auto rounded-xl bg-panel p-3; }
   .body mark { @apply rounded-sm border-b-2 border-faint bg-mark px-0.5; }
   .rt-matrix td { @apply text-center; }
@@ -180,3 +180,10 @@
 /* Pan and zoom: the diagram moves inside its block. */
 .diagram > .body { overflow: hidden; cursor: grab; user-select: none; touch-action: pan-y; }
 .diagram > .body.panning { cursor: grabbing; }
+.bn-container .bn-table-handle svg { color: inherit; fill: none; stroke: currentColor; stroke-width: 3; flex: none; width: 14px; height: 14px; }
+/* Key-value text starts at the table's edge: keep its row handle off the text. */
+.rt-keyvalue .bn-table-handle { position: relative; left: -10px; }
+.bn-container .bn-editor :is(td, th) { border-color: var(--color-line) !important; }
+/* An open table menu goes over the app header. */
+.bn-container [data-floating-ui-focusable]:has(.bn-table-handle[aria-expanded="true"]) { z-index: 45 !important; }
+.rt-keyvalue .bn-extend-button-add-remove-columns { display: none; }

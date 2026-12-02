@@ -31,7 +31,8 @@ const withAt = <T,>(list: T[], i: number, v: T) => [...list.slice(0, i), v, ...l
 /** Outline around the row or column, in page coordinates so it scrolls with the table. */
 function Outline({ blockId, column, index }: { blockId: string; column: boolean; index: number }) {
   const table = document.querySelector(`.bn-editor [data-id="${CSS.escape(blockId)}"] table`);
-  const cells = table ? [...table.querySelectorAll('tr')].flatMap((tr, r) => (column ? [tr.children[index]] : r === index ? [...tr.children] : [])) : [];
+  const all = table ? [...table.querySelectorAll('tr')].flatMap((tr, r) => (column ? [tr.children[index]] : r === index ? [...tr.children] : [])) : [];
+  const cells = all.filter((c) => c?.getClientRects().length); // a key-value table hides its header row
   if (!cells[0]) return null;
   const a = cells[0].getBoundingClientRect(), z = cells[cells.length - 1].getBoundingClientRect();
   return createPortal(
@@ -127,6 +128,9 @@ function TableMenu({ orientation }: { orientation: 'row' | 'column' }) {
 }
 
 export function TableHandle(props: TableHandleProps) {
+  const editor = useBlockNoteEditor();
+  // A key-value block is always two columns: only its rows have handles.
+  if (props.orientation === 'column' && editor.domElement?.closest('.rt-keyvalue')) return null;
   const label = props.orientation === 'column' ? 'Column options' : 'Row options';
   return (
     <BaseHandle {...props} tableHandleMenu={TableMenu as TableHandleProps['tableHandleMenu']}>
