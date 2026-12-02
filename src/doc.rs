@@ -688,7 +688,7 @@ impl Doc {
                     add("error", s, Some(b), "id", Some("ID"), format!("Another case has the ID {id}"));
                 }
                 if !PRIORITIES.contains(&get("Priority").as_str()) {
-                    add("error", s, Some(b), "priority", Some("Priority"), "Choose P0 to P5".into());
+                    add("error", s, Some(b), "priority", Some("Priority"), "Choose a priority".into());
                 }
                 // One short line of text: a checkbox or a list is not a status.
                 let status = get("Status");
@@ -775,11 +775,11 @@ fn under_heading(md: &str, key: &str) -> Option<String> {
     found.map(|(_, text)| text.join("\n").trim().to_string())
 }
 
-/// Priorities of a test case, the most urgent first.
-pub const PRIORITIES: &[&str] = &["P0", "P1", "P2", "P3", "P4", "P5"];
+/// Priorities of a test case.
+pub const PRIORITIES: &[&str] = &["No priority", "Urgent", "High", "Medium", "Low"];
 
 /// Statuses of a test case that every document has. A document can use others.
-pub const STATUSES: &[&str] = &["Not run", "Passed", "Failed", "Blocked"];
+pub const STATUSES: &[&str] = &["Todo", "Passed", "Failed", "Blocked"];
 
 /// Words of a Markdown text: letters, digits and hyphens.
 pub fn words(md: &str) -> Vec<&str> {
@@ -1009,7 +1009,7 @@ mod tests {
         };
         let first = |t: &Doc, s: &str| t.section(s).unwrap().blocks[0].clone();
         put(&t, &first(&t, "4"), "| ID | Feature | Condition |\n| --- | --- | --- |\n| COND-001 | a | b |\n| COND-002 | a | c |\n");
-        put(&t, &first(&t, "5"), "| Key | Value |\n| --- | --- |\n| ID | `TC-001` |\n| Objective | COND-001 |\n| Priority | P1 |\n| Traces to | [4.2](#sad/s4.2) |\n| Expected result |  |\n\n#### Status\n\nNot run\n");
+        put(&t, &first(&t, "5"), "| Key | Value |\n| --- | --- |\n| ID | `TC-001` |\n| Objective | COND-001 |\n| Priority | High |\n| Traces to | [4.2](#sad/s4.2) |\n| Expected result |  |\n\n#### Status\n\nTodo\n");
         put(&t, &first(&t, "6"), "| ID | Cases |\n| --- | --- |\n| TP-001 | TC-001, TC-009 |\n");
         let keys = |t: &Doc| -> Vec<String> {
             let v = t.validate(&HashSet::new()).unwrap();
@@ -1021,9 +1021,9 @@ mod tests {
         assert_eq!(field(&rich, "Expected result"), "1. It lists.\n2. It ends.");
         assert!(field(&rich, "Inputs").ends_with("ls\n```"));
         assert_eq!(field(&rich, "ID"), "TC-001");
-        put(&t, &first(&t, "5"), &case.replace("Not run", "* [ ] Passed"));
+        put(&t, &first(&t, "5"), &case.replace("Todo", "* [ ] Passed"));
         assert!(keys(&t).contains(&"status".to_string()));
-        put(&t, &first(&t, "5"), &case.replace("Not run", "Waits for data").replace("| P1 |", "| High |"));
+        put(&t, &first(&t, "5"), &case.replace("Todo", "Waits for data").replace("| High |", "| P1 |"));
         assert!(!keys(&t).contains(&"status".to_string()) && keys(&t).contains(&"priority".to_string()));
         put(&t, &first(&t, "5"), &case);
         t.ignore(&format!("{}:expected", first(&t, "5")), true).unwrap();

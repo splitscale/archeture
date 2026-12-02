@@ -135,7 +135,7 @@ fn tools(kind: &str) -> Value {
         tool(
             "add_test_case",
             "Adds a test case as a new block in Section 5. It gets the next ID. Preconditions, inputs and expected are Markdown: use a numbered list for steps in order, a list for parallel items, and a code block for commands or data. Start headings in them at level 5.",
-            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": {"type": "string", "enum": crate::doc::PRIORITIES, "description": "P0 is the most urgent, P5 the least"}, "traces_to": s("string", "Mentions of the code (the mention from get_node) and of sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
+            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": {"type": "string", "enum": crate::doc::PRIORITIES, "description": "The order of execution when time is short"}, "traces_to": s("string", "Mentions of the code (the mention from get_node) and of sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
             &["objective", "priority", "traces_to", "preconditions", "inputs", "expected"]
         ),
         tool(
