@@ -199,9 +199,10 @@ function Start() {
         </button>
         <span id="start-status" className="text-muted">{busy}</span>
       </div>
-      {recent.length > 0 && (
-        <nav id="recent" aria-label="Open recent project" className="mt-10">
-          <h2 className="mb-2 text-[13px] font-semibold text-muted">Open recent project</h2>
+      <nav id="recent" aria-label="Open recent project" className="mt-10">
+        <h2 className="mb-2 text-[13px] font-semibold text-muted">Open recent project</h2>
+        {recent.length === 0 && <p className="m-0 border-t border-line px-2 py-2 text-[13px] text-muted">No recent projects yet. Projects that you open show here.</p>}
+        {recent.length > 0 && (
           <ul className="m-0 list-none border-t border-line p-0">
             {recent.map((r) => (
               <li key={r.path}>
@@ -214,8 +215,8 @@ function Start() {
               </li>
             ))}
           </ul>
-        </nav>
-      )}
+        )}
+      </nav>
     </section>
   );
 }
