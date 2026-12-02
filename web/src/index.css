@@ -251,7 +251,8 @@
 .bn-editor .field-empty :is(p, .bn-inline-content) > br { display: none; }
 .bn-editor .field-empty :is(p, .bn-inline-content)::after { content: "Choose \25BE" !important; margin-left: 0 !important; }
 
-.table-add { position: absolute; display: flex; }
+.table-add { position: absolute; display: flex; opacity: 0; }
+.table-add:is(:hover, :focus-within) { opacity: 1; }
 .table-add .bn-extend-button { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 6px; }
 
 /* A selected table block: the ring is on the table, which can be wider than its block. */

@@ -112,7 +112,7 @@ function TableMenu({ orientation }: { orientation: 'row' | 'column' }) {
       {!header && i > (column ? 0 : heads) && item(column ? <ArrowLeft {...ic} /> : <ArrowUp {...ic} />, column ? 'Move left' : 'Move up', () => shift(i - 1))}
       {!header && i < count - 1 && item(column ? <ArrowRight {...ic} /> : <ArrowDown {...ic} />, column ? 'Move right' : 'Move down', () => shift(i + 1))}
       <Menu.Divider className="bn-menu-divider" />
-      <Menu.Root position="right" sub portalElement={portal}>
+      <Menu.Root position={column ? 'right' : 'left'} sub portalElement={portal}>
         <Menu.Trigger sub>
           <Menu.Item className="bn-menu-item" subTrigger icon={<Type {...ic} />}>Format</Menu.Item>
         </Menu.Trigger>
@@ -274,7 +274,8 @@ export function TableHandle({ orientation, hideOtherElements }: TableHandleProps
   return (
     <span className="contents" onPointerDown={onPointerDown}
       onClickCapture={(e) => { if (dragged.current) { dragged.current = false; e.preventDefault(); e.stopPropagation(); } }}>
-      <Components.Generic.Menu.Root position="right" portalElement={portal}
+      {/* A row menu opens on the left of its handle, off the text; a column menu below it. */}
+      <Components.Generic.Menu.Root position={column ? 'bottom' : 'left'} portalElement={portal}
         onOpenChange={(open) => {
           if (open) handles.freezeHandles();
           else { handles.unfreezeHandles(); focusStill(editor); }
@@ -292,15 +293,20 @@ export function TableHandle({ orientation, hideOtherElements }: TableHandleProps
   );
 }
 
-/** The add row and add column buttons, inside the table's own scrolling area, so its scrollbar is below them. */
+/** The add row and add column buttons, inside the table's own scrolling area, so its scrollbar is below them.
+    BlockNote reacts to the 20px past the table's bottom or right edge: each button fills that band, and shows
+    only while the pointer is on it (index.css). */
 export function TableExtendButton(props: ExtendButtonProps) {
   const id = useExtensionState(TableHandlesExtension, { selector: (state) => state?.block.id });
   const wrap = id ? document.querySelector<HTMLElement>(`.bn-editor [data-id="${CSS.escape(id)}"] .tableWrapper`) : null;
   const box = wrap?.querySelector<HTMLElement>('.table-widgets-container'), table = wrap?.querySelector('table');
   if (!box || !table) return null;
   const column = props.orientation === 'addOrRemoveColumns';
+  const t = table.getBoundingClientRect(), b = box.getBoundingClientRect();
   return createPortal(
-    <div className="table-add" style={column ? { left: table.offsetWidth + 2, bottom: 0, height: table.offsetHeight, width: 18 } : { left: 0, top: 2, width: table.offsetWidth, height: 18 }}>
+    <div className="table-add" style={column
+      ? { left: t.right - b.left + 1, top: t.top - b.top, height: t.height, width: 18 }
+      : { left: t.left - b.left, top: t.bottom - b.top + 1, width: t.width, height: 18 }}>
       <ExtendButton {...props}><Plus size={14} className="icon" role="img" aria-label={column ? 'Add a column' : 'Add a row'} /></ExtendButton>
     </div>,
     box,
