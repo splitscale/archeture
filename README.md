@@ -1,5 +1,17 @@
 # archeture
 
+[![Release](https://img.shields.io/github/v/release/splitscale/archeture)](https://github.com/splitscale/archeture/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/splitscale/archeture/release.yml?label=build)](https://github.com/splitscale/archeture/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.95%2B-orange)](https://www.rust-lang.org)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-lightgrey)
+[![Agent](https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex-8A63D2)](#agent)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img alt="archeture: the 4.2 Composition view written by the agent, a comment on a block, and the agent chat with its reply" src="docs/screenshot-light.png">
+</picture>
+
 archeture writes a Software Architecture Document (SAD) with an AI agent. The tools index the code, query the graph, and generate and validate diagrams. The agent decides what to write.
 
 The SAD follows ISO/IEC/IEEE 42010. The views follow the IEEE 1016 viewpoints. The threat model uses STRIDE per element.
