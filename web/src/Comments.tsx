@@ -1,5 +1,5 @@
 // Comment threads, each placed beside its block.
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Check, Ellipsis } from 'lucide-react';
 import type { Message, Thread as ThreadData } from './types';
 import { S, block, blockName, call, refreshThreads, sectionOf, trackNewChat } from './state';
@@ -19,18 +19,73 @@ export function openThreads(): ThreadData[] {
   return (S.D?.threads || []).filter((t) => !t.resolved);
 }
 
+/** The DOM range of a thread's quote in its block, or null when the thread has no quote or the text changed.
+    Searches the rendered text, because the quote comes from a selection in the page. */
+function quoteRange(t: ThreadData): Range | null {
+  const body = document.getElementById(t.block)?.querySelector('.body');
+  if (!t.quote || !body) return null;
+  const nodes: Text[] = [];
+  let text = '';
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) { nodes.push(n as Text); text += (n as Text).data; }
+  let quote = t.quote;
+  let i = text.indexOf(quote);
+  if (i < 0) { quote = quote.split('\n')[0].trim(); i = quote ? text.indexOf(quote) : -1; } // a multi-paragraph quote
+  if (i < 0) return null;
+  // Text node and offset of a position in `text`. A start on a node boundary belongs to the next node.
+  const at = (pos: number, start: boolean): [Text, number] => {
+    let acc = 0;
+    for (const n of nodes) {
+      if (start ? pos < acc + n.data.length : pos <= acc + n.data.length) return [n, pos - acc];
+      acc += n.data.length;
+    }
+    const last = nodes[nodes.length - 1];
+    return [last, last.data.length];
+  };
+  const r = document.createRange();
+  r.setStart(...at(i, true));
+  r.setEnd(...at(i + quote.length, false));
+  return r;
+}
+
+// Quote ranges of the open threads, by thread id. Painted with the CSS Custom Highlight API (no DOM changes,
+// so it works inside BlockNote's editor too): ::highlight(comment) and ::highlight(comment-active) in index.css.
+const ranges = new Map<string, Range>();
+const canHighlight = typeof CSS != 'undefined' && 'highlights' in CSS;
+// The thread under the pointer. Kept here, so a relayout keeps its stronger mark.
+let active: string | null = null;
+
+function paint() {
+  if (!canHighlight) return;
+  CSS.highlights.set('comment', new Highlight(...ranges.values()));
+  const r = active ? ranges.get(active) : undefined;
+  if (r) CSS.highlights.set('comment-active', new Highlight(r));
+  else CSS.highlights.delete('comment-active');
+}
+
 export function Comments() {
   const aside = useRef<HTMLElement>(null);
   const open = openThreads();
 
-  // Place each thread next to its block, pushed down so threads never overlap.
-  useLayoutEffect(() => {
+  // Mark each quote, and place each thread at the row where its quote starts (or at its block when there is
+  // no quote), pushed down so threads never overlap.
+  const layout = () => {
     const el = aside.current;
     if (!el) return;
+    ranges.clear();
+    for (const t of openThreads()) {
+      const r = quoteRange(t);
+      if (r) ranges.set(t.id, r);
+    }
+    paint();
     const base = el.getBoundingClientRect().top;
     let y = 0;
     const cards = ([...el.children] as HTMLElement[])
-      .map((c) => ({ c, top: (document.getElementById(c.dataset.block || '')?.getBoundingClientRect().top ?? base) - base }))
+      .map((c) => {
+        const r = ranges.get(c.dataset.thread || '');
+        const top = r ? r.getBoundingClientRect().top : document.getElementById(c.dataset.block || '')?.getBoundingClientRect().top;
+        return { c, top: (top ?? base) - base };
+      })
       .sort((a, b) => a.top - b.top);
     for (const { c, top } of cards) {
       y = Math.max(y, top);
@@ -38,7 +93,19 @@ export function Comments() {
       y += c.offsetHeight + 8;
     }
     el.style.minHeight = y + 'px';
-  });
+  };
+  useLayoutEffect(layout);
+
+  // Edits in a rich block and window resizes move the text without a store update.
+  useEffect(() => {
+    const doc = document.getElementById('doc');
+    let frame = 0;
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(layout); };
+    const mo = new MutationObserver(later);
+    if (doc) mo.observe(doc, { subtree: true, childList: true, characterData: true });
+    window.addEventListener('resize', later);
+    return () => { mo.disconnect(); window.removeEventListener('resize', later); cancelAnimationFrame(frame); ranges.clear(); active = null; paint(); };
+  }, []);
 
   return (
     <aside ref={aside} id="comments" aria-label="Comments" className={'comments relative shrink-0' + (open.length ? ' w-[300px] pt-6 pr-6' : ' w-0 overflow-hidden p-0')}>
@@ -54,9 +121,14 @@ function Thread({ t }: { t: ThreadData }) {
   const where = t.quote ? `on "${t.quote.length > 40 ? t.quote.slice(0, 40) + '…' : t.quote}" · ${sec?.num ?? ''}` : `on ${blockName(t.block)}`;
   const pending = t.to_agent && t.messages[t.messages.length - 1].author === 'you';
   return (
-    <div data-block={t.block}
+    <div data-block={t.block} data-thread={t.id}
       className={'thread absolute right-6 left-0 border bg-white text-[13px] ' + (pending ? 'border-ink' : 'border-line')}
-      onClick={(e) => { if (e.target !== reply.current) document.getElementById(t.block)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}>
+      onMouseEnter={() => { active = t.id; paint(); }} onMouseLeave={() => { active = null; paint(); }}
+      onClick={(e) => {
+        if (e.target === reply.current) return;
+        const el = ranges.get(t.id)?.startContainer.parentElement ?? document.getElementById(t.block);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }}>
       <div className="px-2.5 pt-2 pb-1">
         <div className="flex items-center gap-1.5">
           <span className="inline-block h-[18px] w-[18px] rounded-full border border-faint" />

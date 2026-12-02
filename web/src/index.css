@@ -57,3 +57,7 @@
 .bn-container .bn-editor { padding-inline: 0; background: transparent; }
 .bn-container .bn-editor .bn-inline-content { font-size: 14px; line-height: 1.55; }
 .bn-container .bn-trailing-block { height: 8px; min-height: 0; }
+
+/* Text that an open comment thread quotes (Comments.tsx). The active one is the thread under the pointer. */
+::highlight(comment) { background-color: #fff0a8; }
+::highlight(comment-active) { background-color: #ffd54a; }
