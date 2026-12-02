@@ -539,12 +539,12 @@ impl Server {
                     row("Objective", str_("objective")?),
                     row("Priority", str_("priority")?),
                     row("Traces to", str_("traces_to")?),
-                    row("Status", "Not run"),
                 ]);
                 let mut md = md;
                 for (title, key) in [("Preconditions", "preconditions"), ("Inputs", "inputs"), ("Expected result", "expected")] {
                     md += &format!("\n#### {title}\n\n{}\n", str_(key)?.trim());
                 }
+                md += "\n#### Status\n\nNot run\n";
                 // The outline starts Section 5 with one empty case.
                 match blocks.iter().find(|b| b.content.trim().is_empty()) {
                     Some(b) => done(doc.write(&b.id, Some(b.rev), "agent", |b| {

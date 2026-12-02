@@ -145,6 +145,7 @@
 .bn-container { --bn-font-family: "Inter Variable", system-ui, sans-serif; }
 .bn-container .bn-editor { padding-inline: 0; background: transparent; }
 .bn-container .bn-editor .bn-inline-content { font-size: 14px; line-height: 1.55; }
+.bn-container .bn-editor .bn-block-content::before { font-size: 14px; line-height: 1.55; }
 .bn-container .bn-trailing-block { height: 8px; min-height: 0; }
 
 /* Text that an open comment thread quotes (Comments.tsx). The active one is the thread under the pointer. */
@@ -171,6 +172,20 @@
 .rich.rt-keyvalue .bn-editor table tr:has(th) { display: none; }
 .rich.rt-keyvalue .bn-editor td { border: 0 !important; background: transparent !important; padding: 2px 16px 2px 0 !important; }
 .rich.rt-keyvalue .bn-editor td:first-child { width: 150px; color: var(--color-muted-foreground); }
+.rich.rt-keyvalue .bn-editor :is(td, td p) { font-size: 14px; line-height: 1.55; }
+/* A heading below the table is one more key: it goes in the key column, and what follows it in the value
+   column. A value that is a list or long text cannot be a table cell (see add_test_case). */
+.rich.rt-keyvalue .bn-editor > .bn-block-group:has(> .bn-block-outer > .bn-block > [data-content-type="heading"]) {
+  display: grid; grid-template-columns: 159px minmax(0, 1fr);
+  > .bn-block-outer { grid-column: 2; }
+  > .bn-block-outer:has(> .bn-block > [data-content-type="table"]) { grid-column: 1 / -1; }
+  > .bn-block-outer:has(> .bn-block > [data-content-type="heading"]) { grid-column: 1; margin: 0; padding-left: 9px; }
+  > .bn-block-outer .bn-block-content { padding-block: 2px; }
+  > .bn-block-outer > .bn-block > [data-content-type="heading"] { margin: 0; --level: 14px; }
+  > .bn-block-outer > .bn-block > [data-content-type="heading"] .bn-inline-content { font-size: 14px; font-weight: 400; color: var(--color-muted-foreground); }
+  /* The room that the table keeps below it for its add-row button. */
+  > .bn-block-outer:has(> .bn-block > [data-content-type="table"]) { margin-bottom: -42px; }
+}
 
 /* Row and column handles of rich tables (TableHandle.tsx): a small pill on the table's edge. */
 .bn-container .bn-table-handle {
