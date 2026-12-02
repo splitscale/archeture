@@ -136,7 +136,7 @@ export function scheduleRichSave(id, md) {
   r.saveTimer = setTimeout(() => saveRich(id, md), 900);
 }
 
-export async function saveRich(id, md, force = false) {
+async function saveRich(id, md, force = false) {
   const b = block(id);
   const r = rich.get(id);
   if (!b || !r || (S.conflicts[id] && !force)) return;
@@ -199,7 +199,7 @@ export function clearSelection() {
   pushCtx();
 }
 
-export function ctxChips() {
+function ctxChips() {
   const num = (id) => sectionOf(block(id)?.section || '')?.num ?? '';
   const out = [];
   for (const b of S.ctx.blocks) out.push({ type: 'block', key: 'b' + b, label: `▣ ${blockName(b)}` });
@@ -211,7 +211,7 @@ export function ctxChips() {
   return out;
 }
 
-export function chipsCtx() {
+function chipsCtx() {
   return {
     blocks: S.chips.filter((c) => c.type === 'block').map((c) => c.key.slice(1)),
     text: S.chips.filter((c) => c.type === 'text').map((c) => c.t),

@@ -136,7 +136,6 @@ dependencies = [
  "clap",
  "comrak",
  "graphify-build",
- "graphify-core",
  "graphify-detect",
  "graphify-export",
  "graphify-extract",
