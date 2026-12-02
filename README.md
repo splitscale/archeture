@@ -8,7 +8,23 @@ archeture is one binary. It contains a local web server for the app, the MCP ser
 
 ## Install
 
-Each release has an archive for Linux (`archeture-<version>-linux-x86_64.tar.gz`) and Windows (`archeture-<version>-windows-x86_64.zip`). Unpack the archive and put `archeture` on your `PATH`.
+Linux (x86_64). The script puts `archeture` in `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/splitscale/archeture/main/install.sh | sh
+```
+
+Windows (PowerShell). The script puts `archeture.exe` in `%LOCALAPPDATA%\Programs\archeture` and adds that folder to your `PATH`:
+
+```powershell
+irm https://raw.githubusercontent.com/splitscale/archeture/main/install.ps1 | iex
+```
+
+Both scripts install the latest release. To install a different release, set `ARCHETURE_VERSION` (for example `0.2.0`). To use a different folder, set `ARCHETURE_DIR`.
+
+You can also download the archive yourself. Each release has an archive for Linux (`archeture-<version>-linux-x86_64.tar.gz`) and Windows (`archeture-<version>-windows-x86_64.zip`). Unpack the archive and put `archeture` on your `PATH`.
+
+The agent chat needs the Claude Code CLI (`claude`) or the Codex CLI (`codex`), installed and logged in.
 
 To install from source, run `make install`, or `make ui` and then `cargo install --path .`.
 
