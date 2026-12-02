@@ -77,6 +77,12 @@ fn tools() -> Value {
             &["parent", "title", "render_as"]
         ),
         tool(
+            "add_block",
+            "Adds an empty block right after another block. For the discussion below a diagram, use render_as prose.",
+            json!({"after": s("string", "Block ID to add after"), "render_as": s("string", "Render type of the new block")}),
+            &["after", "render_as"]
+        ),
+        tool(
             "write_text",
             "Writes Markdown to a block: replace, append, or insert before a line.",
             json!({"block_id": id, "rev": rev, "markdown": s("string", "Markdown text"), "mode": s("string", "replace | append | insert. Default replace."), "line": s("integer", "For insert: 1-based line to insert before")}),
@@ -319,7 +325,8 @@ impl Server {
                     a["scope"].as_str().unwrap_or(""),
                     a["force"].as_bool().unwrap_or(false),
                 )?;
-                format!("Stored {} at rev {}.\n\n{}", b.id, b.rev, b.content)
+                let next = if name == "generate_diagram" { discuss(&doc, &b.id) } else { String::new() };
+                format!("Stored {} at rev {}.{next}\n\n{}", b.id, b.rev, b.content)
             }
             "get_context" => serde_json::to_string_pretty(&self.local(&doc)?.context())?,
             "get_comments" => {
@@ -340,6 +347,12 @@ impl Server {
                     "Created §{} {} with block {} (rev {}).",
                     s.num, s.title, b.id, b.rev
                 )
+            }
+            "add_block" => {
+                let t = str_("render_as")?;
+                crate::doc::check_render_type(t)?;
+                let b = doc.insert_after(str_("after")?, t)?;
+                format!("Added {} (rev {}).", b.id, b.rev)
             }
             "write_text" => {
                 let md = str_("markdown")?;
@@ -366,7 +379,7 @@ impl Server {
             "write_diagram" => {
                 let m = str_("mermaid")?;
                 check_mermaid(m)?;
-                done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
+                let b = doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
                     b.content = m.to_string();
                     b.render_as = if m.trim_start().starts_with("sequenceDiagram") {
                         "sequence"
@@ -375,7 +388,8 @@ impl Server {
                     }
                     .into();
                     Ok(())
-                })?)
+                })?;
+                format!("Stored {} at rev {}.{}", b.id, b.rev, discuss(&doc, &b.id))
             }
             "write_table" => {
                 let rows: Vec<Vec<String>> = serde_json::from_value(a["rows"].clone())
@@ -454,6 +468,14 @@ impl Server {
             }
             _ => bail!("Tool {name} does not exist."),
         })
+    }
+}
+
+/// What the agent must do next about a diagram's discussion.
+fn discuss(doc: &Doc, diagram: &str) -> String {
+    match doc.discussion(diagram) {
+        Some(d) => format!(" Now bring its discussion up to date: block {} (rev {}).", d.id, d.rev),
+        None => format!(" It has no discussion. Add one: add_block after {diagram}, render_as prose."),
     }
 }
 

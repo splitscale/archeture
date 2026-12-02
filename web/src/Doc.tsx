@@ -1,6 +1,6 @@
 // Outline and document column.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, Code, GripVertical, Maximize2, Minimize2, Plus, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowUp, Code, GripVertical, Maximize2, MessageSquareText, Minimize2, Plus, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Block as BlockData, Section } from './types';
 import {
   S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
@@ -333,12 +333,12 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
-  const askAgent = () => {
+  const ask = (draft: string) => {
     if (document.fullscreenElement) document.exitFullscreen();
     S.ctx.blocks = [b.id];
     S.ctx.text = [];
     pushCtx();
-    openCompose('Update this diagram so it matches the current code.');
+    openCompose(draft);
   };
   return (
     <div role="toolbar" aria-label="Diagram actions"
@@ -354,7 +354,8 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
       <IconButton icon={ZoomIn} alt="Zoom in" shortcut="zoomIn" onClick={() => step(1)} />
       <span className="mx-0.5 my-1 w-px bg-divider" />
       {!full && <IconButton icon={Code} alt="Edit source" onClick={() => startEdit(b.id)} />}
-      <IconButton icon={Sparkles} alt="Update with agent" onClick={askAgent} />
+      <IconButton icon={Sparkles} alt="Update with agent" onClick={() => ask('Update this diagram so it matches the current code, and the discussion below it.')} />
+      <IconButton icon={MessageSquareText} alt="Explain with agent" onClick={() => ask('Write a short discussion below this diagram: for each thing in it, what it does, how, and why.')} />
       <IconButton icon={full ? Minimize2 : Maximize2} alt={full ? 'Exit full screen (Esc)' : 'Full screen'} shortcut="full" data-full onClick={toggleFull} />
     </div>
   );
@@ -378,41 +379,17 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
   const body = (
     <div
       className={`body rt-${b.render_as} min-h-6 overflow-x-auto` + ring}
-      // Mermaid.js in strict mode, or rendered in Rust: comrak with raw HTML off, or merman SVG.
+      // Mermaid.js in strict mode, or merman's SVG.
       dangerouslySetInnerHTML={{ __html: drawn ?? b.html }}
-      onMouseUp={() => setTimeout(() => onRenderedSelection(b), 0)}
     />
   );
   // The source editor opens only from the code icon, never from a click on the block.
-  if (b.render_as !== 'diagram' && b.render_as !== 'sequence') {
-    return (
-      <div className="relative">
-        {body}
-        <div role="toolbar" aria-label="Block actions"
-          className="source-bar absolute top-1 right-1 z-10 flex rounded-xl border border-line bg-page p-1 opacity-0 shadow-soft transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
-          <IconButton icon={Code} alt="Edit source" onClick={() => startEdit(b.id)} />
-        </div>
-      </div>
-    );
-  }
   return (
     <div ref={wrap} tabIndex={0} role="group" aria-label="Diagram" className={'diagram relative rounded-lg' + (drawn ? ' drawn' : '')}>
       {body}
       <DiagramBar b={b} wrap={wrap} />
     </div>
   );
-}
-
-function onRenderedSelection(b: BlockData) {
-  const sel = window.getSelection();
-  if (!sel) return;
-  const q = sel.toString().trim();
-  if (!q || !sel.rangeCount || !document.getElementById(b.id)?.contains(sel.anchorNode)) return;
-  const start = b.content.indexOf(q); // UTF-16 offsets, as the backend expects
-  S.ctx.text = [{ block: b.id, start: start >= 0 ? start : null, end: start >= 0 ? start + q.length : null, quote: q }];
-  S.ctx.blocks = [];
-  S.selbar = { rect: sel.getRangeAt(0).getBoundingClientRect() };
-  pushCtx();
 }
 
 /** Caret and selection in a block's textarea: the footer, the chat context and the selection bar follow it. */

@@ -11,9 +11,12 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 pub const SYSTEM_PROMPT: &str = "You write a Software Architecture Document (SAD) in the archeture app. \
-Do not read source files. Use query_graph, get_node and the generate tools to get facts about the code. \
+Use query_graph, get_node and the generate tools to get facts about the code. Use read_file only for files that the user mentions, or when the graph does not answer. \
 Call get_outline first. Pass the block's rev to each write tool. If a write fails with a rev mismatch, read the new content and try again. \
-Change only the blocks that the user asks about. When the user gives a selection, use get_context. \
+Change only the blocks that the user asks about, and the discussion below a diagram that you change. \
+Below each diagram, the next block is its discussion (prose). Explain each thing in the diagram to the reader: what it does, how it does it, and why it is there. \
+Keep it short: one sentence of overview, then one list item for each thing, with its name in bold, and one or two sentences. Say why only when the code, an ADR or the document shows the reason; if the reason is not known, say so. \
+If a diagram has no prose block below it, add one with add_block. When the user gives a selection, use get_context. \
 Answer comments with reply_comment. Keep chat replies short.";
 
 /// The agent CLI named in `.archeture/config.toml`.

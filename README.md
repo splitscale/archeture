@@ -40,9 +40,9 @@ make build
 | Rich blocks | Prose, ADR, rows, cards, table, matrix and key-value blocks are always editable in BlockNote: formatting toolbar, slash menu (`/`), and a drag handle for the paragraphs inside the block. The handle menu has **Block actions…**, which opens the block menu. Changes save about a second after you stop typing. |
 | Table handles | Point to a rich table to see its row and column handles. Drag one to move the row or column, or click it for its menu: sort, copy, insert, move, format and delete. The menu outlines the row or column it acts on. |
 | Code blocks | Always editable in place. Tab indents. Changes save about a second after you stop typing. |
-| Source blocks | Diagram, sequence and definition-list blocks have a code icon (**Edit source**) that opens the Markdown or Mermaid source. A click on the block does not open it. Click outside the source to save. Press Escape to cancel. |
+| Source blocks | Diagram and sequence blocks have a code icon (**Edit source**) that opens the Mermaid source. A click on the block does not open it. Click outside the source to save. Press Escape to cancel. |
 | Block handles | Point to a block to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
-| Diagrams | Drag a diagram to pan it. Ctrl + wheel zooms at the pointer. Point to it to show its toolbar: zoom out, zoom level (click it to fit the diagram again), zoom in, **Edit source**, **Update with agent** (opens a chat with a request that you can change before you send it) and **Full screen** (press Esc to exit). |
+| Diagrams | Drag a diagram to pan it. Ctrl + wheel zooms at the pointer. Point to it to show its toolbar: zoom out, zoom level (click it to fit the diagram again), zoom in, **Edit source**, **Explain with agent** (writes the discussion below it: what each thing does, how and why), **Update with agent** (opens a chat with a request that you can change before you send it) and **Full screen** (press Esc to exit). |
 | Keyboard | Press Ctrl + / for the list of shortcuts. Typing has undo in each editor. Outside an editor, Ctrl + Z undoes block actions: insert, delete, duplicate, move, turn into, highlight and regenerate. Esc selects the block that you edit. |
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
@@ -61,7 +61,7 @@ If the agent changes a block while you edit it, your text stays in the editor. a
 | `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one. |
 | `archeture mcp` | MCP server on stdio for an agent CLI. |
 | `archeture ask "<message>" [--block <id>]` | One headless agent run without the app. |
-| `archeture validate` | Finds views without a viewpoint, stale cites, empty required sections and diagrams that do not render. Exits with code 1 when it finds issues. |
+| `archeture validate` | Finds views without a viewpoint, stale cites, empty required sections, diagrams that do not render and diagrams without a discussion. Exits with code 1 when it finds issues. |
 | `archeture export --md \| --html \| --pdf [-o FILE]` | Writes the document. Markdown goes to standard output by default. HTML and PDF go to `.archeture/export/` by default. |
 
 Use `-C DIR` with any command to run it in another folder.
@@ -148,7 +148,7 @@ Each write goes to a temp file first. Then archeture renames the temp file over 
 | Graph | `query_graph`, `get_node` |
 | Source | `read_file`: a project file with line numbers, for files that the user mentions with @. It refuses paths outside the project. |
 | Generate | `generate_diagram` (component, dependency, class, sequence, dfd), `generate_table` (module, interfaces, stride, assets, traceability) |
-| Write | `create_section`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr`, `set_render_type`, `add_code_ref`, `reply_comment` |
+| Write | `create_section`, `add_block`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr`, `set_render_type`, `add_code_ref`, `reply_comment` |
 | Check | `validate` |
 
 Each write tool needs the block's `rev`. If another writer changed the block, the call fails and returns the current content. Each tool result ends with the number of comments that wait for the agent.

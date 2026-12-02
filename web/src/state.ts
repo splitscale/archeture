@@ -150,13 +150,13 @@ export function setCaret(c: Caret, selected: TextRange | null) {
 
 export const LABEL: Record<RenderType, string> = {
   prose: 'Prose', table: 'Table', diagram: 'Diagram', sequence: 'Sequence', code: 'Code', adr: 'ADR',
-  rows: 'Rows', cards: 'Cards', matrix: 'Matrix', deflist: 'Definition list', keyvalue: 'Key-value',
+  rows: 'Rows', cards: 'Cards', matrix: 'Matrix', keyvalue: 'Key-value',
 };
 // Edited in place with BlockNote. Code is edited in place too, in a code field (Doc.tsx, CodeBlock).
-// The rest (deflist, diagram, sequence) open the source editor, and only from the code icon.
+// The rest (diagram, sequence) open the source editor, and only from the code icon.
 export const RICH_TYPES: RenderType[] = ['prose', 'adr', 'rows', 'cards', 'table', 'matrix', 'keyvalue'];
 export const LIVE_TYPES: RenderType[] = [...RICH_TYPES, 'code'];
-export const TEXT_TYPES: RenderType[] = ['prose', 'table', 'adr', 'rows', 'cards', 'matrix', 'deflist', 'keyvalue'];
+export const TEXT_TYPES: RenderType[] = ['prose', 'table', 'adr', 'rows', 'cards', 'matrix', 'keyvalue'];
 
 export const rich = new Map<string, RichHandle>();
 // The source editor's textarea, read when the edit finishes.

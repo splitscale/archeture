@@ -8,8 +8,7 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::{Path, PathBuf};
 
 pub const RENDER_TYPES: &[&str] = &[
-    "prose", "table", "diagram", "sequence", "code", "adr", "rows", "cards", "matrix", "deflist",
-    "keyvalue",
+    "prose", "table", "diagram", "sequence", "code", "adr", "rows", "cards", "matrix", "keyvalue",
 ];
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -63,25 +62,25 @@ const OUTLINE: &[(&str, &str, &[&str])] = &[
     (
         "1.3",
         "Definitions, acronyms and abbreviations",
-        &["deflist"],
+        &["table"],
     ),
     ("1.4", "References", &["prose"]),
     ("2", "Stakeholders and concerns", &["table"]),
     ("3", "Architecture viewpoints", &["table"]),
     ("4", "Architecture views", &[]),
-    ("4.1", "Context view", &["diagram"]),
-    ("4.2", "Composition view", &["diagram"]),
-    ("4.3", "Logical view", &["diagram"]),
-    ("4.4", "Dependency view", &["diagram"]),
-    ("4.5", "Information view", &["diagram"]),
+    ("4.1", "Context view", &["diagram", "prose"]),
+    ("4.2", "Composition view", &["diagram", "prose"]),
+    ("4.3", "Logical view", &["diagram", "prose"]),
+    ("4.4", "Dependency view", &["diagram", "prose"]),
+    ("4.5", "Information view", &["diagram", "prose"]),
     ("4.6", "Interface view", &["table", "code"]),
-    ("4.7", "Interaction view", &["sequence"]),
-    ("4.8", "State dynamics view", &["diagram"]),
-    ("4.9", "Resource view", &["diagram"]),
+    ("4.7", "Interaction view", &["sequence", "prose"]),
+    ("4.8", "State dynamics view", &["diagram", "prose"]),
+    ("4.9", "Resource view", &["diagram", "prose"]),
     ("5", "Correspondences between views", &["matrix"]),
     ("6", "Architecture decisions and rationale", &["adr"]),
     ("7", "Threat model", &[]),
-    ("7.1", "Assets and trust boundaries", &["diagram", "table"]),
+    ("7.1", "Assets and trust boundaries", &["diagram", "prose", "table"]),
     ("7.2", "STRIDE analysis", &["matrix"]),
     ("7.3", "Threats and mitigations", &["table"]),
     ("8", "Known issues and risks", &["rows"]),
@@ -206,6 +205,11 @@ impl Doc {
             .ok_or_else(|| anyhow!("Block {id} has no front matter end."))?;
         let mut b: Block = toml::from_str(front)?;
         b.content = body.strip_prefix('\n').unwrap_or(body).to_string();
+        // Older documents have definition lists. They read as a table; the file changes at its next write.
+        if b.render_as == "deflist" {
+            b.render_as = "table".into();
+            b.content = definitions_to_table(&b.content);
+        }
         Ok(b)
     }
 
@@ -406,6 +410,13 @@ impl Doc {
         Ok(b)
     }
 
+    /// The discussion of a diagram: the prose block right after it.
+    pub fn discussion(&self, diagram: &str) -> Option<Block> {
+        let (si, bi) = self.locate(diagram).ok()?;
+        let next = self.file.sections[si].blocks.get(bi + 1)?;
+        self.block(next).ok().filter(|b| b.render_as == "prose")
+    }
+
     /// Block status for the outline: empty, stale (cites a node the graph no longer has) or draft.
     pub fn status(b: &Block, graph_ids: &HashSet<String>) -> &'static str {
         if b.content.trim().is_empty() {
@@ -515,6 +526,17 @@ impl Doc {
                 {
                     issues.push(format!("{} (§{}): {e}", b.id, s.num));
                 }
+                if matches!(b.render_as.as_str(), "diagram" | "sequence")
+                    && !b.content.trim().is_empty()
+                    && self
+                        .discussion(&b.id)
+                        .is_none_or(|d| d.content.trim().is_empty())
+                {
+                    issues.push(format!(
+                        "{} (§{}): the diagram has no discussion below it.",
+                        b.id, s.num
+                    ));
+                }
             }
         }
         Ok(issues)
@@ -576,6 +598,56 @@ fn kv_table(meta: &[(String, String)]) -> String {
 }
 
 /// Writes to a temp file, then renames it over the target.
+/// A definition list (`Term`, then `: definition`) as a table. Other text stays above the table.
+/// Several definitions of one term share a cell, and so do the lines of a long one.
+fn definitions_to_table(md: &str) -> String {
+    let lines: Vec<&str> = md.lines().collect();
+    let def = |l: &str| l.strip_prefix(':').filter(|d| d.starts_with([' ', '\t'])).map(|d| d.trim().to_string());
+    let next = |i: usize| (i + 1..lines.len()).find(|&j| !lines[j].trim().is_empty());
+    let (mut rest, mut rows): (Vec<&str>, Vec<(String, String)>) = (vec![], vec![]);
+    let mut in_def = false;
+    for (i, l) in lines.iter().enumerate() {
+        if l.trim().is_empty() {
+            continue;
+        }
+        let starts = next(i).is_some_and(|j| def(lines[j]).is_some());
+        match (def(l), rows.last_mut()) {
+            (Some(d), Some(row)) => {
+                if !row.1.is_empty() {
+                    row.1.push(' ');
+                }
+                row.1.push_str(&d);
+                in_def = true;
+            }
+            (None, _) if starts && !l.starts_with(char::is_whitespace) => {
+                rows.push((l.trim().to_string(), String::new()));
+                in_def = false;
+            }
+            (None, Some(row)) if in_def && (l.starts_with("  ") || !lines[i - 1].trim().is_empty()) => {
+                row.1.push(' ');
+                row.1.push_str(l.trim());
+            }
+            _ => {
+                in_def = false;
+                rest.push(l);
+            }
+        }
+    }
+    if rows.is_empty() {
+        return md.to_string();
+    }
+    let cell = |s: &str| s.replace('|', "\\|");
+    let mut out = rest.join("\n\n");
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    out.push_str("| Term | Definition |\n| --- | --- |\n");
+    for (t, d) in &rows {
+        out.push_str(&format!("| {} | {} |\n", cell(t), cell(d)));
+    }
+    out
+}
+
 /// The value of `key` in a row of a key-value table. Editors may pad the cells.
 pub fn key_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     let row = line.trim().strip_prefix('|')?.strip_suffix('|')?;
@@ -649,6 +721,11 @@ mod tests {
         assert_eq!(d2.section(&gone.section).unwrap().blocks, sec);
         assert!(d2.restore(gone.clone(), None).is_err());
         assert!(d2.restore(Block { id: "../x".into(), ..gone }, None).is_err());
+        assert_eq!(
+            definitions_to_table("Intro.\n\nA b\n: One `x|y`.\n  More.\n\nC\n\n: Two.\n: Three.\n"),
+            "Intro.\n\n| Term | Definition |\n| --- | --- |\n| A b | One `x\\|y`. More. |\n| C | Two. Three. |\n"
+        );
+        assert_eq!(definitions_to_table("Just text."), "Just text.");
         assert_eq!(key_value("| Project     | demo   |", "Project"), Some("demo"));
         assert_eq!(key_value("| Key | Value |", "Project"), None);
     }

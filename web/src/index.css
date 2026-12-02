@@ -116,10 +116,6 @@
   .body:not(.rich) svg, .body svg foreignObject { overflow: visible; }
   .body pre { @apply overflow-auto rounded-xl bg-panel p-3; }
   .body mark { @apply rounded-sm border-b-2 border-faint bg-mark px-0.5; }
-  .body dl { @apply m-0; }
-  .body dt { @apply mt-3 font-semibold first:mt-0; }
-  .body dd { @apply m-0 mt-0.5 pl-6; }
-  .body dd p { @apply m-0; }
   .rt-matrix td { @apply text-center; }
   .rt-matrix td:first-child { @apply text-left; }
   .rt-keyvalue table, .rt-keyvalue td, .rt-keyvalue th { @apply border-0 bg-transparent py-0.5 pr-4 pl-0; }
@@ -191,3 +187,9 @@
 /* An open table menu goes over the app header. */
 .bn-container [data-floating-ui-focusable]:has(.bn-table-handle[aria-expanded="true"]) { z-index: 45 !important; }
 .rt-keyvalue .bn-extend-button-add-remove-columns { display: none; }
+
+/* Dragging a row or column (TableHandle.tsx, startDrag). */
+.table-ghost { position: absolute; z-index: 18; overflow: hidden; pointer-events: none; border-radius: 6px; background: var(--color-page); box-shadow: 0 0 0 2px var(--color-ink), var(--shadow-float); will-change: transform; }
+.table-drop { position: absolute; z-index: 19; pointer-events: none; background: var(--color-ink); border-radius: 1px; }
+.dragging-table, .dragging-table * { cursor: grabbing !important; user-select: none; }
+.bn-container .bn-table-handle { cursor: grab; touch-action: none; }

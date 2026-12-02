@@ -1,7 +1,7 @@
 // Shapes of the data the Rust backend sends (see src/app.rs).
 
 export type RenderType =
-  | 'prose' | 'table' | 'diagram' | 'sequence' | 'code' | 'adr' | 'rows' | 'cards' | 'matrix' | 'deflist' | 'keyvalue';
+  | 'prose' | 'table' | 'diagram' | 'sequence' | 'code' | 'adr' | 'rows' | 'cards' | 'matrix' | 'keyvalue';
 
 export interface Block {
   id: string;
