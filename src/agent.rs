@@ -223,7 +223,7 @@ pub fn normalize(agent: &str, line: &str) -> Vec<Value> {
         return out;
     }
     match v["type"].as_str().unwrap_or("") {
-        "system" if v["subtype"] == "init" => out.push(json!({"kind": "session", "id": v["session_id"]})),
+        "system" if v["subtype"] == "init" => out.push(json!({"kind": "session", "id": v["session_id"], "model": v["model"]})),
         "assistant" => {
             for c in v["message"]["content"].as_array().into_iter().flatten() {
                 match c["type"].as_str() {

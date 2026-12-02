@@ -38,13 +38,20 @@ export function refreshAgent() {
 // ---------- model and effort ----------
 
 const MODELS: Record<string, [string, string][]> = {
-  claude: [['', 'Default'], ['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']],
+  claude: [['', 'Default'], ['claude-fable-5-2', 'Fable 5.2'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']],
   codex: [['', 'Default']],
 };
 const EFFORTS: Record<string, string[]> = {
   claude: ['', 'low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['', 'minimal', 'low', 'medium', 'high'],
 };
+/** "claude-opus-5-5" as "Opus 5.5". */
+export function modelName(id: string): string {
+  const known = Object.values(MODELS).flat().find(([v]) => v === id);
+  if (known) return known[1];
+  const m = id.match(/^claude-([a-z]+)-(\d+)-(\d+)/);
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : id;
+}
 const effortName = (e: string) => (e === '' ? 'Default' : e === 'xhigh' ? 'Extra high' : e[0].toUpperCase() + e.slice(1));
 
 const agentId = () => S.D?.agent ?? 'claude';
@@ -53,35 +60,45 @@ function setPref(k: 'model' | 'effort', v: string) {
   update();
 }
 
-function Picker({ id, label, value, items, onPick }: { id: string; label: string; value: string; items: [string, string][]; onPick: (v: string) => void }) {
-  const name = items.find(([v]) => v === value)?.[1] ?? value;
+/** The model the agent used, when no model was picked: "Default" then names it. */
+export function noteModel(ev: ChatEvent) {
+  if (ev.kind === 'session' && ev.model && !runOpts().model) localStorage.setItem(prefKey('default-model'), ev.model);
+}
+
+/** Model and effort, as one label at the start of the message box footer ("Opus 5.5 High"). */
+export function RunPickers() {
+  const { model, effort } = runOpts();
+  const seen = localStorage.getItem(prefKey('default-model'));
+  const models = (MODELS[agentId()] ?? MODELS.claude).map(([v, n]): [string, string] => [v, v === '' && seen ? `Default (${modelName(seen)})` : n]);
+  const efforts = EFFORTS[agentId()] ?? EFFORTS.claude;
+  const shown = model ? modelName(model) : seen ? modelName(seen) : 'Default model';
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger render={<Button id={id} variant="ghost" size="xs" className="gap-0.5 px-1.5 text-muted-foreground" aria-label={`${label}: ${name}`} />}>
-        {name}<ChevronDown data-icon="inline-end" aria-hidden="true" />
+      <DropdownMenuTrigger render={<Button id="model" variant="ghost" size="xs" className="min-w-0 gap-1 px-1.5" aria-label={`Model ${shown}, effort ${effortName(effort)}`} />}>
+        <span className="truncate text-ink">{shown}</span>
+        {effort && <span id="effort" className="text-muted-foreground">{effortName(effort)}</span>}
+        <ChevronDown data-icon="inline-end" aria-hidden="true" className="text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="menu min-w-40" side="top" align="start">
+      <DropdownMenuContent id="model-menu" className="menu min-w-48" side="top" align="start">
+        {models.length > 1 && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Model</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={model} onValueChange={(v) => setPref('model', v as string)}>
+                {models.map(([v, n]) => <DropdownMenuRadioItem key={v} value={v}>{n}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuGroup>
-          <DropdownMenuLabel>{label}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={value} onValueChange={(v) => onPick(v as string)}>
-            {items.map(([v, n]) => <DropdownMenuRadioItem key={v} value={v} closeOnClick>{n}</DropdownMenuRadioItem>)}
+          <DropdownMenuLabel>Effort</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={effort} onValueChange={(v) => setPref('effort', v as string)}>
+            {efforts.map((v) => <DropdownMenuRadioItem key={v} value={v}>{effortName(v)}</DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-/** Model and effort, at the start of the message box footer. */
-export function RunPickers() {
-  const { model, effort } = runOpts();
-  const models = MODELS[agentId()] ?? MODELS.claude;
-  const efforts = (EFFORTS[agentId()] ?? EFFORTS.claude).map((e): [string, string] => [e, effortName(e)]);
-  return (
-    <span className="flex min-w-0 items-center">
-      {models.length > 1 && <Picker id="model" label="Model" value={model} items={models} onPick={(v) => setPref('model', v)} />}
-      <Picker id="effort" label="Effort" value={effort} items={efforts.map(([v, n]) => [v, v ? `${n} effort` : n])} onPick={(v) => setPref('effort', v)} />
-    </span>
   );
 }
 

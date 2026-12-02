@@ -85,6 +85,8 @@ export interface ChatEvent {
   kind: 'meta' | 'user' | 'session' | 'delta' | 'text' | 'tool' | 'tool_result' | 'done' | 'context' | 'compact' | 'compacted' | 'cleared';
   /** context: tokens in the agent's context, and the model's context window. compacted: before and after. */
   used?: number;
+  /** session: the model of the run. */
+  model?: string | null;
   window?: number | null;
   before?: number;
   after?: number;

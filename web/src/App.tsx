@@ -1,5 +1,5 @@
 // The archeture window.
-import { AgentMenu } from './Agent';
+import { AgentMenu, noteModel } from './Agent';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, FolderOpen, Settings, Sparkles } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
@@ -333,6 +333,7 @@ function useListeners() {
     reload();
     const unlisten = [
       listen<{ chat: string; ev: ChatEvent }>('chat', ({ payload }) => {
+        noteModel(payload.ev);
         const { chat, ev } = payload;
         let c = S.chats.get(chat);
         if (ev.kind === 'delta') { setLive(chat, ev.html ?? ''); return; }
