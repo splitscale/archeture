@@ -1,6 +1,6 @@
 // Outline and document column.
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Code, GripVertical, Maximize2, Minimize2, Plus, Sparkles } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowUp, Code, GripVertical, Maximize2, Minimize2, Plus, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Block as BlockData, Section } from './types';
 import {
   S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads,
@@ -227,9 +227,53 @@ function Block({ b }: { b: BlockData }) {
 
 const DIAGRAM_BUTTON = 'flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted hover:bg-soft hover:text-ink';
 
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+
 /** Diagram actions, at the top right of a diagram while the pointer is on its block. */
 function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivElement | null> }) {
   const [full, setFull] = useState(false);
+  // null: fit (merman's size, shrunk to the column or the screen). A number: scale of the natural size.
+  const [zoom, setZoom] = useState<number | null>(null);
+  const svg = () => wrap.current?.querySelector<SVGSVGElement>('.body svg') ?? null;
+
+  // Width from the viewBox, so the diagram stays sharp; the block scrolls when it is wider than the column.
+  // Runs again when the SVG is replaced (a new rev) and in full screen, whose stylesheet rules need !important.
+  useLayoutEffect(() => {
+    const s = svg();
+    if (!s) return;
+    if (s.dataset.maxWidth === undefined) s.dataset.maxWidth = s.style.maxWidth;
+    if (zoom === null) {
+      s.style.removeProperty('width');
+      s.style.removeProperty('height');
+      s.style.setProperty('max-width', s.dataset.maxWidth);
+      return;
+    }
+    s.style.setProperty('width', `${s.viewBox.baseVal.width * zoom}px`, 'important');
+    s.style.setProperty('height', 'auto', 'important');
+    s.style.setProperty('max-width', 'none', 'important');
+  });
+
+  const step = (dir: 1 | -1) => {
+    const s = svg();
+    if (!s) return;
+    const now = zoom ?? s.getBoundingClientRect().width / (s.viewBox.baseVal.width || 1);
+    const next = dir > 0 ? ZOOM_STEPS.find((z) => z > now + 0.01) : [...ZOOM_STEPS].reverse().find((z) => z < now - 0.01);
+    if (next) setZoom(next);
+  };
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  // Ctrl + wheel over the diagram zooms it, in place of zooming the page.
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      stepRef.current(e.deltaY < 0 ? 1 : -1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
   useEffect(() => {
     const onChange = () => setFull(document.fullscreenElement === wrap.current);
     document.addEventListener('fullscreenchange', onChange);
@@ -246,6 +290,16 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
     <div role="toolbar" aria-label="Diagram actions"
       className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-lg border border-line bg-page p-1 shadow-sm transition-opacity '
         + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
+      <button className={DIAGRAM_BUTTON} title="Zoom out (Ctrl + wheel)" aria-label="Zoom out" onClick={() => step(-1)}>
+        <ZoomOut size={16} className="icon" />
+      </button>
+      <button className="zoom-level flex h-7 min-w-11 items-center justify-center rounded-md border-0 bg-transparent px-1 font-mono text-xs text-muted hover:bg-soft hover:text-ink" title="Fit" aria-label="Zoom to fit" onClick={() => setZoom(null)}>
+        {zoom === null ? 'Fit' : `${Math.round(zoom * 100)}%`}
+      </button>
+      <button className={DIAGRAM_BUTTON} title="Zoom in (Ctrl + wheel)" aria-label="Zoom in" onClick={() => step(1)}>
+        <ZoomIn size={16} className="icon" />
+      </button>
+      <span className="mx-0.5 my-1 w-px bg-divider" />
       {!full && (
         <button className={DIAGRAM_BUTTON} title="Edit source" aria-label="Edit source" onClick={() => startEdit(b.id)}>
           <Code size={16} className="icon" />
