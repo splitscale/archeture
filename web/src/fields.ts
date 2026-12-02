@@ -33,7 +33,7 @@ export function optionsOf(field: string): string[] {
 interface Target { field: string; kind: 'text' | 'check' | 'none'; pos: number; node: Node; id?: string }
 
 /** Where the values are: the second cell of a row, or the block after a heading. */
-function targets(doc: Node): Target[] {
+export function targets(doc: Node): Target[] {
   const out: Target[] = [];
   doc.descendants((n, pos) => {
     if (n.type.name === 'tableRow' && n.childCount > 1 && n.child(0).textContent.trim() in FIELDS) {
