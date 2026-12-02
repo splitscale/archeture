@@ -173,14 +173,18 @@ function Header() {
     The server opens it, because a dialog opened by the page never tells the page the folder's path. */
 function Start() {
   const [busy, setBusy] = useState('');
+  const [recent, setRecent] = useState<{ path: string; name: string }[]>([]);
+  useEffect(() => { call<{ path: string; name: string }[]>('recent_projects').then(setRecent).catch(() => {}); }, []);
+  const open = async (path: string) => {
+    setBusy(`Opening ${path}. Indexing a new project can take a minute.`);
+    await call('open_project', { path });
+    await reload();
+  };
   const choose = async () => {
     setBusy('Choose a folder in the dialog.');
     try {
       const path = await call<string | null>('pick_folder');
-      if (!path) return; // Cancel
-      setBusy(`Opening ${path}. Indexing a new project can take a minute.`);
-      await call('open_project', { path });
-      await reload();
+      if (path) await open(path); // null: Cancel
     } finally {
       setBusy('');
     }
@@ -195,6 +199,23 @@ function Start() {
         </button>
         <span id="start-status" className="text-muted">{busy}</span>
       </div>
+      {recent.length > 0 && (
+        <nav id="recent" aria-label="Open recent project" className="mt-10">
+          <h2 className="mb-2 text-[13px] font-semibold text-muted">Open recent project</h2>
+          <ul className="m-0 list-none border-t border-line p-0">
+            {recent.map((r) => (
+              <li key={r.path}>
+                <button disabled={!!busy} title={r.path}
+                  className="recent flex h-auto w-full flex-col items-start border-0 border-b border-line bg-transparent px-2 py-2 text-left"
+                  onClick={() => open(r.path).catch(() => {}).finally(() => setBusy(''))}>
+                  <span className="font-medium">{r.name}</span>
+                  <span className="w-full truncate font-mono text-xs text-muted">{r.path}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
     </section>
   );
 }

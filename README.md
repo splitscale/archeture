@@ -25,7 +25,7 @@ make build
 ## Use
 
 1. Run `archeture` in a project folder. archeture starts a server on `127.0.0.1`, prints its address and opens it in your browser. Press Ctrl+C in the terminal to stop it.
-2. If the page shows the start screen, click **Choose folder…** and select the project folder in the folder dialog. If the folder has no document, archeture indexes the code and creates `.archeture/`. You can also skip the start screen: run `archeture -C <folder>`.
+2. If the page shows the start screen, click a project under **Open recent project**, or click **Choose folder…** and select the project folder in the folder dialog. If the folder has no document, archeture indexes the code and creates `.archeture/`. You can also skip the start screen: run `archeture -C <folder>`.
 
 3. Select a block or some text, then click **Ask agent**. You can also click **+ New chat** in the bar at the bottom right.
 4. To check the document, click **Validate**, or run `archeture validate`.
@@ -127,7 +127,7 @@ archeture starts the agent itself, one process for each chat run, connected to `
   context.json                 the current selection
 ```
 
-`<app data>` is `~/.local/share` on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows.
+`<app data>/archeture/recent.json` holds the last 10 projects that you opened. `<app data>` is `~/.local/share` on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows.
 
 Each write goes to a temp file first. Then archeture renames the temp file over the target. The server watches these files, so agent writes show as they land.
 

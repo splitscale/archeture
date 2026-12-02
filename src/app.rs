@@ -218,6 +218,15 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(json!(doc.validate(&app.graph(&doc)?.ids()).map_err(e)?))
         }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
+        "recent_projects" => Ok(json!(
+            crate::local::recent()
+                .iter()
+                .map(|p| json!({
+                    "path": p.display().to_string(),
+                    "name": p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                }))
+                .collect::<Vec<_>>()
+        )),
         // The server runs on the user's computer, so it can show the desktop's folder dialog.
         // A page cannot: browser pickers never give it the folder's path.
         "pick_folder" => Ok(json!(
@@ -428,6 +437,8 @@ fn activate(app: &Arc<App>, root: &Path) -> anyhow::Result<()> {
     let doc = Doc::open(root)?;
     let local = Local::for_project(root)?;
     *app.watcher.lock().unwrap() = Some(watch(app.clone(), &doc, &local)?);
+    // The recent list is a convenience: a write error must not stop the project from opening.
+    let _ = crate::local::add_recent(root);
     Ok(())
 }
 

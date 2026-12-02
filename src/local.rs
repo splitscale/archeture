@@ -67,6 +67,35 @@ fn data_dir() -> PathBuf {
     }
 }
 
+/// Recently opened projects, newest first: `<app data>/archeture/recent.json`.
+fn recent_path() -> PathBuf {
+    data_dir().join("archeture").join("recent.json")
+}
+
+const RECENT_MAX: usize = 10;
+
+/// Recent project folders that still have a document, newest first.
+pub fn recent() -> Vec<PathBuf> {
+    let list: Vec<PathBuf> = fs::read_to_string(recent_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    list.into_iter()
+        .filter(|p| p.join(".archeture").join("doc.json").exists())
+        .collect()
+}
+
+/// Puts `root` first in the recent list.
+pub fn add_recent(root: &Path) -> Result<()> {
+    let mut list = recent();
+    list.retain(|p| p != root);
+    list.insert(0, root.to_path_buf());
+    list.truncate(RECENT_MAX);
+    let path = recent_path();
+    fs::create_dir_all(path.parent().unwrap())?;
+    atomic_write(&path, &serde_json::to_string_pretty(&list)?)
+}
+
 impl Local {
     /// `<app data>/archeture/<folder name>-<FNV-1a hash of the project path>/`
     pub fn for_project(root: &Path) -> Result<Local> {
