@@ -3,6 +3,7 @@ mod app;
 mod doc;
 mod files;
 mod graph;
+mod guide;
 mod local;
 mod mcp;
 mod render;

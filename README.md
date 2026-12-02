@@ -98,6 +98,10 @@ Diagrams on the page are drawn with [Mermaid.js](https://mermaid.js.org) (MIT) a
 
 Menus, the shortcuts dialog, tooltips, buttons and key hints are [shadcn/ui](https://ui.shadcn.com) components on Base UI (`src/components/ui/`, `components.json`). `src/index.css` maps shadcn's color names to the app's tokens. `src/shortcuts.ts` is the one list of shortcuts.
 
+## Language and diagram guide
+
+The agent follows `src/guide/writing.md` (Simplified Technical English, and the verbal forms of the IEEE SA Standards Style Manual) and `src/guide/diagrams.md` (after Geert Bellekens' five rules for UML diagrams). Its write tools return style notes, for example for a sentence of more than 25 words or a diagram of more than 15 elements. `src/guide/terms.tsv` has definitions from [SEVOCAB](https://pascal.computer.org), each with its source. Copyright © 2026, IEEE. Used by permission. Copyright © 2026, ISO/IEC.
+
 ## Dev mode
 
 `make dev DIR=../accounting` starts two servers on that project:
@@ -147,6 +151,7 @@ Each write goes to a temp file first. Then archeture renames the temp file over 
 | --- | --- |
 | Read | `get_outline`, `get_block`, `get_context`, `get_comments` |
 | Graph | `query_graph`, `get_node` |
+| Guide | `get_guide` (writing, diagrams), `define_term` |
 | Source | `read_file`: a project file with line numbers, for files that the user mentions with @. It refuses paths outside the project. |
 | Generate | `generate_diagram` (component, dependency, class, sequence, dfd), `generate_table` (module, interfaces, stride, assets, traceability) |
 | Write | `create_section`, `add_block`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr`, `set_render_type`, `add_code_ref`, `reply_comment` |

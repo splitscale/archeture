@@ -29,7 +29,7 @@ function draw(source: string, dark: boolean): Promise<string> {
     if (hit) return hit;
     const mermaid = await load();
     // strict: the source comes from files and the agent, so no scripts, no click handlers, sanitized labels.
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, layout: 'elk', theme: dark ? 'dark' : 'neutral', look: 'classic', themeCSS: FLAT });
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, layout: 'elk', flowchart: { curve: 'linear' }, theme: dark ? 'dark' : 'neutral', look: 'classic', themeCSS: FLAT });
     const { svg } = await mermaid.render(`mermaid-${++n}`, source);
     if (cache.size > 200) cache.clear();
     cache.set(key, svg);

@@ -51,6 +51,8 @@ function stepLabel(ev: ChatEvent, done: boolean): string {
     get_comments: ['Reading', 'Read', 'the comments'],
     query_graph: ['Searching', 'Searched', `the code for “${str('question')}”`],
     get_node: ['Looking up', 'Looked up', str('id')],
+    get_guide: ['Reading', 'Read', `the guide to ${str('topic')}`],
+    define_term: ['Looking up', 'Looked up', `the term ${str('term')}`],
     read_file: ['Reading', 'Read', str('path')],
     generate_diagram: ['Drawing', 'Drew', `the ${str('kind')} diagram in ${b}`],
     generate_table: ['Building', 'Built', `the ${str('kind')} table in ${b}`],

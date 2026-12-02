@@ -18,6 +18,11 @@ Below each diagram, the next block is its discussion, a definition list (render 
 Then write an entry for each thing in the diagram: its name on a line, and on the next line a colon, a space and one to three sentences: what it does, how it does it, and why it is there. Put an empty line between entries. \
 Say why only when the code, an ADR or the document shows the reason; if the reason is not known, say so. \
 If a diagram has no discussion below it, add one with add_block (render_as deflist). \
+Language: Simplified Technical English with IEEE and ISO terms. Active voice, present tense, one idea in a sentence, at most 25 words. One name for one thing. \
+No semicolons, contractions or words that sell. shall: requirement, should: recommendation, may: permission, can: capability. Do not use must. \
+Use standard terms as the standards define them (define_term). \
+Diagrams: one message each, at most 15 elements and 20 lines, no crossing lines, parents above children, no styling. Split a larger diagram. \
+Read get_guide (writing, diagrams) before your first write in a chat. A write tool returns style notes: fix them. They apply only to text that you write, not to the user's own text. \
 Answer comments with reply_comment. Keep chat replies short.";
 
 /// The agent CLI named in `.archeture/config.toml`.

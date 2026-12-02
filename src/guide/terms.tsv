@@ -1,0 +1,51 @@
+abstraction	view of an object that focuses on the information relevant to a particular purpose and ignores the remainder of the information	ISO/IEC/IEEE 24765
+architecture	fundamental concepts or properties of an entity in its environment and governing principles for the realization and evolution of this entity and its related life cycle processes	ISO/IEC/IEEE 42010:2022, 3.2
+architecture framework	conventions, principles and practices for use by architecture-related activities that have been established within a specific domain of application or community of stakeholders	ISO/IEC/IEEE 42020:2019, 3.7
+architecture view	information part comprising portion of an architecture description	ISO/IEC/IEEE 42010:2022, 3.7
+architecture viewpoint	set of conventions for the creation, interpretation, and use of an architecture view to frame one or more concerns	ISO/IEC/IEEE 42010:2022, 3.8
+availability	capability of a product to be operational and accessible when required for use	ISO/IEC 25010:2023, 3.5.2
+baseline	formally approved version of a configuration item, regardless of media, formally designated and fixed at a specific time during the configuration item's life cycle	ISO/IEC/IEEE 12207:2026, 3.1.12
+cardinality	constraint on the number of entity instances that are related to the subject entity through a relationship	ISO/IEC 15474-1:2002, 4.2
+class	static programming entity in an object-oriented program that contains a combination of functionality and data	ISO/IEC/IEEE 24765:2017
+cohesion	manner and degree to which the tasks performed by a single software module are related to one another	ISO/IEC/IEEE 24765:2017
+component	entity with discrete structure, such as an assembly or software module, within a system considered at a particular level of analysis	ISO/IEC 25019:2023, 3.1.3
+concern	matter of relevance or importance to a stakeholder	ISO/IEC/IEEE 42010:2022, 3.10
+concurrency	property of a system in which events can occur independently of each other, and hence are not ordered	ISO/IEC 15909-1:2019, 3.6
+confidentiality	capability of a product to ensure that data are accessible only to those authorized to have access	ISO/IEC 25010:2023, 3.6.1
+constraint	externally imposed limitation on the system, its design, or implementation or on the process used to develop or modify a system	ISO/IEC/IEEE 15026-1:2025, 3.1.6
+correspondence	identified or named relationship between two or more architecture description elements	ISO/IEC/IEEE 42010:2022, 3.11
+coupling	strength of the relationships between modules	ISO/IEC/IEEE 24765:2017
+data store	organized and persistent collection of data and information that allows for its retrieval	ISO/IEC/IEEE 15939:2017, 3.6
+database	collection of interrelated data stored together in one or more computerized files	ISO/IEC/IEEE 24765:2017
+design pattern	description of the problem and the essence of its solution to enable the solution to be reused in different settings	ISO/IEC/IEEE 24765:2017
+design rationale	information capturing the reasoning of the designer that led to the system as designed, including design options, trade-offs considered, decisions made, and the justifications of those decisions	ISO/IEC/IEEE 24765
+design viewpoint	specification of the elements and conventions available for constructing and using a design view	ISO/IEC/IEEE 24765
+element	identifiable part of a system	ISO/IEC/IEEE 24765
+encapsulation	idea that a module has an outside that is distinct from its inside, that it has an external interface and an internal implementation	ISO/IEC/IEEE 24765:2017
+environment	context of surrounding things, conditions, or influences upon an entity	ISO/IEC/IEEE 42010:2022, 3.13
+exception	event that causes suspension of normal program execution	ISO/IEC/IEEE 24765:2017
+information hiding	containment of a design or implementation decision in a single module so that the decision is hidden from other modules	ISO/IEC/IEEE 24765:2017
+integrity	capability of a product to ensure that the state of its system and data are protected from unauthorized modification or deletion either by malicious action or computer error	ISO/IEC 25010:2023, 3.6.2
+interface	point at which two or more logical, physical, or both, system elements or software system elements meet and act on or communicate with each other	ISO/IEC/IEEE 12207:2026, 3.1.33
+invariant	assertion that is always be true for a specified segment or at a specified point of a computer program	ISO/IEC/IEEE 24765:2017
+message	communication sent from one object to another	ISO/IEC/IEEE 31320-2:2012, 3.1.110
+model kind	category of model distinguished by its key characteristics and modelling conventions	ISO/IEC/IEEE 42010:2022, 3.15
+module	program unit that is discrete and identifiable with respect to compiling, combining with other units, and loading	ISO/IEC/IEEE 24765
+process	set of interrelated or interacting activities that transforms inputs into outputs	ISO/IEC/IEEE 12207:2026, 3.1.45
+protocol	set of conventions that govern the interaction of processes, devices, and other components within a system	ISO/IEC/IEEE 24765:2017
+reference architecture	core architecture that captures the high-level architecture concept of domain architecture and application architecture	ISO/IEC 26552:2019, 3.9
+requirement	statement that translates or expresses a need and its associated constraints and conditions	ISO/IEC/IEEE 12207:2026, 4.1.31
+resource	asset that is utilized or consumed during the execution of a process	ISO/IEC/IEEE 12207:2026, 3.1.45
+risk	effect of uncertainty on objectives	ISO/IEC/IEEE 12207:2026, 3.1.47
+software unit	atomic-level software component of the software architecture that can be subjected to standalone testing	ISO/IEC/IEEE 12207:2026, 3.1.57
+stakeholder	role, position, individual, organization, or classes thereof, having an interest, right, share, or claim, in an entity of interest	ISO/IEC/IEEE 42010:2022, 3.17
+state	at a given instant in time, the condition of an object that determines the set of all sequences of actions (or traces) in which the object can participate	ISO/IEC 10746-2:2009, 8.8
+subsystem	secondary or subordinate system within a larger system	ISO/IEC/IEEE 24765:2017
+system	combination of interacting elements organized to achieve one or more stated purposes	ISO/IEC/IEEE 12207:2026, 3.1.61
+threat	state of the system or system environment which can lead to adverse effects	ISO/IEC/IEEE 24765
+traceability	degree to which a relationship can be established among two or more logical entities, especially entities having a predecessor-successor relationship to one another, such as requirements, system elements, verifications, or tasks	ISO/IEC/IEEE 12207:2026, 3.1.69
+traceability matrix	matrix that records the relationship between two or more products of the development process	ISO/IEC/IEEE 24765:2017
+use case	in UML, a complete task of a system that provides a measurable result of value for an actor	ISO/IEC/IEEE 24765:2017
+validation	confirmation, through the provision of objective evidence, that the requirements for a specific intended use or application have been fulfilled	ISO/IEC/IEEE 12207:2026, 3.1.71
+verification	confirmation, through the provision of objective evidence, that specified requirements have been fulfilled	ISO/IEC/IEEE 12207:2026, 3.1.72
+vulnerability	potential flaw or weakness in software design or implementation that can be exercised (accidentally triggered or intentionally exploited) and result in harm to the system	ISO/IEC 23643:2020, 3.36

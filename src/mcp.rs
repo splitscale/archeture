@@ -53,6 +53,18 @@ fn tools() -> Value {
             &["path"]
         ),
         tool(
+            "get_guide",
+            "The guide that the document follows. writing: Simplified Technical English and IEEE verbal forms. diagrams: rules for UML and other diagrams.",
+            json!({"topic": s("string", "writing | diagrams")}),
+            &["topic"]
+        ),
+        tool(
+            "define_term",
+            "The standard definition of a software engineering term (ISO/IEC/IEEE vocabulary), with its source. An empty term lists the terms.",
+            json!({"term": s("string", "For example: viewpoint")}),
+            &["term"]
+        ),
+        tool(
             "get_node",
             "Symbol details: file, line, callers, callees, defines, uses.",
             json!({"id": s("string", "Node ID from query_graph")}),
@@ -295,7 +307,7 @@ impl Server {
                 .as_u64()
                 .ok_or_else(|| anyhow!("Argument rev is missing. Get it from get_block."))
         };
-        let done = |b: Block| format!("Stored {} at rev {}.", b.id, b.rev);
+        let done = |b: Block| format!("Stored {} at rev {}.{}", b.id, b.rev, crate::guide::notes(&b));
         Ok(match name {
             "get_outline" => serde_json::to_string_pretty(&doc.outline(&self.graph.ids())?)?,
             "get_block" => {
@@ -309,6 +321,10 @@ impl Server {
                 a["budget"].as_u64().unwrap_or(2000) as usize,
             ),
             "get_node" => serde_json::to_string_pretty(&self.graph.node_detail(str_("id")?)?)?,
+            "get_guide" => crate::guide::topic(str_("topic")?)
+                .ok_or_else(|| anyhow!("Use the topic writing or diagrams."))?
+                .to_string(),
+            "define_term" => crate::guide::define(str_("term")?),
             "read_file" => crate::files::read(
                 doc.project_root(),
                 str_("path")?,
@@ -326,7 +342,7 @@ impl Server {
                     a["force"].as_bool().unwrap_or(false),
                 )?;
                 let next = if name == "generate_diagram" { discuss(&doc, &b.id) } else { String::new() };
-                format!("Stored {} at rev {}.{next}\n\n{}", b.id, b.rev, b.content)
+                format!("Stored {} at rev {}.{next}{}\n\n{}", b.id, b.rev, if name == "generate_diagram" { crate::guide::notes(&b) } else { String::new() }, b.content)
             }
             "get_context" => serde_json::to_string_pretty(&self.local(&doc)?.context())?,
             "get_comments" => {
@@ -389,7 +405,7 @@ impl Server {
                     .into();
                     Ok(())
                 })?;
-                format!("Stored {} at rev {}.{}", b.id, b.rev, discuss(&doc, &b.id))
+                format!("Stored {} at rev {}.{}{}", b.id, b.rev, discuss(&doc, &b.id), crate::guide::notes(&b))
             }
             "write_table" => {
                 let rows: Vec<Vec<String>> = serde_json::from_value(a["rows"].clone())
