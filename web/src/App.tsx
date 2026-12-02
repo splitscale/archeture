@@ -155,6 +155,21 @@ function Header() {
   const none = !S.D || S.D.no_project;
   const running = [...S.chats.values()].filter((c) => c.running).length;
   const theme = themeSetting();
+  // Prints the HTML export from a hidden frame, so the page shows the document only.
+  const printDoc = async () => {
+    const html = await call<string>('print_html').catch((err) => { toast(String(err)); return null; });
+    if (html == null) return;
+    const f = document.createElement('iframe');
+    f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+    f.onload = () => {
+      const w = f.contentWindow!;
+      w.addEventListener('afterprint', () => f.remove());
+      setTimeout(() => w.print(), 50);
+    };
+    f.srcdoc = html;
+    document.body.appendChild(f);
+  };
   const exportAs = async (kind: string) => {
     toast('Exporting…', 60000);
     const path = await call<string>('export', { kind });
@@ -210,6 +225,8 @@ function Header() {
               <DropdownMenuItem onClick={() => exportAs('pdf')}>PDF</DropdownMenuItem>
               <DropdownMenuItem onClick={() => exportAs('md')}>Markdown</DropdownMenuItem>
               <DropdownMenuItem onClick={() => exportAs('html')}>HTML</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem id="print" onClick={printDoc}>Print…</DropdownMenuItem>
             </DropdownMenuGroup>
           )}
         </DropdownMenuContent>

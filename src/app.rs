@@ -304,6 +304,8 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
                 .map(|p| json!(p.display().to_string()))
                 .map_err(e)
         }
+        // The HTML export, for the browser to print.
+        "print_html" => crate::render::export_html(&app.doc()?).map(Value::from).map_err(e),
         "open_project" => open_project(app, &s("path")?).map(Value::from),
         "list_files" => {
             let doc = app.doc()?;
