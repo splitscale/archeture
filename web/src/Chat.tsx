@@ -162,7 +162,7 @@ export function Tabs() {
           </div>
         );
       })}
-      <button onClick={openCompose} className="h-full border-0 border-l border-[#ddd] bg-transparent px-3 font-semibold">+ New chat</button>
+      <button onClick={() => openCompose()} className="h-full border-0 border-l border-[#ddd] bg-transparent px-3 font-semibold">+ New chat</button>
     </nav>
   );
 }

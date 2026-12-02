@@ -64,3 +64,9 @@
 /* Text that an open comment thread quotes (Comments.tsx). The active one is the thread under the pointer. */
 ::highlight(comment) { background-color: #fff0a8; }
 ::highlight(comment-active) { background-color: #ffd54a; }
+
+/* A diagram in full screen (Doc.tsx, DiagramBar): white, and scaled to fit the screen. merman caps the SVG
+   with an inline max-width, so lifting the cap needs !important. */
+.diagram:fullscreen { display: flex; padding: 56px 24px 24px; background: white; }
+.diagram:fullscreen > .body { display: flex; flex: 1; align-items: center; justify-content: center; overflow: auto; outline: none; cursor: default; }
+.diagram:fullscreen > .body svg { width: 100%; height: 100%; max-width: 100% !important; }

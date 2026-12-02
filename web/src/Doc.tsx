@@ -1,9 +1,9 @@
 // Outline and document column.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, GripVertical, Plus } from 'lucide-react';
+import { ArrowUp, Code, GripVertical, Maximize2, Minimize2, Plus, Sparkles } from 'lucide-react';
 import type { Block as BlockData, Section } from './types';
 import {
-  S, RICH_TYPES, block, call, editArea, finishEdit, openMenu, pushCtx, refreshThreads,
+  S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads,
   reload, resolveConflict, rich, selectBlock, startEdit, update,
 } from './state';
 import { RichBlock } from './RichEditor';
@@ -225,7 +225,45 @@ function Block({ b }: { b: BlockData }) {
   );
 }
 
+const DIAGRAM_BUTTON = 'flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted hover:bg-soft hover:text-ink';
+
+/** Diagram actions, at the top right of a diagram while the pointer is on its block. */
+function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivElement | null> }) {
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const onChange = () => setFull(document.fullscreenElement === wrap.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const askAgent = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    S.ctx.blocks = [b.id];
+    S.ctx.text = [];
+    pushCtx();
+    openCompose('Update this diagram so it matches the current code.');
+  };
+  return (
+    <div role="toolbar" aria-label="Diagram actions"
+      className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-lg border border-line bg-white p-1 shadow-sm transition-opacity '
+        + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
+      {!full && (
+        <button className={DIAGRAM_BUTTON} title="Edit source" aria-label="Edit source" onClick={() => startEdit(b.id)}>
+          <Code size={16} className="icon" />
+        </button>
+      )}
+      <button className={DIAGRAM_BUTTON} title="Update with agent" aria-label="Update with agent" onClick={askAgent}>
+        <Sparkles size={16} className="icon" />
+      </button>
+      <button className={DIAGRAM_BUTTON} title={full ? 'Exit full screen (Esc)' : 'Full screen'} aria-label={full ? 'Exit full screen' : 'Full screen'}
+        onClick={() => (full ? document.exitFullscreen() : wrap.current?.requestFullscreen())}>
+        {full ? <Minimize2 size={16} className="icon" /> : <Maximize2 size={16} className="icon" />}
+      </button>
+    </div>
+  );
+}
+
 function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
+  const wrap = useRef<HTMLDivElement>(null);
   const ring = selected ? ' outline-2 outline-offset-[3px] outline-ink' : '';
   if (!b.html) {
     return (
@@ -234,14 +272,24 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
       </div>
     );
   }
-  return (
+  const body = (
     <div
       className={`body rt-${b.render_as} min-h-6 cursor-text overflow-x-auto` + ring}
       // Rendered in Rust: comrak with raw HTML off, or merman SVG.
       dangerouslySetInnerHTML={{ __html: b.html }}
-      onClick={(e) => { if (!window.getSelection()?.toString() && !(e.target as HTMLElement).closest('a')) startEdit(b.id); }}
+      onClick={(e) => {
+        if (document.fullscreenElement || window.getSelection()?.toString() || (e.target as HTMLElement).closest('a')) return;
+        startEdit(b.id);
+      }}
       onMouseUp={() => setTimeout(() => onRenderedSelection(b), 0)}
     />
+  );
+  if (b.render_as !== 'diagram' && b.render_as !== 'sequence') return body;
+  return (
+    <div ref={wrap} className="diagram relative">
+      {body}
+      <DiagramBar b={b} wrap={wrap} />
+    </div>
   );
 }
 

@@ -309,12 +309,18 @@ export async function refreshThreads() {
   update();
 }
 
-export function openCompose() {
+/** Opens a new chat. `draft` puts a message in the box for the user to change or send. */
+export function openCompose(draft?: string) {
   S.active = 'new';
   S.minimized = false;
   S.chips = ctxChips();
   update();
-  setTimeout(() => document.getElementById('chat-text')?.focus(), 0);
+  setTimeout(() => {
+    const t = document.getElementById('chat-text') as HTMLTextAreaElement | null;
+    if (!t) return;
+    if (draft !== undefined) { t.value = draft; t.setSelectionRange(draft.length, draft.length); }
+    t.focus();
+  }, 0);
 }
 
 export function trackNewChat(id: string, title: string) {

@@ -39,6 +39,7 @@ make build
 | Outline | Sections with status (empty, draft, stale). Click a section to go to it. The section at the top of the page is bold, and the address ends with its link (`#sec-…`), so you can copy or bookmark it. |
 | Rich blocks | Prose, ADR, rows and cards blocks are always editable in BlockNote: formatting toolbar, slash menu (`/`), and a drag handle for the paragraphs inside the block. The handle menu has **Block actions…**, which opens the block menu. Changes save about a second after you stop typing. |
 | Blocks | Click a table, diagram, code, matrix, key-value or definition-list block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
+| Diagrams | Point to a diagram to show its toolbar at the top right: **Edit source**, **Update with agent** (opens a chat about the diagram with a request that you can change before you send it) and **Full screen** (press Esc to exit). |
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
 | Comments | The text that a thread quotes is highlighted, and the thread stays level with that row. A thread without a quote stays level with its block. Point to a thread to mark its text more strongly. Use ✓ to resolve. Use the sparkles icon, the same one as **Ask agent** in the toolbar, to ask the agent to answer. |
