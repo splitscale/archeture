@@ -116,6 +116,10 @@
   .body:not(.rich) svg, .body svg foreignObject { overflow: visible; }
   .body pre { @apply overflow-auto rounded-xl bg-panel p-3; }
   .body mark { @apply rounded-sm border-b-2 border-faint bg-mark px-0.5; }
+  .body dl { @apply m-0; }
+  .body dt { @apply mt-3 font-semibold first:mt-0; }
+  .body dd { @apply m-0 mt-0.5 pl-6; }
+  .body dd p { @apply m-0; }
   .rt-matrix td { @apply text-center; }
   .rt-matrix td:first-child { @apply text-left; }
   .rt-keyvalue table, .rt-keyvalue td, .rt-keyvalue th { @apply border-0 bg-transparent py-0.5 pr-4 pl-0; }
