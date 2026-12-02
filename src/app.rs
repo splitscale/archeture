@@ -218,7 +218,6 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(json!(doc.validate(&app.graph(&doc)?.ids()).map_err(e)?))
         }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
-        "list_dirs" => list_dirs(a["path"].as_str().unwrap_or("")),
         // The server runs on the user's computer, so it can show the desktop's folder dialog.
         // A page cannot: browser pickers never give it the folder's path.
         "pick_folder" => Ok(json!(
@@ -401,45 +400,13 @@ fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/"))
 }
 
-/// A typed path as a real folder: `~` is the home folder, and empty is the home folder too.
 fn folder(path: &str) -> R<PathBuf> {
-    let path = path.trim();
-    let path = match path {
-        "" | "~" => home(),
-        p => match p.strip_prefix("~/") {
-            Some(rest) => home().join(rest),
-            None => PathBuf::from(p),
-        },
-    };
+    let path = PathBuf::from(path);
     let dir = std::fs::canonicalize(&path).map_err(|_| format!("Folder {} does not exist.", path.display()))?;
     if !dir.is_dir() {
         return Err(format!("{} is not a folder.", dir.display()));
     }
     Ok(dir)
-}
-
-/// The folders in `path`, for the start screen's folder browser. Hidden folders are left out.
-/// `has_doc` marks folders that already contain an archeture document.
-fn list_dirs(path: &str) -> R<Value> {
-    let dir = folder(path)?;
-    let has_doc = |p: &Path| p.join(".archeture").join("doc.json").exists();
-    let mut dirs: Vec<(String, PathBuf)> = std::fs::read_dir(&dir)
-        .map_err(|err| format!("Cannot read {}: {err}", dir.display()))?
-        .flatten()
-        .filter_map(|ent| {
-            let name = ent.file_name().to_string_lossy().into_owned();
-            let p = ent.path();
-            (!name.starts_with('.') && p.is_dir()).then_some((name, p))
-        })
-        .collect();
-    dirs.sort_by_key(|(n, _)| n.to_lowercase());
-    Ok(json!({
-        "path": dir.display().to_string(),
-        "parent": dir.parent().map(|p| p.display().to_string()),
-        "home": home().display().to_string(),
-        "has_doc": has_doc(&dir),
-        "dirs": dirs.iter().map(|(name, p)| json!({"name": name, "path": p.display().to_string(), "has_doc": has_doc(p)})).collect::<Vec<_>>(),
-    }))
 }
 
 /// Opens a project folder. Creates and indexes `.archeture/` first when the folder has none.
