@@ -113,11 +113,38 @@ function parseDefinitions(md: string): Def[] {
   return out;
 }
 
+const isItem = (b: EditorBlock) => b.type.endsWith('ListItem');
+/** A list item with something other than list items under it, for example a step with a code block. */
+const hasNestedText = (b: EditorBlock): boolean => (isItem(b) && b.children.some((c: EditorBlock) => !isItem(c))) || b.children.some(hasNestedText);
+
+/** BlockNote's Markdown moves such a child out of the list, which restarts the numbers. Here it stays in its
+    item, indented. `one` writes a block without children. */
+function writeNested(blocks: EditorBlock[], one: (b: EditorBlock[]) => string): string {
+  let out = '', n = 0;
+  blocks.forEach((b, i) => {
+    const numbered = b.type === 'numberedListItem';
+    const start = (b.props as { start?: number }).start;
+    n = !numbered ? 0 : n ? n + 1 : start ?? 1;
+    let text = one([{ ...b, children: [] } as EditorBlock]).trim();
+    if (numbered) text = text.replace(/^\d+\./, `${n}.`);
+    if (b.children.length) {
+      const pad = ' '.repeat(isItem(b) ? (text.match(/^(\d+\.|[-*])\s+/)?.[0].length ?? 2) : 2);
+      const kids = writeNested(b.children, one).trimEnd().replace(/^(?=.)/gm, pad);
+      text += (isItem(b.children[0]) ? '\n' : '\n\n') + kids;
+    }
+    const prev = blocks[i - 1];
+    if (prev) out += isItem(prev) && prev.type === b.type && !hasNestedText(prev) ? '\n' : '\n\n';
+    out += text;
+  });
+  return out + '\n';
+}
+
 /** How a block type's Markdown becomes BlockNote blocks and back. A definition list is a term with its
     definitions indented under it: Tab indents a line, so it becomes a definition of the line above. */
 function codec(editor: BlockNote, definitions: boolean) {
   const parse = (md: string) => editor.tryParseMarkdownToBlocks(toEditor(md));
-  const write = (blocks: EditorBlock[]) => toMarkdown(editor.blocksToMarkdownLossy(blocks));
+  const lossy = (blocks: EditorBlock[]) => toMarkdown(editor.blocksToMarkdownLossy(blocks));
+  const write = (blocks: EditorBlock[]) => (blocks.some(hasNestedText) ? writeNested(blocks, lossy) : lossy(blocks));
   if (!definitions) return { load: parse, save: () => write(editor.document) };
   return {
     load: (md: string) => parseDefinitions(md).flatMap((d) => {
