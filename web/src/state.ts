@@ -144,8 +144,10 @@ export const LABEL: Record<RenderType, string> = {
   prose: 'Prose', table: 'Table', diagram: 'Diagram', sequence: 'Sequence', code: 'Code', adr: 'ADR',
   rows: 'Rows', cards: 'Cards', matrix: 'Matrix', deflist: 'Definition list', keyvalue: 'Key-value',
 };
-// Edited in place with BlockNote. The other types keep the Markdown or Mermaid source editor.
-export const RICH_TYPES: RenderType[] = ['prose', 'adr', 'rows', 'cards'];
+// Edited in place with BlockNote. Code is edited in place too, in a code field (Doc.tsx, CodeBlock).
+// The rest (deflist, diagram, sequence) open the source editor, and only from the code icon.
+export const RICH_TYPES: RenderType[] = ['prose', 'adr', 'rows', 'cards', 'table', 'matrix', 'keyvalue'];
+export const LIVE_TYPES: RenderType[] = [...RICH_TYPES, 'code'];
 export const TEXT_TYPES: RenderType[] = ['prose', 'table', 'adr', 'rows', 'cards', 'matrix', 'deflist', 'keyvalue'];
 
 export const rich = new Map<string, RichHandle>();
@@ -193,11 +195,13 @@ export async function reload() {
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 export function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(reload, 200); }
 
-/** Rich blocks are always editable: put the caret in the editor now, or when it mounts. */
+/** Blocks edited in place: put the caret in the editor now, or when it mounts. Other blocks: open the
+    source editor. Called from explicit actions only (the code icon, Insert block), never from a click on
+    the block. */
 export function startEdit(id: string) {
   const b = block(id);
   if (!b) return;
-  if (RICH_TYPES.includes(b.render_as)) {
+  if (LIVE_TYPES.includes(b.render_as)) {
     const r = rich.get(id);
     if (r) r.focus();
     else S.focusOnMount = id;

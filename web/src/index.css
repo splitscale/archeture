@@ -81,17 +81,17 @@
    agent Markdown in the chat, and BlockNote's own markup. */
 @layer components {
   .body p:first-child { @apply mt-0; }
-  /* Tables with rounded outer corners: separate borders, so the corner cells can carry the radius. */
-  .body table { @apply w-full border-separate border-spacing-0 rounded-xl border border-line; }
-  .body th, .body td { @apply border-r border-b border-line px-2.5 py-1.5 text-left align-top; }
-  .body tr > :last-child { @apply border-r-0; }
-  .body tr:last-child > td { @apply border-b-0; }
-  .body thead + tbody tr:last-child > td, .body tbody:only-child tr:last-child > td { @apply border-b-0; }
-  .body th { @apply bg-soft; }
-  .body thead tr:first-child > :first-child { @apply rounded-tl-xl; }
-  .body thead tr:first-child > :last-child { @apply rounded-tr-xl; }
-  .body tbody tr:last-child > :first-child { @apply rounded-bl-xl; }
-  .body tbody tr:last-child > :last-child { @apply rounded-br-xl; }
+  /* Rendered tables (source blocks and exports' look) with rounded outer corners: separate borders, so the corner cells can carry the radius. */
+  .body:not(.rich) table { @apply w-full border-separate border-spacing-0 rounded-xl border border-line; }
+  .body:not(.rich) th, .body:not(.rich) td { @apply border-r border-b border-line px-2.5 py-1.5 text-left align-top; }
+  .body:not(.rich) tr > :last-child { @apply border-r-0; }
+  .body:not(.rich) tr:last-child > td { @apply border-b-0; }
+  .body:not(.rich) thead + tbody tr:last-child > td, .body:not(.rich) tbody:only-child tr:last-child > td { @apply border-b-0; }
+  .body:not(.rich) th { @apply bg-soft; }
+  .body:not(.rich) thead tr:first-child > :first-child { @apply rounded-tl-xl; }
+  .body:not(.rich) thead tr:first-child > :last-child { @apply rounded-tr-xl; }
+  .body:not(.rich) tbody tr:last-child > :first-child { @apply rounded-bl-xl; }
+  .body:not(.rich) tbody tr:last-child > :last-child { @apply rounded-br-xl; }
   .body svg { @apply h-auto max-w-full; }
   /* merman sizes diagram labels with its own width estimate, which is narrower than the font the browser draws.
      Let label text run past its box, and past the diagram's edge, in place of cutting it off. */
@@ -144,3 +144,9 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Rich tables (BlockNote): a key-value block keeps its plain look, without the header row or borders.
+   Unlayered with !important, because BlockNote's table styles are unlayered and more specific. */
+.rich.rt-keyvalue .bn-editor table tr:has(th) { display: none; }
+.rich.rt-keyvalue .bn-editor td { border: 0 !important; background: transparent !important; padding: 2px 16px 2px 0 !important; }
+.rich.rt-keyvalue .bn-editor td:first-child { width: 130px; color: var(--color-muted); }

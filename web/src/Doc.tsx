@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, Code, GripVertical, Maximize2, Minimize2, Plus, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Block as BlockData, Section } from './types';
 import {
-  S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads,
+  S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
   reload, resolveConflict, rich, selectBlock, setCaret, startEdit, update,
 } from './state';
-import { RichBlock } from './RichEditor';
+import { RichBlock, useLiveBlock } from './RichEditor';
+import { IconButton } from './IconButton';
 
 function sectionStatus(s: Section): 'empty' | 'draft' | 'stale' | null {
   if (!s.blocks.length) return null;
@@ -172,7 +173,6 @@ export function Doc() {
 
 // A private data type, so drags from inside an editor (text, BlockNote blocks) never move archeture blocks.
 const DRAG = 'application/x-archeture-block';
-const HANDLE_BUTTON = 'flex h-[22px] w-[22px] items-center justify-center rounded-md border-0 bg-transparent p-0 text-faint hover:bg-soft hover:text-ink';
 
 function Block({ b }: { b: BlockData }) {
   const isRich = RICH_TYPES.includes(b.render_as);
@@ -198,21 +198,19 @@ function Block({ b }: { b: BlockData }) {
       >
         {!(isRich && rich.has(b.id)) && (
           <div className={'handle absolute top-1 -left-[46px] flex gap-0.5 transition-opacity duration-200 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
-            <button className={HANDLE_BUTTON} title="Insert a block below" aria-label="Insert a block below"
-              onClick={async () => { const id = await call<string>('insert_block', { after: b.id, render_as: 'prose' }); await reload(); startEdit(id); }}>
-              <Plus size={16} className="icon" />
-            </button>
-            <button className={HANDLE_BUTTON + ' cursor-grab'} title="Select, drag, or open the block menu" aria-label="Block menu" draggable="true"
+            <IconButton icon={Plus} alt="Insert a block below" className="h-[22px] w-[22px] rounded-md"
+              onClick={async () => { const id = await call<string>('insert_block', { after: b.id, render_as: 'prose' }); await reload(); startEdit(id); }} />
+            <IconButton icon={GripVertical} alt="Block menu: select, drag, or open" className="h-[22px] w-[22px] cursor-grab rounded-md" draggable
               onDragStart={(e) => e.dataTransfer.setData(DRAG, b.id)}
-              onClick={(e) => { e.stopPropagation(); selectBlock(b.id, e.shiftKey); openMenu({ kind: 'block', id: b.id, rect: e.currentTarget.getBoundingClientRect() }); }}>
-              <GripVertical size={16} className="icon" />
-            </button>
+              onClick={(e) => { e.stopPropagation(); selectBlock(b.id, e.shiftKey); openMenu({ kind: 'block', id: b.id, rect: e.currentTarget.getBoundingClientRect() }); }} />
           </div>
         )}
         {isRich ? (
           <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '')}>
             <RichBlock block={b} />
           </div>
+        ) : b.render_as === 'code' ? (
+          <CodeBlock b={b} selected={selected} />
         ) : S.editing === b.id ? (
           <SourceEditor b={b} />
         ) : (
@@ -225,7 +223,6 @@ function Block({ b }: { b: BlockData }) {
   );
 }
 
-const DIAGRAM_BUTTON = 'flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted hover:bg-soft hover:text-ink';
 
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
@@ -290,28 +287,16 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
     <div role="toolbar" aria-label="Diagram actions"
       className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-xl border border-line bg-page p-1 shadow-soft transition-opacity duration-200 ease-[var(--ease-soft)] '
         + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
-      <button className={DIAGRAM_BUTTON} title="Zoom out (Ctrl + wheel)" aria-label="Zoom out" onClick={() => step(-1)}>
-        <ZoomOut size={16} className="icon" />
-      </button>
+      <IconButton icon={ZoomOut} alt="Zoom out (Ctrl + wheel)" onClick={() => step(-1)} />
       <button className="zoom-level flex h-7 min-w-11 items-center justify-center rounded-md border-0 bg-transparent px-1 font-mono text-xs text-muted hover:bg-soft hover:text-ink" title="Fit" aria-label="Zoom to fit" onClick={() => setZoom(null)}>
         {zoom === null ? 'Fit' : `${Math.round(zoom * 100)}%`}
       </button>
-      <button className={DIAGRAM_BUTTON} title="Zoom in (Ctrl + wheel)" aria-label="Zoom in" onClick={() => step(1)}>
-        <ZoomIn size={16} className="icon" />
-      </button>
+      <IconButton icon={ZoomIn} alt="Zoom in (Ctrl + wheel)" onClick={() => step(1)} />
       <span className="mx-0.5 my-1 w-px bg-divider" />
-      {!full && (
-        <button className={DIAGRAM_BUTTON} title="Edit source" aria-label="Edit source" onClick={() => startEdit(b.id)}>
-          <Code size={16} className="icon" />
-        </button>
-      )}
-      <button className={DIAGRAM_BUTTON} title="Update with agent" aria-label="Update with agent" onClick={askAgent}>
-        <Sparkles size={16} className="icon" />
-      </button>
-      <button className={DIAGRAM_BUTTON} title={full ? 'Exit full screen (Esc)' : 'Full screen'} aria-label={full ? 'Exit full screen' : 'Full screen'}
-        onClick={() => (full ? document.exitFullscreen() : wrap.current?.requestFullscreen())}>
-        {full ? <Minimize2 size={16} className="icon" /> : <Maximize2 size={16} className="icon" />}
-      </button>
+      {!full && <IconButton icon={Code} alt="Edit source" onClick={() => startEdit(b.id)} />}
+      <IconButton icon={Sparkles} alt="Update with agent" onClick={askAgent} />
+      <IconButton icon={full ? Minimize2 : Maximize2} alt={full ? 'Exit full screen (Esc)' : 'Full screen'}
+        onClick={() => (full ? document.exitFullscreen() : wrap.current?.requestFullscreen())} />
     </div>
   );
 }
@@ -321,24 +306,35 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
   const ring = selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '';
   if (!b.html) {
     return (
-      <div className={`body rt-${b.render_as} min-h-6 cursor-text italic text-faint` + ring} onClick={() => startEdit(b.id)}>
-        Empty. Click to write, or ask the agent.
+      <div className={`body rt-${b.render_as} flex min-h-6 items-center gap-2 text-faint` + ring}>
+        <span className="italic">Empty.</span>
+        <button className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted" onClick={() => startEdit(b.id)}>
+          <Code size={14} className="icon" /> Edit source
+        </button>
+        <span className="italic">or ask the agent.</span>
       </div>
     );
   }
   const body = (
     <div
-      className={`body rt-${b.render_as} min-h-6 cursor-text overflow-x-auto` + ring}
+      className={`body rt-${b.render_as} min-h-6 overflow-x-auto` + ring}
       // Rendered in Rust: comrak with raw HTML off, or merman SVG.
       dangerouslySetInnerHTML={{ __html: b.html }}
-      onClick={(e) => {
-        if (document.fullscreenElement || window.getSelection()?.toString() || (e.target as HTMLElement).closest('a')) return;
-        startEdit(b.id);
-      }}
       onMouseUp={() => setTimeout(() => onRenderedSelection(b), 0)}
     />
   );
-  if (b.render_as !== 'diagram' && b.render_as !== 'sequence') return body;
+  // The source editor opens only from the code icon, never from a click on the block.
+  if (b.render_as !== 'diagram' && b.render_as !== 'sequence') {
+    return (
+      <div className="relative">
+        {body}
+        <div role="toolbar" aria-label="Block actions"
+          className="source-bar absolute top-1 right-1 z-10 flex rounded-xl border border-line bg-page p-1 opacity-0 shadow-soft transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
+          <IconButton icon={Code} alt="Edit source" onClick={() => startEdit(b.id)} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div ref={wrap} className="diagram relative">
       {body}
@@ -358,10 +354,64 @@ function onRenderedSelection(b: BlockData) {
   pushCtx();
 }
 
+/** Caret and selection in a block's textarea: the footer, the chat context and the selection bar follow it. */
+function trackTextarea(b: BlockData, t: HTMLTextAreaElement) {
+  const s = t.selectionStart, e = t.selectionEnd;
+  const before = t.value.slice(0, s);
+  const line = before.split('\n').length, col = s - before.lastIndexOf('\n');
+  setCaret({ block: b.id, line, col });
+  if (e > s) {
+    S.ctx.text = [{ block: b.id, start: s, end: e, quote: t.value.slice(s, e) }];
+    S.selbar = { rect: t.getBoundingClientRect() };
+  } else S.selbar = null;
+  pushCtx();
+  return { line, col };
+}
+
+const fitTextarea = (t: HTMLTextAreaElement, min: number) => { t.style.height = 'auto'; t.style.height = Math.max(min, t.scrollHeight + 2) + 'px'; };
+
+/** A code block is its own source: a code field that is always editable and saves while you type,
+    like rich blocks (same rev checks and conflict bar). */
+function CodeBlock({ b, selected }: { b: BlockData; selected: boolean }) {
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const register = useLiveBlock(b);
+  useEffect(() => {
+    const t = ta.current!;
+    t.value = b.content;
+    fitTextarea(t, 44);
+    register({
+      setMarkdown: (v) => { t.value = v; fitTextarea(t, 44); },
+      getMarkdown: () => t.value,
+      focus: () => t.focus(),
+    });
+  }, []);
+  const track = () => trackTextarea(b, ta.current!);
+  return (
+    <div className={'body rt-code relative' + (selected ? ' rounded-xl outline-2 outline-offset-4 outline-ink' : '')}>
+      {b.lang && <span className="pointer-events-none absolute top-2 right-3 font-mono text-[11px] text-faint">{b.lang}</span>}
+      <textarea ref={ta} aria-label={`Code in block ${b.id}`} spellCheck={false} wrap="off"
+        placeholder="Write code, or ask the agent."
+        className="code-field block w-full resize-none overflow-x-auto rounded-xl border border-transparent bg-panel p-3 pr-16 font-mono text-[13px] leading-normal"
+        onInput={() => { fitTextarea(ta.current!, 44); scheduleRichSave(b.id, ta.current!.value); }}
+        onKeyUp={track} onClick={track} onSelect={track}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') ta.current!.blur();
+          // Tab indents in code: two spaces at the caret.
+          if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+            e.preventDefault();
+            const t = ta.current!, s = t.selectionStart;
+            t.setRangeText('  ', s, t.selectionEnd, 'end');
+            scheduleRichSave(b.id, t.value);
+          }
+        }} />
+    </div>
+  );
+}
+
 function SourceEditor({ b }: { b: BlockData }) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const info = useRef<HTMLDivElement>(null);
-  const fit = () => { const t = ta.current!; t.style.height = 'auto'; t.style.height = Math.max(60, t.scrollHeight + 2) + 'px'; };
+  const fit = () => fitTextarea(ta.current!, 60);
   useEffect(() => {
     const t = ta.current!;
     editArea.current = t;
@@ -371,17 +421,8 @@ function SourceEditor({ b }: { b: BlockData }) {
     return () => { if (editArea.current === t) editArea.current = null; };
   }, []);
   const onSel = () => {
-    const t = ta.current!;
-    const s = t.selectionStart, e = t.selectionEnd;
-    const before = t.value.slice(0, s);
-    const line = before.split('\n').length, col = s - before.lastIndexOf('\n');
+    const { line, col } = trackTextarea(b, ta.current!);
     info.current!.textContent = `caret · Ln ${line}, Col ${col}`;
-    setCaret({ block: b.id, line, col });
-    if (e > s) {
-      S.ctx.text = [{ block: b.id, start: s, end: e, quote: t.value.slice(s, e) }];
-      S.selbar = { rect: t.getBoundingClientRect() };
-    } else S.selbar = null;
-    pushCtx();
   };
   return (
     <div className="edit-box">
@@ -426,9 +467,7 @@ function Composer() {
       <span className="inline-block h-[18px] w-[18px] rounded-full border border-faint" />
       <input ref={input} placeholder="Add a comment…" aria-label="Add a comment" className="flex-1 border-0 outline-none"
         onKeyDown={(e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') { S.composer = null; update(); } }} />
-      <button aria-label="Submit comment" title="Submit comment" onClick={submit} className="flex h-6 items-center px-2">
-        <ArrowUp size={16} className="icon" />
-      </button>
+      <IconButton icon={ArrowUp} alt="Submit comment" onClick={submit} />
     </div>
   );
 }

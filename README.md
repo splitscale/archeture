@@ -37,8 +37,10 @@ make build
 | --- | --- |
 | Header | Project name and path, agent CLI, number of running chats, **Write with agent** (opens a chat with a request to write the empty and stale sections, which you can change before you send it), and the settings menu (gear icon): theme (light, dark or same as system), **Open folder…** to change project, and export as PDF, Markdown or HTML. |
 | Outline | Sections with status (empty, draft, stale). Click a section to go to it. The section at the top of the page is bold, and the address ends with its link (`#sec-…`), so you can copy or bookmark it. |
-| Rich blocks | Prose, ADR, rows and cards blocks are always editable in BlockNote: formatting toolbar, slash menu (`/`), and a drag handle for the paragraphs inside the block. The handle menu has **Block actions…**, which opens the block menu. Changes save about a second after you stop typing. |
-| Blocks | Click a table, diagram, code, matrix, key-value or definition-list block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
+| Rich blocks | Prose, ADR, rows, cards, table, matrix and key-value blocks are always editable in BlockNote: formatting toolbar, slash menu (`/`), and a drag handle for the paragraphs inside the block. The handle menu has **Block actions…**, which opens the block menu. Changes save about a second after you stop typing. |
+| Code blocks | Always editable in place. Tab indents. Changes save about a second after you stop typing. |
+| Source blocks | Diagram, sequence and definition-list blocks have a code icon (**Edit source**) that opens the Markdown or Mermaid source. A click on the block does not open it. Click outside the source to save. Press Escape to cancel. |
+| Block handles | Point to a block to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
 | Diagrams | Point to a diagram to show its toolbar at the top right: zoom out, zoom level (click it to fit the diagram again), zoom in (Ctrl + wheel over the diagram also zooms), **Edit source**, **Update with agent** (opens a chat about the diagram with a request that you can change before you send it) and **Full screen** (press Esc to exit). |
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
@@ -83,9 +85,9 @@ Run `make` to list the tasks.
 
 `web/` is the whole app: one React app in TypeScript (`src/App.tsx`, `Doc.tsx`, `Comments.tsx`, `Chat.tsx`, `RichEditor.tsx`, the store in `state.ts`, and the backend data types in `types.ts`), styled with [Tailwind CSS](https://tailwindcss.com) v4, with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. It runs on Preact: Vite's Preact preset maps `react` and `react-dom` to `preact/compat`, so the code is written as React. `npm run build` type-checks with `tsc`, then Vite builds it into `ui/`, which the binary embeds. `npm run typecheck` runs only the type check.
 
-Rich blocks (prose, ADR, rows, cards) use BlockNote:
+Rich blocks (prose, ADR, rows, cards, table, matrix, key-value) use BlockNote:
 
-- The block's file stays Markdown. BlockNote's Markdown conversion is lossy: highlights (`==text==`), colors, underline and alignment have no Markdown form, so the toolbar and slash menu leave them out.
+- The block's file stays Markdown. BlockNote's Markdown conversion is lossy: highlights (`==text==`), colors, underline and alignment (also of table columns) have no Markdown form that it keeps, so the toolbar and slash menu leave them out.
 - After you edit a rich block, BlockNote rewrites its Markdown in its own style, for example `*` for list items and padded table cells.
 - If the agent changes a block while you type in it, a bar asks whether to keep your text or use the new text.
 

@@ -57,7 +57,7 @@ fn project_name(doc: &Doc) -> Result<String> {
     let meta = doc.block(&doc.section("meta")?.blocks[0])?.content;
     Ok(meta
         .lines()
-        .find_map(|l| l.strip_prefix("| Project | "))
+        .find_map(|l| crate::doc::key_value(l, "Project"))
         .map(|v| v.trim_end_matches(" |").to_string())
         .unwrap_or_default())
 }

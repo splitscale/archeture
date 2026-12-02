@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, CircleDot, CircleX, Maximize2, Minimize2, Minus, X } from 'lucide-react';
 import type { Chat as ChatData, ChatEvent } from './types';
+import { IconButton } from './IconButton';
 import { S, blockName, call, closeChat, invoke, openCompose, sendMessage, update, useCaret } from './state';
 
 const SKIP_ARGS = ['markdown', 'mermaid', 'rows', 'src', 'context', 'decision', 'rationale', 'consequences'];
@@ -41,7 +42,6 @@ function transcript(events: ChatEvent[]): Item[] {
   return out;
 }
 
-const HEAD_BUTTON = 'flex h-7 w-7 items-center justify-center rounded-lg border-0 px-0';
 
 /** The @ mention being typed before the caret: where it starts and the text after @. */
 function mentionAt(t: HTMLTextAreaElement): { start: number; query: string } | null {
@@ -122,15 +122,9 @@ export function Chat() {
         <b id="chat-title" className="min-w-0 flex-1 truncate">{c.title}</b>
         <span id="chat-status" className="text-xs whitespace-nowrap text-muted">{status}</span>
         {c.running && <button id="chat-stop" className="h-7 rounded-lg px-2.5 text-[13px]" onClick={() => call('chat_stop', { chat: S.active })}>Stop</button>}
-        <button id="chat-min" className={HEAD_BUTTON} aria-label="Minimize" title="Minimize" onClick={() => { S.minimized = true; update(); }}>
-          <Minus size={16} className="icon" />
-        </button>
-        <button id="chat-exp" className={HEAD_BUTTON} aria-label={expanded ? 'Restore size' : 'Expand'} title={expanded ? 'Restore size' : 'Expand'} onClick={() => setExpanded(!expanded)}>
-          {expanded ? <Minimize2 size={16} className="icon" /> : <Maximize2 size={16} className="icon" />}
-        </button>
-        <button id="chat-close" className={HEAD_BUTTON} aria-label="Close chat" title="Close chat" onClick={() => closeChat(S.active)}>
-          <X size={16} className="icon" />
-        </button>
+        <IconButton id="chat-min" icon={Minus} alt="Minimize" onClick={() => { S.minimized = true; update(); }} />
+        <IconButton id="chat-exp" icon={expanded ? Minimize2 : Maximize2} alt={expanded ? 'Restore size' : 'Expand'} onClick={() => setExpanded(!expanded)} />
+        <IconButton id="chat-close" icon={X} alt="Close chat" onClick={() => closeChat(S.active)} />
       </div>
       <div id="chat-log" ref={log} className="flex flex-1 flex-col gap-2 overflow-auto p-2.5">
         {transcript(events).map((item, i) => {
@@ -177,10 +171,8 @@ export function Chat() {
           {S.chips.map((chip) => (
             <span key={chip.key} className={'chip flex items-center gap-1 rounded-full border border-line bg-panel py-0.5 pr-1 pl-2.5 text-xs' + (chip.type === 'caret' ? ' border-dashed' : '')}>
               {chip.label}
-              <button aria-label="Remove from context" title="Remove from context" className="flex h-4 w-4 items-center justify-center rounded-full border-0 bg-transparent px-0"
-                onClick={() => { S.chips = S.chips.filter((x) => x !== chip); update(); }}>
-                <X size={12} className="icon" />
-              </button>
+              <IconButton icon={X} alt="Remove from context" size={12} className="h-4 w-4 rounded-full"
+                onClick={() => { S.chips = S.chips.filter((x) => x !== chip); update(); }} />
             </span>
           ))}
         </div>
@@ -206,7 +198,7 @@ export function Chat() {
               if (mention.onKey(e)) return;
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
             }} />
-          <button id="chat-send" aria-label="Send" title="Send" onClick={send} className="flex h-auto w-10 items-center justify-center rounded-xl border-ink px-0"><ArrowUp size={16} className="icon" /></button>
+          <IconButton id="chat-send" icon={ArrowUp} alt="Send" variant="primary" onClick={send} className="w-10 self-stretch rounded-xl" />
         </div>
       </div>
     </section>
@@ -237,10 +229,8 @@ export function Tabs() {
               {c.running ? <CircleDot size={14} className="icon" /> : c.ok === false ? <CircleX size={14} className="icon" /> : <Check size={14} className="icon" />}
             </span>
             <span className="t truncate" title={c.title}>{c.title}</span>
-            <button aria-label={`Close ${c.title}`} className="flex h-5 w-5 items-center justify-center rounded-md border-0 bg-transparent px-0"
-              onClick={(e) => { e.stopPropagation(); closeChat(id); }}>
-              <X size={14} className="icon" />
-            </button>
+            <IconButton icon={X} alt={`Close ${c.title}`} size={14} className="h-5 w-5 rounded-md"
+              onClick={(e) => { e.stopPropagation(); closeChat(id); }} />
           </div>
         );
       })}

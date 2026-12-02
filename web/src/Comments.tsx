@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Check, Sparkles } from 'lucide-react';
 import type { Message, Thread as ThreadData } from './types';
+import { IconButton } from './IconButton';
 import { S, block, blockName, call, refreshThreads, sectionOf, trackNewChat } from './state';
 
 function ago(at: number): string {
@@ -13,7 +14,6 @@ function ago(at: number): string {
 }
 
 const who = (m: Message) => (m.author === 'agent' ? 'Agent' : 'You');
-const ICON_BUTTON = 'flex h-[22px] items-center rounded-md border-0 px-1.5';
 
 export function openThreads(): ThreadData[] {
   return (S.D?.threads || []).filter((t) => !t.resolved);
@@ -133,14 +133,10 @@ function Thread({ t }: { t: ThreadData }) {
         <div className="flex items-center gap-1.5">
           <span className="inline-block h-[18px] w-[18px] rounded-full border border-faint" />
           <b>{who(first)}</b><span className="text-muted">{ago(first.at)}</span><div className="flex-1" />
-          <button aria-label="Resolve" title="Resolve" className={ICON_BUTTON}
-            onClick={async (e) => { e.stopPropagation(); await call('resolve_comment', { thread: t.id }); refreshThreads(); }}>
-            <Check size={16} className="icon" />
-          </button>
-          <button aria-label="Ask agent" title="Ask agent to answer" className={ICON_BUTTON}
-            onClick={async (e) => { e.stopPropagation(); const id = await call<string>('ask_agent_comment', { thread: t.id }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); }}>
-            <Sparkles size={16} className="icon" />
-          </button>
+          <IconButton icon={Check} alt="Resolve" className="h-6 w-6 rounded-lg"
+            onClick={async (e) => { e.stopPropagation(); await call('resolve_comment', { thread: t.id }); refreshThreads(); }} />
+          <IconButton icon={Sparkles} alt="Ask agent to answer" className="h-6 w-6 rounded-lg"
+            onClick={async (e) => { e.stopPropagation(); const id = await call<string>('ask_agent_comment', { thread: t.id }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); }} />
         </div>
       </div>
       <div className="px-2.5 text-xs text-muted">{where}</div>

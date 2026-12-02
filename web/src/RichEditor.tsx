@@ -35,7 +35,7 @@ interface Action {
   label: string;
   run: (selected: string) => void;
 }
-interface Handle {
+export interface Handle {
   setMarkdown: (md: string) => void;
   getMarkdown: () => string;
   focus: () => void;
@@ -94,6 +94,26 @@ interface EditorProps {
   onCaret: (line: number, col: number) => void;
 }
 
+/** Markdown for BlockNote to parse. It deletes text that looks like an HTML tag (List<T>), so escape each <
+    outside code, except <br> and autolinks. */
+function toEditor(md: string): string {
+  return md.split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 ? part : part.replace(/(?<!\\)<(?!br\s*\/?>|https?:|mailto:)/gi, '\\<')))
+    .join('');
+}
+
+/** BlockNote writes a line break in a table cell as a backslash and a newline, which ends the row. */
+function toMarkdown(md: string): string {
+  return md.split(/(```[\s\S]*?```)/)
+    .map((part, i) => {
+      if (i % 2) return part;
+      let out = part, before;
+      do { before = out; out = out.replace(/^(\|.*)\\\n/gm, '$1<br>'); } while (out !== before);
+      return out;
+    })
+    .join('');
+}
+
 function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote();
   // Markdown the editor last loaded or reported. Equal output means no user change.
@@ -101,8 +121,8 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
 
   const load = (md: string) => {
     state.loading = true;
-    editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(md || ''));
-    state.last = editor.blocksToMarkdownLossy();
+    editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(toEditor(md || '')));
+    state.last = toMarkdown(editor.blocksToMarkdownLossy());
     state.loading = false;
   };
 
@@ -110,7 +130,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
     load(markdown);
     onReady({
       setMarkdown: load,
-      getMarkdown: () => editor.blocksToMarkdownLossy(),
+      getMarkdown: () => toMarkdown(editor.blocksToMarkdownLossy()),
       focus: () => editor.focus(),
     });
   }, []);
@@ -137,7 +157,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
       sideMenu={false}
       onChange={() => {
         if (state.loading) return;
-        const md = editor.blocksToMarkdownLossy();
+        const md = toMarkdown(editor.blocksToMarkdownLossy());
         if (md !== state.last) {
           state.last = md;
           onChange(md);
@@ -169,7 +189,10 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady, onCaret }: 
 
 /// One rich block. Registers its editor handle with the store; applies text from other
 /// writers in place, unless the user is typing in it, which raises a conflict instead.
-export function RichBlock({ block }: { block: Block }) {
+/** A block edited in place (BlockNote, or the code field): saves while the user types, takes a new rev
+    from someone else in place, or raises the conflict bar while the user is typing. Returns the function
+    that registers the editor's handle once it is ready. */
+export function useLiveBlock(block: Block) {
   const id = block.id;
 
   useEffect(() => () => {
@@ -190,6 +213,17 @@ export function RichBlock({ block }: { block: Block }) {
     }
   }, [block.rev]);
 
+  return (handle: Handle) => {
+    rich.set(id, { ...handle, knownRev: block.rev, saveTimer: null });
+    if (S.focusOnMount === id) { S.focusOnMount = null; handle.focus(); }
+    update();
+  };
+}
+
+export function RichBlock({ block }: { block: Block }) {
+  const id = block.id;
+  const register = useLiveBlock(block);
+
   const actions: Action[] = [
     { id: 'ask', label: 'Ask agent', run: (q) => { setTextContext(id, q); openCompose(); } },
     { id: 'comment', label: 'Comment', run: (q) => showComposer(id, q ? textRange(id, q) : null) },
@@ -204,11 +238,7 @@ export function RichBlock({ block }: { block: Block }) {
       actions={actions}
       // Next tick: the click that chose the item would otherwise close the menu at once.
       onBlockMenu={(rect) => setTimeout(() => { selectBlock(id, false); openMenu({ kind: 'block', id, rect: rect ?? document.getElementById(id)!.getBoundingClientRect() }); }, 0)}
-      onReady={(handle) => {
-        rich.set(id, { ...handle, knownRev: block.rev, saveTimer: null });
-        if (S.focusOnMount === id) { S.focusOnMount = null; handle.focus(); }
-        update();
-      }}
+      onReady={register}
     />
   );
 }

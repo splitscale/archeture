@@ -10,6 +10,7 @@ import {
 import { Doc, Outline } from './Doc';
 import { Comments } from './Comments';
 import { Chat, Tabs } from './Chat';
+import { IconButton } from './IconButton';
 
 const MENU = 'menu absolute z-[31] min-w-[220px] origin-top rounded-xl border border-line bg-page p-1.5 shadow-float animate-pop';
 const MENU_ITEM = 'flex cursor-pointer justify-between rounded-lg px-2.5 py-1.5 hover:bg-soft aria-disabled:cursor-default aria-disabled:text-faint aria-disabled:hover:bg-transparent';
@@ -165,10 +166,8 @@ function Header() {
         </>
       )}
       <div className="relative">
-        <button id="settings" aria-label="Settings" title="Settings" className="flex w-[30px] items-center justify-center rounded-full px-0"
-          onClick={(e) => { e.stopPropagation(); openMenu(S.menu?.kind === 'settings' ? null : { kind: 'settings' }); }}>
-          <Settings size={16} className="icon" />
-        </button>
+        <IconButton id="settings" icon={Settings} alt="Settings" variant="outline" className="h-[30px] w-[30px] rounded-full"
+          onClick={(e) => { e.stopPropagation(); openMenu(S.menu?.kind === 'settings' ? null : { kind: 'settings' }); }} />
         {S.menu?.kind === 'settings' && (
           <div id="settings-menu" role="menu" className={MENU + ' top-[34px] right-0 min-w-[200px]'}>
             <div className={MENU_HEAD}>Theme</div>

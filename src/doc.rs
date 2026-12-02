@@ -418,7 +418,7 @@ impl Doc {
         let name = self.block(&self.section("meta")?.blocks[0])?.content;
         let project = name
             .lines()
-            .find_map(|l| l.strip_prefix("| Project | "))
+            .find_map(|l| key_value(l, "Project"))
             .map(|v| v.trim_end_matches(" |").to_string())
             .unwrap_or_default();
         md += &format!("# Software Architecture Document: {project}\n\n");
@@ -556,6 +556,13 @@ fn kv_table(meta: &[(String, String)]) -> String {
 }
 
 /// Writes to a temp file, then renames it over the target.
+/// The value of `key` in a row of a key-value table. Editors may pad the cells.
+pub fn key_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let row = line.trim().strip_prefix('|')?.strip_suffix('|')?;
+    let (k, v) = row.split_once('|')?;
+    (k.trim() == key).then_some(v.trim())
+}
+
 pub fn atomic_write(path: &Path, s: &str) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, s)?;
@@ -611,6 +618,8 @@ mod tests {
         assert!(want.contains(&"4.10 Deployment view".to_string()));
         assert!(md.contains(&format!("<!-- {id} -->\nExplains the system.")));
         assert!(md.contains("| Project | demo |"));
+        assert_eq!(key_value("| Project     | demo   |", "Project"), Some("demo"));
+        assert_eq!(key_value("| Key | Value |", "Project"), None);
     }
 
     #[test]
