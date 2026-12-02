@@ -262,6 +262,9 @@
 /* A selected table block: the ring is on the table, which can be wider than its block. */
 .selected > .rich:is(.rt-table, .rt-matrix, .rt-keyvalue):has(table) { outline: none; }
 .selected > .rich:is(.rt-table, .rt-matrix, .rt-keyvalue) .bn-editor table { outline: 2px solid var(--color-ink); outline-offset: 3px; border-radius: 4px; }
+/* A test case has rows below its table (headings): the ring goes around the whole block. */
+.selected > .rich.rt-keyvalue:has([data-content-type="heading"]) { outline: 2px solid var(--color-ink); outline-offset: 3px; border-radius: 4px; }
+.selected > .rich.rt-keyvalue:has([data-content-type="heading"]) .bn-editor table { outline: none; }
 
 /* State changes in the chat: the old one leaves up and the new one comes from below, in the same place. */
 .swap { display: inline-grid; min-width: 0; align-items: center; }
