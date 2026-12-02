@@ -97,7 +97,7 @@ Run `make` to list the tasks.
 
 ## The window code
 
-`web/` is the whole window: one React app (`src/App.jsx`, `Doc.jsx`, `Comments.jsx`, `Chat.jsx`, `RichEditor.jsx`, and the store in `state.js`) with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. It runs on Preact: Vite's Preact preset maps `react` and `react-dom` to `preact/compat`, so the code is written as React. Vite builds it into `ui/`, which Tauri embeds.
+`web/` is the whole window: one React app in TypeScript (`src/App.tsx`, `Doc.tsx`, `Comments.tsx`, `Chat.tsx`, `RichEditor.tsx`, the store in `state.ts`, and the backend data types in `types.ts`), styled with [Tailwind CSS](https://tailwindcss.com) v4, with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. It runs on Preact: Vite's Preact preset maps `react` and `react-dom` to `preact/compat`, so the code is written as React. `npm run build` type-checks with `tsc`, then Vite builds it into `ui/`, which Tauri embeds. `npm run typecheck` runs only the type check.
 
 Rich blocks (prose, ADR, rows, cards) use BlockNote:
 

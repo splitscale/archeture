@@ -4,7 +4,8 @@
   "type": "module",
   "description": "BlockNote editor for archeture blocks, built into ui/vendor/",
   "scripts": {
-    "build": "vite build",
+    "typecheck": "tsc",
+    "build": "tsc && vite build",
     "watch": "vite build --watch"
   },
   "dependencies": {
@@ -19,6 +20,11 @@
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }
 }

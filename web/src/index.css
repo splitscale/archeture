@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/* archeture's look: Inter, neutral greys, square corners, thin borders. */
+@theme {
+  --font-sans: "Inter Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --color-ink: #333333;
+  --color-muted: #666666;
+  --color-faint: #999999;
+  --color-line: #cccccc;
+  --color-soft: #f2f2f2;
+  --color-panel: #f6f6f6;
+  --color-stale: #b06000;
+  --color-danger: #aa0000;
+}
+
+@layer base {
+  body { @apply m-0 bg-white font-sans text-sm leading-[1.55] text-ink; }
+  button { @apply h-[30px] cursor-pointer border border-faint bg-white px-3 text-ink hover:bg-soft; }
+}
+
+/* Content that is not built from components: HTML rendered in Rust (block bodies),
+   agent Markdown in the chat, and BlockNote's own markup. */
+@layer components {
+  .body p:first-child { @apply mt-0; }
+  .body table { @apply w-full border-collapse; }
+  .body th, .body td { @apply border border-line px-2.5 py-1.5 text-left align-top; }
+  .body th { @apply bg-soft; }
+  .body svg { @apply h-auto max-w-full; }
+  .body pre { @apply overflow-auto bg-panel p-2.5; }
+  .body mark { @apply border-b-2 border-faint bg-[#e6e6e6]; }
+  .rt-matrix td { @apply text-center; }
+  .rt-matrix td:first-child { @apply text-left; }
+  .rt-keyvalue table, .rt-keyvalue td, .rt-keyvalue th { @apply border-0 bg-transparent py-0.5 pr-4 pl-0; }
+  .rt-keyvalue thead { @apply hidden; }
+  .rt-keyvalue td:first-child { @apply w-[130px] text-muted; }
+  .render-error { @apply text-[13px] text-danger; }
+
+  .md > :first-child { @apply mt-0; }
+  .md > :last-child { @apply mb-0; }
+  .md p, .md ul, .md ol, .md pre, .md table, .md blockquote { @apply mb-2; }
+  .md ul, .md ol { @apply pl-5; }
+  .md code { @apply bg-soft px-1 font-mono text-xs; }
+  .md pre { @apply overflow-auto bg-panel p-2; }
+  .md pre code { @apply bg-transparent p-0; }
+  .md blockquote { @apply border-l-[3px] border-line pl-2.5 text-[#555]; }
+  .md table { @apply border-collapse text-[13px]; }
+  .md th, .md td { @apply border border-[#ddd] px-1.5 py-0.5; }
+
+  /* Set from drag events while an archeture block is dragged over another. */
+  .drop-before { box-shadow: 0 -3px 0 var(--color-ink); }
+}
+
+/* BlockNote inside a block: no outer padding, the app's text size, a short add strip.
+   Unlayered, because BlockNote's own stylesheet is unlayered and would win over a layer. */
+.bn-container { --bn-font-family: "Inter Variable", system-ui, sans-serif; }
+.bn-container .bn-editor { padding-inline: 0; background: transparent; }
+.bn-container .bn-editor .bn-inline-content { font-size: 14px; line-height: 1.55; }
+.bn-container .bn-trailing-block { height: 8px; min-height: 0; }

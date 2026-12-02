@@ -21,28 +21,42 @@ import {
 import { BlockNoteView } from '@blocknote/mantine';
 import { filterSuggestionItems } from '@blocknote/core/extensions';
 import { MessageSquare, PenLine, Sparkles } from 'lucide-react';
-import { S, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state.js';
+import type { Anchor, Block } from './types';
+import { S, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
 const SLASH_KEEP = new Set(['heading', 'heading_2', 'heading_3', 'heading_4', 'paragraph', 'bullet_list', 'numbered_list', 'check_list', 'code_block', 'table', 'quote', 'divider']);
 const ACTION_ICONS = { ask: Sparkles, comment: MessageSquare, rewrite: PenLine };
 
-function ActionButton({ editor, action }) {
-  const Components = useComponentsContext();
+type BlockNote = ReturnType<typeof useCreateBlockNote>;
+/** A toolbar action on the selected text. */
+interface Action {
+  id: keyof typeof ACTION_ICONS;
+  label: string;
+  run: (selected: string) => void;
+}
+interface Handle {
+  setMarkdown: (md: string) => void;
+  getMarkdown: () => string;
+  focus: () => void;
+}
+
+function ActionButton({ editor, action }: { editor: BlockNote; action: Action }) {
+  const Components = useComponentsContext()!; // always set inside BlockNoteView
   const Icon = ACTION_ICONS[action.id];
   return (
     <Components.FormattingToolbar.Button
       mainTooltip={action.label}
       label={action.label}
-      icon={Icon ? <Icon size={16} /> : null}
+      icon={<Icon size={16} />}
       onClick={() => action.run(editor.getSelectedText())}
     />
   );
 }
 
 /// Drag handle menu item that opens archeture's own block menu next to the handle.
-function BlockActionsItem({ onBlockMenu }) {
-  const Components = useComponentsContext();
+function BlockActionsItem({ onBlockMenu }: { onBlockMenu: (rect?: Anchor) => void }) {
+  const Components = useComponentsContext()!; // always set inside BlockNoteView
   return (
     <Components.Generic.Menu.Item
       className="bn-menu-item"
@@ -54,7 +68,7 @@ function BlockActionsItem({ onBlockMenu }) {
 }
 
 /// Formatting toolbar with only the styles Markdown keeps, then archeture's actions.
-function Toolbar({ editor, actions }) {
+function Toolbar({ editor, actions }: { editor: BlockNote; actions: Action[] }) {
   return (
     <FormattingToolbar>
       <BlockTypeSelect key="type" />
@@ -70,12 +84,20 @@ function Toolbar({ editor, actions }) {
   );
 }
 
-function Editor({ markdown, onChange, actions, onBlockMenu, onReady }) {
+interface EditorProps {
+  markdown: string;
+  onChange: (md: string) => void;
+  actions: Action[];
+  onBlockMenu: (rect?: Anchor) => void;
+  onReady: (handle: Handle) => void;
+}
+
+function Editor({ markdown, onChange, actions, onBlockMenu, onReady }: EditorProps) {
   const editor = useCreateBlockNote();
   // Markdown the editor last loaded or reported. Equal output means no user change.
-  const state = useMemo(() => ({ last: null, loading: false }), []);
+  const state = useMemo(() => ({ last: null as string | null, loading: false }), []);
 
-  const load = (md) => {
+  const load = (md: string) => {
     state.loading = true;
     editor.replaceBlocks(editor.document, editor.tryParseMarkdownToBlocks(md || ''));
     state.last = editor.blocksToMarkdownLossy();
@@ -88,7 +110,6 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady }) {
       setMarkdown: load,
       getMarkdown: () => editor.blocksToMarkdownLossy(),
       focus: () => editor.focus(),
-      editor,
     });
   }, []);
 
@@ -125,7 +146,7 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady }) {
       />
       <SuggestionMenuController
         triggerCharacter="/"
-        getItems={async (q) => filterSuggestionItems(getDefaultReactSlashMenuItems(editor).filter((i) => SLASH_KEEP.has(i.key)), q)}
+        getItems={async (q) => filterSuggestionItems(getDefaultReactSlashMenuItems(editor).filter((i) => SLASH_KEEP.has((i as unknown as { key: string }).key)), q)}
       />
     </BlockNoteView>
   );
@@ -133,12 +154,12 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady }) {
 
 /// One rich block. Registers its editor handle with the store; applies text from other
 /// writers in place, unless the user is typing in it, which raises a conflict instead.
-export function RichBlock({ block }) {
+export function RichBlock({ block }: { block: Block }) {
   const id = block.id;
 
   useEffect(() => () => {
     const r = rich.get(id);
-    if (r) clearTimeout(r.saveTimer);
+    if (r?.saveTimer) clearTimeout(r.saveTimer);
     rich.delete(id);
   }, [id]);
 
@@ -154,7 +175,7 @@ export function RichBlock({ block }) {
     }
   }, [block.rev]);
 
-  const actions = [
+  const actions: Action[] = [
     { id: 'ask', label: 'Ask agent', run: (q) => { setTextContext(id, q); openCompose(); } },
     { id: 'comment', label: 'Comment', run: (q) => showComposer(id, q ? textRange(id, q) : null) },
     { id: 'rewrite', label: 'Rewrite', run: (q) => { setTextContext(id, q); sendMessage(`Rewrite the selected text in block ${id}. Keep the meaning.`); } },
@@ -166,7 +187,7 @@ export function RichBlock({ block }) {
       onChange={(md) => scheduleRichSave(id, md)}
       actions={actions}
       // Next tick: the click that chose the item would otherwise close the menu at once.
-      onBlockMenu={(rect) => setTimeout(() => { selectBlock(id, false); openMenu({ kind: 'block', id, rect }); }, 0)}
+      onBlockMenu={(rect) => setTimeout(() => { selectBlock(id, false); openMenu({ kind: 'block', id, rect: rect ?? document.getElementById(id)!.getBoundingClientRect() }); }, 0)}
       onReady={(handle) => {
         rich.set(id, { ...handle, knownRev: block.rev, saveTimer: null });
         if (S.focusOnMount === id) { S.focusOnMount = null; handle.focus(); }

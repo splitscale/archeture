@@ -1,0 +1,264 @@
+// Outline and document column.
+import { useEffect, useRef } from 'react';
+import { ArrowUp, GripVertical, Plus } from 'lucide-react';
+import type { Block as BlockData, Section } from './types';
+import {
+  S, RICH_TYPES, block, call, editArea, finishEdit, openMenu, pushCtx, refreshThreads,
+  reload, resolveConflict, rich, selectBlock, startEdit, update,
+} from './state';
+import { RichBlock } from './RichEditor';
+
+function sectionStatus(s: Section): 'empty' | 'draft' | 'stale' | null {
+  if (!s.blocks.length) return null;
+  if (s.blocks.some((b) => b.status === 'stale')) return 'stale';
+  if (s.blocks.every((b) => b.status === 'empty')) return 'empty';
+  return 'draft';
+}
+
+const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+interface OutlineNode { s: Section; children: OutlineNode[] }
+
+const STATUS_COLOR = { empty: 'text-faint', stale: 'text-stale', draft: 'text-ink' } as const;
+
+/** Nested ordered list: "4.1" goes under "4". Numbers stay text, because "A" is not a CSS counter. */
+export function Outline() {
+  const tree: OutlineNode[] = [];
+  const stack: { depth: number; children: OutlineNode[] }[] = [{ depth: -1, children: tree }];
+  for (const s of S.D!.sections) {
+    if (!s.num) continue;
+    const depth = s.num.split('.').length - 1;
+    while (stack[stack.length - 1].depth >= depth) stack.pop();
+    const node = { s, children: [] };
+    stack[stack.length - 1].children.push(node);
+    stack.push({ depth, children: node.children });
+  }
+  const list = (nodes: OutlineNode[], nested: boolean) => (
+    <ol className={'m-0 list-none p-0' + (nested ? ' pl-4 text-[13px]' : '')}>
+      {nodes.map(({ s, children }) => {
+        const st = sectionStatus(s);
+        return (
+          <li key={s.id}>
+            <a href={'#sec-' + s.id} title={st ? `Status: ${st}` : undefined}
+              className={`block py-1 no-underline hover:underline ${st ? `st-${st} ${STATUS_COLOR[st]}` : 'text-ink'}`}
+              onClick={(e) => { e.preventDefault(); scrollTo('sec-' + s.id); }}>
+              {s.num} {s.title}
+            </a>
+            {children.length > 0 && list(children, true)}
+          </li>
+        );
+      })}
+    </ol>
+  );
+  return (
+    <nav id="outline" aria-label="Outline" className="sticky top-[58px] max-h-[calc(100vh-90px)] self-start overflow-auto p-6">
+      {list(tree, false)}
+    </nav>
+  );
+}
+
+/** "4.1 Context view" -> {vp, concerns}, from the §3 table. */
+function viewpoints(): Record<string, { vp: string; concerns: string }> {
+  const s3 = S.D!.sections.find((s) => s.num === '3');
+  const out: Record<string, { vp: string; concerns: string }> = {};
+  if (!s3) return out;
+  const rows = s3.blocks.map((b) => b.content).join('\n').split('\n')
+    .filter((l) => l.trim().startsWith('|') && !l.includes('---'))
+    .map((l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+  const head = (rows[0] || []).map((h) => h.toLowerCase());
+  const iv = head.findIndex((h) => h === 'view');
+  const ic = head.findIndex((h) => h.startsWith('concern'));
+  for (const r of rows.slice(1)) if (iv >= 0 && r[iv]) out[r[iv]] = { vp: r[0], concerns: ic >= 0 ? r[ic] : '' };
+  return out;
+}
+
+const Note = ({ children }: { children: React.ReactNode }) => <div className="viewpoint mb-1.5 text-[13px] text-muted">{children}</div>;
+
+export function Doc() {
+  const vps = viewpoints();
+  return (
+    <main className="min-w-0 px-10 pt-6 pb-20 pl-[60px]">
+      <article id="doc" className="relative max-w-[760px]">
+        <h1 className="mt-2 mb-4 border-b border-[#ddd] pb-3 text-[30px] font-bold">Software Architecture Document</h1>
+        {S.D!.sections.map((s) => {
+          const vp = vps[`${s.num} ${s.title}`];
+          const sub = s.num.includes('.');
+          return (
+            <div key={s.id}>
+              {s.num && (
+                <div className="sec-head mt-7 mb-1.5" id={'sec-' + s.id}>
+                  {sub ? <h3 className="m-0 text-[17px] font-semibold">{s.num} {s.title}</h3> : <h2 className="m-0 text-[21px] font-semibold">{s.num} {s.title}</h2>}
+                </div>
+              )}
+              {vp && <Note>Viewpoint: {vp.vp} · concerns framed: {vp.concerns}</Note>}
+              {s.num === '4' && <Note>One view for each viewpoint (IEEE 1016 design viewpoints)</Note>}
+              {s.num === '7' && <Note>Viewpoint: Security · method: STRIDE per element</Note>}
+              {s.blocks.map((b) => <Block key={b.id} b={b} />)}
+            </div>
+          );
+        })}
+      </article>
+    </main>
+  );
+}
+
+// A private data type, so drags from inside an editor (text, BlockNote blocks) never move archeture blocks.
+const DRAG = 'application/x-archeture-block';
+const HANDLE_BUTTON = 'flex h-[22px] w-[22px] items-center justify-center border-0 bg-transparent p-0 text-faint hover:bg-[#eee] hover:text-ink';
+
+function Block({ b }: { b: BlockData }) {
+  const isRich = RICH_TYPES.includes(b.render_as);
+  const selected = S.ctx.blocks.includes(b.id);
+  const conflict = S.conflicts[b.id];
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <div
+        ref={ref}
+        id={b.id}
+        className={'block group relative my-1 py-0.5' + (selected ? ' selected' : '')}
+        onContextMenu={(e) => { e.preventDefault(); selectBlock(b.id, false); openMenu({ kind: 'block', id: b.id, rect: { left: e.clientX, top: e.clientY, bottom: e.clientY } }); }}
+        onDragOver={(e) => { if (!e.dataTransfer.types.includes(DRAG)) return; e.preventDefault(); ref.current?.classList.add('drop-before'); }}
+        onDragLeave={() => ref.current?.classList.remove('drop-before')}
+        onDrop={async (e) => {
+          if (!e.dataTransfer.types.includes(DRAG)) return;
+          e.preventDefault();
+          ref.current?.classList.remove('drop-before');
+          const id = e.dataTransfer.getData(DRAG);
+          if (id && id !== b.id && block(id)) { await call('move_block', { id, section: b.section, before: b.id }); await reload(); }
+        }}
+      >
+        {!(isRich && rich.has(b.id)) && (
+          <div className={'handle absolute top-1 -left-[46px] flex gap-0.5 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
+            <button className={HANDLE_BUTTON} title="Insert a block below" aria-label="Insert a block below"
+              onClick={async () => { const id = await call<string>('insert_block', { after: b.id, renderAs: 'prose' }); await reload(); startEdit(id); }}>
+              <Plus size={16} className="icon" />
+            </button>
+            <button className={HANDLE_BUTTON + ' cursor-grab'} title="Select, drag, or open the block menu" aria-label="Block menu" draggable="true"
+              onDragStart={(e) => e.dataTransfer.setData(DRAG, b.id)}
+              onClick={(e) => { e.stopPropagation(); selectBlock(b.id, e.shiftKey); openMenu({ kind: 'block', id: b.id, rect: e.currentTarget.getBoundingClientRect() }); }}>
+              <GripVertical size={16} className="icon" />
+            </button>
+          </div>
+        )}
+        {isRich ? (
+          <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' outline-2 outline-offset-[3px] outline-ink' : '')}>
+            <RichBlock block={b} />
+          </div>
+        ) : S.editing === b.id ? (
+          <SourceEditor b={b} />
+        ) : (
+          <SourceBody b={b} selected={selected} />
+        )}
+        {conflict && <ConflictBar id={b.id} fresh={conflict.fresh} />}
+      </div>
+      {S.composer?.block === b.id && <Composer />}
+    </>
+  );
+}
+
+function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
+  const ring = selected ? ' outline-2 outline-offset-[3px] outline-ink' : '';
+  if (!b.html) {
+    return (
+      <div className={`body rt-${b.render_as} min-h-6 cursor-text italic text-[#aaa]` + ring} onClick={() => startEdit(b.id)}>
+        Empty. Click to write, or ask the agent.
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`body rt-${b.render_as} min-h-6 cursor-text overflow-x-auto` + ring}
+      // Rendered in Rust: comrak with raw HTML off, or merman SVG.
+      dangerouslySetInnerHTML={{ __html: b.html }}
+      onClick={(e) => { if (!window.getSelection()?.toString() && !(e.target as HTMLElement).closest('a')) startEdit(b.id); }}
+      onMouseUp={() => setTimeout(() => onRenderedSelection(b), 0)}
+    />
+  );
+}
+
+function onRenderedSelection(b: BlockData) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const q = sel.toString().trim();
+  if (!q || !sel.rangeCount || !document.getElementById(b.id)?.contains(sel.anchorNode)) return;
+  const start = b.content.indexOf(q); // UTF-16 offsets, as the backend expects
+  S.ctx.text = [{ block: b.id, start: start >= 0 ? start : null, end: start >= 0 ? start + q.length : null, quote: q }];
+  S.selbar = { rect: sel.getRangeAt(0).getBoundingClientRect() };
+  pushCtx();
+}
+
+function SourceEditor({ b }: { b: BlockData }) {
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const info = useRef<HTMLDivElement>(null);
+  const fit = () => { const t = ta.current!; t.style.height = 'auto'; t.style.height = Math.max(60, t.scrollHeight + 2) + 'px'; };
+  useEffect(() => {
+    const t = ta.current!;
+    editArea.current = t;
+    t.value = b.content;
+    fit();
+    t.focus();
+    return () => { if (editArea.current === t) editArea.current = null; };
+  }, []);
+  const onSel = () => {
+    const t = ta.current!;
+    const s = t.selectionStart, e = t.selectionEnd;
+    const before = t.value.slice(0, s);
+    const line = before.split('\n').length, col = s - before.lastIndexOf('\n');
+    info.current!.textContent = `caret · Ln ${line}, Col ${col}`;
+    S.ctx.caret = { block: b.id, line, col };
+    if (e > s) {
+      S.ctx.text = [{ block: b.id, start: s, end: e, quote: t.value.slice(s, e) }];
+      S.selbar = { rect: t.getBoundingClientRect() };
+    } else S.selbar = null;
+    pushCtx();
+  };
+  return (
+    <div className="edit-box">
+      <textarea ref={ta} aria-label={`Edit block ${b.id}`} spellCheck={b.render_as === 'prose'}
+        className="editor min-h-[60px] w-full resize-y border border-faint p-2 font-mono text-[13px] leading-normal"
+        onInput={fit} onKeyUp={onSel} onClick={onSel} onSelect={onSel}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') finishEdit(b.id, true);
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') ta.current!.blur();
+        }}
+        onBlur={() => setTimeout(() => { if (S.editing === b.id && document.activeElement !== ta.current) finishEdit(b.id); }, 150)} />
+      <div className="caret-info text-xs text-muted" ref={info} />
+      <div className="conflict text-xs text-danger">{S.editNote}</div>
+    </div>
+  );
+}
+
+function ConflictBar({ id, fresh }: { id: string; fresh: BlockData }) {
+  return (
+    <div className="rich-conflict mt-1.5 flex items-center gap-2 border border-danger px-2 py-1.5 text-[13px]" role="alert">
+      <span className="flex-1">{fresh.origin === 'user' ? 'This block' : 'The agent'} changed this block (rev {fresh.rev}) while you typed.</span>
+      <button onClick={() => resolveConflict(id, true)}>Keep my text</button>
+      <button onClick={() => resolveConflict(id, false)}>Use the new text</button>
+    </div>
+  );
+}
+
+function Composer() {
+  const input = useRef<HTMLInputElement>(null);
+  const { block: id, t } = S.composer!;
+  useEffect(() => input.current?.focus(), []);
+  const submit = async () => {
+    const text = input.current!.value.trim();
+    if (!text) return;
+    await call('add_comment', { block: id, quote: t ? t.quote : '', start: t ? t.start : null, end: t ? t.end : null, text });
+    S.composer = null;
+    update();
+    refreshThreads();
+  };
+  return (
+    <div className="composer my-1.5 flex max-w-[380px] items-center gap-1.5 border border-faint p-1.5">
+      <span className="inline-block h-[18px] w-[18px] rounded-full border border-faint" />
+      <input ref={input} placeholder="Add a comment…" aria-label="Add a comment" className="flex-1 border-0 outline-none"
+        onKeyDown={(e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') { S.composer = null; update(); } }} />
+      <button aria-label="Submit comment" title="Submit comment" onClick={submit} className="flex h-6 items-center px-2">
+        <ArrowUp size={16} className="icon" />
+      </button>
+    </div>
+  );
+}

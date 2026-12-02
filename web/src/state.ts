@@ -1,0 +1,311 @@
+// App state as one external store (React's useSyncExternalStore pattern) plus the actions that change it.
+// Components read S during render; actions mutate S and call update(), which re-renders subscribers.
+import { useSyncExternalStore } from 'react';
+import type { Anchor, Block, Chat, Chip, Context, LoadResult, Menu, RenderType, Section, TextRange, Thread } from './types';
+
+const tauri = () => window.__TAURI__;
+export const invoke = <T = unknown>(cmd: string, args: Record<string, unknown> = {}) => tauri().core.invoke<T>(cmd, args);
+export const listen = <T = unknown>(event: string, fn: (e: { payload: T }) => void) => tauri().event.listen<T>(event, fn);
+
+/** Imperative handle of a mounted rich (BlockNote) editor. */
+export interface RichHandle {
+  setMarkdown: (md: string) => void;
+  getMarkdown: () => string;
+  focus: () => void;
+  /** The rev the editor shows; a different block rev means someone else wrote. */
+  knownRev: number;
+  saveTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface State {
+  D: LoadResult | null;
+  ctx: Context;
+  chips: Chip[];
+  editing: string | null;
+  editNote: string;
+  needReload: boolean;
+  chats: Map<string, Chat>;
+  /** A chat id, 'new' for an unsent chat, or null. */
+  active: string | null;
+  minimized: boolean;
+  menu: Menu | null;
+  selbar: { rect: Anchor } | null;
+  composer: { block: string; t: TextRange | null } | null;
+  panel: { title: string; issues: string[] } | null;
+  toast: string | null;
+  conflicts: Record<string, { fresh: Block; mine: string }>;
+  focusOnMount: string | null;
+  version: number;
+}
+
+export const S: State = {
+  D: null,
+  ctx: { blocks: [], text: [], caret: null },
+  chips: [],
+  editing: null,
+  editNote: '',
+  needReload: false,
+  chats: new Map(),
+  active: null,
+  minimized: false,
+  menu: null,
+  selbar: null,
+  composer: null,
+  panel: null,
+  toast: null,
+  conflicts: {},
+  focusOnMount: null,
+  version: 0,
+};
+
+const listeners = new Set<() => void>();
+export function update() {
+  S.version++;
+  listeners.forEach((l) => l());
+}
+export function useStore() {
+  return useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => S.version);
+}
+
+export const LABEL: Record<RenderType, string> = {
+  prose: 'Prose', table: 'Table', diagram: 'Diagram', sequence: 'Sequence', code: 'Code', adr: 'ADR',
+  rows: 'Rows', cards: 'Cards', matrix: 'Matrix', deflist: 'Definition list', keyvalue: 'Key-value',
+};
+// Edited in place with BlockNote. The other types keep the Markdown or Mermaid source editor.
+export const RICH_TYPES: RenderType[] = ['prose', 'adr', 'rows', 'cards'];
+export const TEXT_TYPES: RenderType[] = ['prose', 'table', 'adr', 'rows', 'cards', 'matrix', 'deflist', 'keyvalue'];
+
+export const rich = new Map<string, RichHandle>();
+// The source editor's textarea, read when the edit finishes.
+export const editArea: { current: HTMLTextAreaElement | null } = { current: null };
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function toast(msg: string, ms = 4000) {
+  S.toast = msg;
+  update();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { S.toast = null; update(); }, ms);
+}
+export async function call<T = unknown>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  try { return await invoke<T>(cmd, args); } catch (e) { toast(String(e), 7000); throw e; }
+}
+
+// ---------- document ----------
+
+export const sectionOf = (id: string): Section | undefined => S.D?.sections.find((s) => s.id === id);
+export function block(id: string): Block | null {
+  for (const s of S.D?.sections || []) for (const b of s.blocks) if (b.id === id) return b;
+  return null;
+}
+export function setBlock(nb: Block) {
+  const s = sectionOf(nb.section);
+  const i = s ? s.blocks.findIndex((x) => x.id === nb.id) : -1;
+  if (s && i >= 0) s.blocks[i] = nb;
+}
+export function blockName(id: string): string {
+  const b = block(id);
+  const s = b && sectionOf(b.section);
+  if (!b || !s) return id;
+  if (!s.num) return s.title;
+  return `${s.num} ${(LABEL[b.render_as] || b.render_as).toLowerCase()}`;
+}
+
+export async function reload() {
+  if (S.editing) { S.needReload = true; return; }
+  const d = await call<LoadResult>('load');
+  S.D = d;
+  for (const c of d.chats || []) if (!S.chats.has(c.id)) S.chats.set(c.id, { title: c.title, running: c.running, events: null });
+  update();
+}
+let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+export function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(reload, 200); }
+
+/** Rich blocks are always editable: put the caret in the editor now, or when it mounts. */
+export function startEdit(id: string) {
+  const b = block(id);
+  if (!b) return;
+  if (RICH_TYPES.includes(b.render_as)) {
+    const r = rich.get(id);
+    if (r) r.focus();
+    else S.focusOnMount = id;
+    return;
+  }
+  if (S.editing === id) return;
+  if (S.editing) finishEdit(S.editing);
+  S.editing = id;
+  S.editNote = '';
+  update();
+}
+
+export async function finishEdit(id: string, cancel = false) {
+  if (S.editing !== id) return;
+  const b = block(id);
+  if (!b) return;
+  const value = editArea.current?.value ?? b.content;
+  if (!cancel && value !== b.content) {
+    try {
+      setBlock(await invoke<Block>('save_block', { id, rev: b.rev, content: value }));
+    } catch (e) {
+      // Someone else changed the block. Keep the user's text, take the new rev, and let the user decide.
+      const fresh = await invoke<Block>('get_block', { id }).catch(() => null);
+      if (fresh) setBlock(fresh);
+      S.editNote = String(e).startsWith('Rev mismatch')
+        ? `The agent changed this block (now rev ${fresh?.rev}). Your text stays here. Save again to replace the new content, or press Escape to keep it.`
+        : String(e);
+      update();
+      editArea.current?.focus();
+      return;
+    }
+  }
+  S.editing = null;
+  S.selbar = null;
+  update();
+  if (S.needReload) { S.needReload = false; reload(); }
+}
+
+// ---------- rich blocks ----------
+
+/** Saves about a second after the last keystroke, with the block's rev. */
+export function scheduleRichSave(id: string, md: string) {
+  const r = rich.get(id);
+  if (!r) return;
+  if (r.saveTimer) clearTimeout(r.saveTimer);
+  r.saveTimer = setTimeout(() => saveRich(id, md), 900);
+}
+
+async function saveRich(id: string, md: string, force = false) {
+  const b = block(id);
+  const r = rich.get(id);
+  if (!b || !r || (S.conflicts[id] && !force)) return;
+  try {
+    const nb = await invoke<Block>('save_block', { id, rev: b.rev, content: md });
+    r.knownRev = nb.rev; // our own write: the editor already shows it
+    setBlock(nb);
+    update();
+  } catch (e) {
+    if (!String(e).startsWith('Rev mismatch')) { toast(String(e), 7000); return; }
+    const fresh = await invoke<Block>('get_block', { id }).catch(() => null);
+    if (fresh) { S.conflicts[id] = { fresh, mine: md }; update(); }
+  }
+}
+
+/** Conflict bar choices. Nothing is lost until the user picks. */
+export function resolveConflict(id: string, keepMine: boolean) {
+  const c = S.conflicts[id];
+  const r = rich.get(id);
+  if (!c || !r) return;
+  delete S.conflicts[id];
+  r.knownRev = c.fresh.rev;
+  setBlock(c.fresh);
+  if (keepMine) saveRich(id, c.mine ?? r.getMarkdown(), true);
+  else r.setMarkdown(c.fresh.content);
+  update();
+}
+
+// ---------- selection ----------
+
+export function textRange(id: string, quote: string): TextRange {
+  const start = (block(id)?.content || '').indexOf(quote); // UTF-16 offsets, as the backend expects
+  return { block: id, start: start >= 0 ? start : null, end: start >= 0 ? start + quote.length : null, quote };
+}
+
+let ctxTimer: ReturnType<typeof setTimeout> | undefined;
+export function pushCtx() {
+  S.chips = ctxChips();
+  update();
+  clearTimeout(ctxTimer);
+  ctxTimer = setTimeout(() => invoke('set_context', { ctx: S.ctx }).catch(() => {}), 200);
+}
+
+export function selectBlock(id: string, add: boolean) {
+  const b = S.ctx.blocks;
+  S.ctx.blocks = add ? [...new Set([...b, id])] : (b.length === 1 && b[0] === id ? [] : [id]);
+  pushCtx();
+}
+
+export function setTextContext(id: string, quote: string) {
+  S.ctx.text = quote ? [textRange(id, quote)] : [];
+  if (!quote && !S.ctx.blocks.includes(id)) S.ctx.blocks = [id];
+  pushCtx();
+}
+
+export function clearSelection() {
+  S.ctx.blocks = [];
+  S.ctx.text = [];
+  S.selbar = null;
+  pushCtx();
+}
+
+function ctxChips(): Chip[] {
+  const num = (id: string) => sectionOf(block(id)?.section || '')?.num ?? '';
+  const out: Chip[] = [];
+  for (const b of S.ctx.blocks) out.push({ type: 'block', key: 'b' + b, label: `▣ ${blockName(b)}` });
+  for (const t of S.ctx.text) {
+    const q = t.quote.length > 24 ? t.quote.slice(0, 24) + '…' : t.quote;
+    out.push({ type: 'text', key: 't' + t.block + t.start, label: `❝ "${q}" · ${num(t.block)}`, t });
+  }
+  const c = S.ctx.caret;
+  if (c) out.push({ type: 'caret', key: 'c', label: `| caret · ${num(c.block)} · Ln ${c.line}, Col ${c.col}` });
+  return out;
+}
+
+function chipsCtx(): Context {
+  return {
+    blocks: S.chips.filter((c) => c.type === 'block').map((c) => c.key.slice(1)),
+    text: S.chips.flatMap((c) => (c.type === 'text' && c.t ? [c.t] : [])),
+    caret: S.chips.some((c) => c.type === 'caret') ? S.ctx.caret : null,
+  };
+}
+
+// ---------- menus, comments, chat ----------
+
+export function openMenu(menu: Menu | null) { S.menu = menu; update(); }
+export function closeMenus() { if (S.menu) { S.menu = null; update(); } }
+
+export function showComposer(block: string, t: TextRange | null) { S.composer = { block, t }; update(); }
+
+export async function refreshThreads() {
+  const threads = await call<Thread[]>('list_threads');
+  if (S.D) S.D.threads = threads;
+  update();
+}
+
+export function openCompose() {
+  S.active = 'new';
+  S.minimized = false;
+  S.chips = ctxChips();
+  update();
+  setTimeout(() => document.getElementById('chat-text')?.focus(), 0);
+}
+
+export function trackNewChat(id: string, title: string) {
+  if (!S.chats.has(id)) S.chats.set(id, { title, running: true, events: [] });
+  S.active = id;
+  S.minimized = false;
+  update();
+}
+
+export async function sendMessage(text: string) {
+  if (!text.trim()) return;
+  const ctx = chipsCtx();
+  const current = S.active && S.active !== 'new' ? S.chats.get(S.active) : undefined;
+  if (current && S.active) {
+    await call('chat_send', { chat: S.active, message: text, ctx });
+    current.running = true;
+  } else {
+    const title = text.trim().slice(0, 40);
+    const id = await call<string>('chat_start', { title, message: text, ctx });
+    const existing = S.chats.get(id);
+    if (existing) existing.title = title;
+    else S.chats.set(id, { title, running: true, events: [] });
+    S.active = id;
+  }
+  S.minimized = false;
+  update();
+}
+
+export async function closeChat(id: string | null) {
+  if (id && id !== 'new') { await call('chat_close', { chat: id }); S.chats.delete(id); }
+  if (S.active === id) S.active = null;
+  update();
+}
