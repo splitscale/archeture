@@ -732,14 +732,38 @@ impl Doc {
     }
 }
 
-/// The value of a row in a key-value table, or nothing.
+/// The text under the heading `key`, up to the next heading of its level, or the value of the row `key`
+/// in a key-value table. A long field of a test case is a heading: a table cell cannot hold a list.
 pub fn field(md: &str, key: &str) -> String {
+    if let Some(text) = under_heading(md, key) {
+        return text;
+    }
     let v = md.lines().find_map(|l| key_value(l, key)).unwrap_or("").replace("\\|", "|");
     // A value that is code as a whole, for example an ID.
     match v.strip_prefix('`').and_then(|x| x.strip_suffix('`')) {
         Some(x) if !x.contains('`') => x.to_string(),
         _ => v,
     }
+}
+
+fn under_heading(md: &str, key: &str) -> Option<String> {
+    let mut found: Option<(usize, Vec<&str>)> = None;
+    let mut fence = false;
+    for l in md.lines() {
+        if l.trim_start().starts_with("```") {
+            fence = !fence;
+        }
+        let level = l.chars().take_while(|c| *c == '#').count();
+        let title = l[level..].trim();
+        let heading = !fence && (1..=6).contains(&level) && l[level..].starts_with(' ');
+        match &mut found {
+            Some((own, _)) if heading && level <= *own => break,
+            Some((_, text)) => text.push(l),
+            None if heading && title == key => found = Some((level, vec![])),
+            None => {}
+        }
+    }
+    found.map(|(_, text)| text.join("\n").trim().to_string())
 }
 
 /// Words of a Markdown text: letters, digits and hyphens.
@@ -977,6 +1001,12 @@ mod tests {
             v.iter().filter(|i| i.block.is_some() && !i.ignored).map(|i| i.key.split(':').nth(1).unwrap().to_string()).collect()
         };
         assert_eq!(keys(&t), ["expected", "location", "case-COND-002", "procedure-TC-009"]);
+        let case = t.block(&first(&t, "5")).unwrap().content;
+        let rich = format!("{}\n#### Inputs\n\n```sh\n# Expected result\nls\n```\n\n#### Expected result\n\n1. It lists.\n2. It ends.\n\n#### Notes\n\nx\n", case.replace("| Expected result |  |\n", ""));
+        assert_eq!(field(&rich, "Expected result"), "1. It lists.\n2. It ends.");
+        assert!(field(&rich, "Inputs").ends_with("ls\n```"));
+        assert_eq!(field(&rich, "ID"), "TC-001");
+        assert_eq!(field("#### Expected result\n\n#### Notes\n\nx", "Expected result"), "");
         t.ignore(&format!("{}:expected", first(&t, "5")), true).unwrap();
         assert_eq!(keys(&t), ["location", "case-COND-002", "procedure-TC-009"]);
         assert!(t.export_md().is_ok());

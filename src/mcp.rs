@@ -134,8 +134,8 @@ fn tools(kind: &str) -> Value {
         ),
         tool(
             "add_test_case",
-            "Adds a test case as a new block in Section 5. It gets the next ID.",
-            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": s("string", "High | Medium | Low"), "traces_to": s("string", "The code location in inline code, and links to sections"), "preconditions": s("string", ""), "inputs": s("string", "Exact values"), "expected": s("string", "The result that another person can check")}),
+            "Adds a test case as a new block in Section 5. It gets the next ID. Preconditions, inputs and expected are Markdown: use a numbered list for steps in order, a list for parallel items, and a code block for commands or data. Start headings in them at level 5.",
+            json!({"objective": s("string", "The test condition from Section 4 that the case checks, with its ID"), "priority": s("string", "High | Medium | Low"), "traces_to": s("string", "The code location in inline code, and links to sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
             &["objective", "priority", "traces_to", "preconditions", "inputs", "expected"]
         ),
         tool(
@@ -539,11 +539,12 @@ impl Server {
                     row("Objective", str_("objective")?),
                     row("Priority", str_("priority")?),
                     row("Traces to", str_("traces_to")?),
-                    row("Preconditions", str_("preconditions")?),
-                    row("Inputs", str_("inputs")?),
-                    row("Expected result", str_("expected")?),
                     row("Status", "Not run"),
                 ]);
+                let mut md = md;
+                for (title, key) in [("Preconditions", "preconditions"), ("Inputs", "inputs"), ("Expected result", "expected")] {
+                    md += &format!("\n#### {title}\n\n{}\n", str_(key)?.trim());
+                }
                 // The outline starts Section 5 with one empty case.
                 match blocks.iter().find(|b| b.content.trim().is_empty()) {
                     Some(b) => done(doc.write(&b.id, Some(b.rev), "agent", |b| {
