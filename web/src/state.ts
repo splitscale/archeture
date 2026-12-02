@@ -125,13 +125,23 @@ darkQuery.addEventListener('change', () => { applyTheme(); update(); });
 
 // ---------- tables ----------
 
-// Tables wider than the document overflow it. A table can wrap to fit instead: a view setting of this
-// browser, kept by project and block.
-const fitKey = (id: string) => `archeture-fit:${S.D?.path}:${id}`;
-export const tableFits = (id: string) => localStorage.getItem(fitKey(id)) !== null;
+// Tables wider than the document overflow it, or wrap to fit: a setting of the document, which a table can
+// differ from. View settings of this browser, kept by project (and block).
+const fitKey = (id = '') => `archeture-fit:${S.D?.path}:${id}`;
+export const docTablesFit = () => localStorage.getItem(fitKey()) === '1';
+export function tableFits(id: string): boolean {
+  const own = localStorage.getItem(fitKey(id));
+  return own === null ? docTablesFit() : own === '1';
+}
 export function setTableFit(id: string, fit: boolean) {
-  if (fit) localStorage.setItem(fitKey(id), '1');
-  else localStorage.removeItem(fitKey(id));
+  if (fit === docTablesFit()) localStorage.removeItem(fitKey(id));
+  else localStorage.setItem(fitKey(id), fit ? '1' : '0');
+  update();
+}
+/** For the whole document: tables with a setting of their own follow it again. */
+export function setDocTablesFit(fit: boolean) {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(fitKey())) localStorage.removeItem(k);
+  if (fit) localStorage.setItem(fitKey(), '1');
   update();
 }
 

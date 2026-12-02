@@ -6,14 +6,14 @@ import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
   nextInQueue, setLive,
   openCompose, openMenu, openProject, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
-  setTableFit, setTheme, showComposer, tableFits, startEdit, themeSetting, toast, update, useStore, type Theme,
+  docTablesFit, setDocTablesFit, setTableFit, setTheme, showComposer, tableFits, startEdit, themeSetting, toast, update, useStore, type Theme,
 } from './state';
 import { clearHistory, deleteBlocks, duplicateBlock, highlight, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
 import { mod, type Shortcut } from './shortcuts';
 import { Keys, ShortcutsDialog } from './Keys';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent,
   DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -191,6 +191,15 @@ function Header() {
               <DropdownMenuRadioItem value="system" closeOnClick>Same as system</DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
+          {!none && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Document</DropdownMenuLabel>
+                <DropdownMenuCheckboxItem checked={docTablesFit()} onCheckedChange={setDocTablesFit}>Wrap all tables to fit</DropdownMenuCheckboxItem>
+              </DropdownMenuGroup>
+            </>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={openFolder}>Open folder…<Shortcuts id="open" /></DropdownMenuItem>

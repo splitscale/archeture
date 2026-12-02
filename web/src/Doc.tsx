@@ -190,7 +190,32 @@ export function Doc() {
 // A private data type, so drags from inside an editor (text, BlockNote blocks) never move archeture blocks.
 const DRAG = 'application/x-archeture-block';
 
+/** Which columns of a fitted table may break inside a word: those with a word too long for a narrow column,
+    such as a path. If that is not enough, all of them. Returned as CSS, because the editor owns the cells. */
+function useFitCss(b: BlockData, fit: boolean): string {
+  const [css, setCss] = useState('');
+  useEffect(() => {
+    if (!fit) { setCss(''); return; }
+    const t = setTimeout(() => {
+      const wrap = document.querySelector<HTMLElement>(`#${b.id} .tableWrapper`);
+      if (!wrap) return;
+      const long = new Set<number>();
+      for (const tr of wrap.querySelectorAll('tr')) {
+        [...tr.children].forEach((c, i) => { if ((c.textContent ?? '').split(/\s+/).some((w) => w.length > 18)) long.add(i + 1); });
+      }
+      const rule = (sel: string) => `#${b.id} .bn-editor ${sel} { overflow-wrap: anywhere; }`;
+      const some = [...long].map((n) => rule(`tr > :nth-child(${n})`)).join('\n');
+      setCss(some);
+      setTimeout(() => { if (wrap.scrollWidth > wrap.clientWidth + 1) setCss(rule(':is(td, th)')); }, 60);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [fit, b.rev, rich.has(b.id)]);
+  return css;
+}
+
 function Block({ b }: { b: BlockData }) {
+  const fit = ['table', 'matrix', 'keyvalue'].includes(b.render_as) && tableFits(b.id);
+  const fitCss = useFitCss(b, fit);
   const isRich = RICH_TYPES.includes(b.render_as);
   const selected = S.ctx.blocks.includes(b.id);
   const conflict = S.conflicts[b.id];
@@ -222,7 +247,8 @@ function Block({ b }: { b: BlockData }) {
           </div>
         )}
         {isRich ? (
-          <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (tableFits(b.id) ? ' table-fit' : '') + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '')}>
+          <div className={`body rich rt-${b.render_as} min-h-6 overflow-visible` + (fit ? ' table-fit' : '') + (rich.has(b.id) ? ' rich-mounted' : '') + (selected ? ' rounded-lg outline-2 outline-offset-4 outline-ink' : '')}>
+            {fitCss && <style>{fitCss}</style>}
             <RichBlock block={b} />
           </div>
         ) : b.render_as === 'code' ? (
