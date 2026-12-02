@@ -1,6 +1,6 @@
 // Comment threads, each placed beside its block.
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Check, Ellipsis } from 'lucide-react';
+import { Check, Sparkles } from 'lucide-react';
 import type { Message, Thread as ThreadData } from './types';
 import { S, block, blockName, call, refreshThreads, sectionOf, trackNewChat } from './state';
 
@@ -139,7 +139,7 @@ function Thread({ t }: { t: ThreadData }) {
           </button>
           <button aria-label="Ask agent" title="Ask agent to answer" className={ICON_BUTTON}
             onClick={async (e) => { e.stopPropagation(); const id = await call<string>('ask_agent_comment', { thread: t.id }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); }}>
-            <Ellipsis size={16} className="icon" />
+            <Sparkles size={16} className="icon" />
           </button>
         </div>
       </div>

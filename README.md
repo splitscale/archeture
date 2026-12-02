@@ -41,7 +41,7 @@ make build
 | Blocks | Click a table, diagram, code, matrix, key-value or definition-list block to edit its Markdown or Mermaid source. Click outside the block to save. Press Escape to cancel. Hover to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
-| Comments | The text that a thread quotes is highlighted, and the thread stays level with that row. A thread without a quote stays level with its block. Point to a thread to mark its text more strongly. Use ✓ to resolve. Use ⋯ to ask the agent to answer. |
+| Comments | The text that a thread quotes is highlighted, and the thread stays level with that row. A thread without a quote stays level with its block. Point to a thread to mark its text more strongly. Use ✓ to resolve. Use the sparkles icon, the same one as **Ask agent** in the toolbar, to ask the agent to answer. |
 | Agent chat | A floating window that shows the transcript and the tool calls. Agent replies show as formatted Markdown. Context chips show the selection that goes with the next message. Click × on a chip to remove it. |
 | Tab bar | One tab for each open chat. Minimize keeps the run going. × stops the run and closes the chat. |
 
