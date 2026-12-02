@@ -147,7 +147,7 @@ const Note = ({ children }: { children: React.ReactNode }) => <div className="vi
 export function Doc() {
   const vps = viewpoints();
   return (
-    <main className="w-full max-w-[860px] min-w-0 px-10 pt-6 pb-20 pl-[60px]">
+    <main className="w-full max-w-[860px] min-w-0 px-10 pt-6 pb-20 pl-20">
       <article id="doc" className="relative max-w-[760px]">
         <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold">Software Architecture Document</h1>
         {S.D!.sections.map((s) => {
@@ -198,7 +198,7 @@ function Block({ b }: { b: BlockData }) {
         }}
       >
         {!(isRich && rich.has(b.id)) && (
-          <div className={'handle absolute top-1 -left-[46px] flex gap-0.5 transition-opacity duration-200 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
+          <div className={'handle absolute top-1 left-[-46px] flex gap-0.5 transition-opacity duration-200 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
             <IconButton icon={Plus} alt="Insert a block below" className="h-[22px] w-[22px] rounded-md"
               onClick={async () => { const id = await call<string>('insert_block', { after: b.id, render_as: 'prose' }); await reload(); startEdit(id); }} />
             <IconButton icon={GripVertical} alt="Block menu: select, drag, or open" className="h-[22px] w-[22px] cursor-grab rounded-md" draggable
@@ -286,7 +286,7 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
   };
   return (
     <div role="toolbar" aria-label="Diagram actions"
-      className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-xl border border-line bg-page p-1 shadow-soft transition-opacity duration-200 ease-[var(--ease-soft)] '
+      className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-xl border border-line bg-page p-1 shadow-soft transition-opacity duration-200 ease-soft '
         + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
       <IconButton icon={ZoomOut} alt="Zoom out (Ctrl + wheel)" onClick={() => step(-1)} />
       <button className="zoom-level flex h-7 min-w-11 items-center justify-center rounded-md border-0 bg-transparent px-1 font-mono text-xs text-muted hover:bg-soft hover:text-ink" title="Fit" aria-label="Zoom to fit" onClick={() => setZoom(null)}>
@@ -429,7 +429,7 @@ function SourceEditor({ b }: { b: BlockData }) {
   return (
     <div className="edit-box">
       <textarea ref={ta} aria-label={`Edit block ${b.id}`} spellCheck={b.render_as === 'prose'}
-        className="editor min-h-[60px] w-full resize-y rounded-lg border border-line p-2.5 font-mono text-[13px] leading-normal"
+        className="editor min-h-20 w-full resize-y rounded-lg border border-line p-2.5 font-mono text-[13px] leading-normal"
         onInput={fit} onKeyUp={onSel} onClick={onSel} onSelect={onSel}
         onKeyDown={(e) => {
           if (e.key === 'Escape') finishEdit(b.id, true);
@@ -466,7 +466,7 @@ function Composer() {
   };
   return (
     <div className="composer my-1.5 flex max-w-[380px] items-center gap-1.5 rounded-xl border border-line p-1.5 pl-2.5 shadow-soft animate-rise">
-      <span className="inline-block h-[18px] w-[18px] rounded-full border border-faint" />
+      <span className="inline-block h-6 w-6 rounded-full border border-faint" />
       <input ref={input} placeholder="Add a comment…" aria-label="Add a comment" className="flex-1 border-0 outline-none"
         onKeyDown={(e) => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') { S.composer = null; update(); } }} />
       <IconButton icon={ArrowUp} alt="Submit comment" onClick={submit} />

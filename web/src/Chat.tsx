@@ -150,7 +150,7 @@ export function Chat() {
           }
           if (item.kind === 'text') {
             return (
-              <div key={i} className="m-agent break-words">
+              <div key={i} className="m-agent wrap-break-word">
                 <div className="text-muted">Agent</div>
                 {item.ev.html
                   // Rendered in Rust by comrak with raw HTML off.
@@ -218,7 +218,7 @@ function CaretInfo() {
 
 export function Tabs() {
   return (
-    <nav id="tabs" aria-label="Agent conversations" className="tabs fixed right-0 bottom-0 left-0 z-[41] flex h-8 items-stretch justify-end gap-1 border-t border-line bg-panel px-1 py-1 text-[13px]">
+    <nav id="tabs" aria-label="Agent conversations" className="tabs fixed right-0 bottom-0 left-0 z-41 flex h-8 items-stretch justify-end gap-1 border-t border-line bg-panel px-1 py-1 text-[13px]">
       <CaretInfo />
       {[...S.chats.entries()].map(([id, c]) => {
         const active = id === S.active && !S.minimized;

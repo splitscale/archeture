@@ -108,7 +108,7 @@ export function Comments() {
   }, []);
 
   return (
-    <aside ref={aside} id="comments" aria-label="Comments" className={'comments relative shrink-0' + (open.length ? ' w-[300px] pt-6 pr-6' : ' w-0 overflow-hidden p-0')}>
+    <aside ref={aside} id="comments" aria-label="Comments" className={'comments relative shrink-0' + (open.length ? ' w-100 pt-6 pr-6' : ' w-0 overflow-hidden p-0')}>
       {open.map((t) => <Thread key={t.id} t={t} />)}
     </aside>
   );
@@ -131,7 +131,7 @@ function Thread({ t }: { t: ThreadData }) {
       }}>
       <div className="px-2.5 pt-2 pb-1">
         <div className="flex items-center gap-1.5">
-          <span className="inline-block h-[18px] w-[18px] rounded-full border border-faint" />
+          <span className="inline-block h-6 w-6 rounded-full border border-faint" />
           <b>{who(first)}</b><span className="text-muted">{ago(first.at)}</span><div className="flex-1" />
           <IconButton icon={Check} alt="Resolve" className="h-6 w-6 rounded-lg"
             onClick={async (e) => { e.stopPropagation(); await call('resolve_comment', { thread: t.id }); refreshThreads(); }} />

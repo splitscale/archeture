@@ -166,7 +166,7 @@ function Header() {
         </>
       )}
       <div className="relative">
-        <IconButton id="settings" icon={Settings} alt="Settings" variant="outline" className="h-[30px] w-[30px] rounded-full"
+        <IconButton id="settings" icon={Settings} alt="Settings" variant="outline" className="h-10 w-10 rounded-full"
           onClick={(e) => { e.stopPropagation(); openMenu(S.menu?.kind === 'settings' ? null : { kind: 'settings' }); }} />
         {S.menu?.kind === 'settings' && (
           <div id="settings-menu" role="menu" className={MENU + ' top-[34px] right-0 min-w-[200px]'}>
@@ -212,7 +212,7 @@ function Start() {
     }
   };
   return (
-    <section id="start" className="mx-auto my-[120px] max-w-[560px]">
+    <section id="start" className="mx-auto my-40 max-w-[560px]">
       <h1 className="mb-2 text-[30px] font-bold">archeture</h1>
       <p>Choose the project folder that you want to document. If the folder has no document yet, archeture indexes the code and creates <code className="bg-soft px-1 font-mono text-[13px]">.archeture/</code> in it.</p>
       <div className="mt-4 flex items-center gap-3">
@@ -322,7 +322,7 @@ export function App() {
   return (
     <>
       <Header />
-      <div id="layout" className="grid grid-cols-[240px_minmax(0,1fr)] pb-[60px]">
+      <div id="layout" className="grid grid-cols-[240px_minmax(0,1fr)] pb-20">
         <Outline />
         {/* The document and its comments, as one group centered in the space right of the outline. */}
         <div className="flex min-w-0 justify-center">
