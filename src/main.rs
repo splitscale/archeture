@@ -1,6 +1,7 @@
 mod agent;
 mod app;
 mod doc;
+mod files;
 mod graph;
 mod local;
 mod mcp;

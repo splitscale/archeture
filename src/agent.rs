@@ -120,14 +120,28 @@ pub fn command(agent: &str, project: &Path, prompt: &str, resume: Option<&str>) 
 
 /// The message plus the user's selection.
 pub fn prompt(message: &str, ctx: &Value) -> String {
-    let empty = ctx["blocks"].as_array().is_none_or(Vec::is_empty)
-        && ctx["text"].as_array().is_none_or(Vec::is_empty)
-        && ctx["caret"].is_null();
-    if empty {
-        message.to_string()
-    } else {
-        format!("{message}\n\nSelection (also from get_context):\n{ctx}")
+    let mut out = message.to_string();
+    let files: Vec<&str> = ctx["files"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    if !files.is_empty() {
+        out.push_str(&format!(
+            "\n\nFiles the user mentioned with @ (read them with read_file): {}",
+            files.join(", ")
+        ));
     }
+    let selection = !ctx["blocks"].as_array().is_none_or(Vec::is_empty)
+        || !ctx["text"].as_array().is_none_or(Vec::is_empty)
+        || !ctx["caret"].is_null();
+    if selection {
+        let mut sel = ctx.clone();
+        if let Some(o) = sel.as_object_mut() {
+            o.remove("files");
+        }
+        out.push_str(&format!("\n\nSelection (also from get_context):\n{sel}"));
+    }
+    out
 }
 
 fn short_tool(name: &str) -> String {
@@ -250,6 +264,14 @@ pub fn stop(h: &Handle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prompt_lists_mentioned_files() {
+        let p = prompt("Explain", &serde_json::json!({"blocks": [], "text": [], "caret": null, "files": ["src/a.rs"]}));
+        assert!(p.contains("read_file): src/a.rs"));
+        assert!(!p.contains("Selection"));
+        assert_eq!(prompt("Hi", &serde_json::json!({"blocks": [], "text": [], "caret": null})), "Hi");
+    }
 
     #[test]
     fn claude_stream_maps_to_events() {

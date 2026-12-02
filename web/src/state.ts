@@ -378,9 +378,12 @@ export function trackNewChat(id: string, title: string) {
   update();
 }
 
+/** Paths mentioned with @ in a chat message. */
+export const mentions = (text: string) => [...new Set([...text.matchAll(/(?:^|\s)@([^\s@]+)/g)].map((m) => m[1]))];
+
 export async function sendMessage(text: string) {
   if (!text.trim()) return;
-  const ctx = chipsCtx();
+  const ctx = { ...chipsCtx(), files: mentions(text) };
   const current = S.active && S.active !== 'new' ? S.chats.get(S.active) : undefined;
   if (current && S.active) {
     await call('chat_send', { chat: S.active, message: text, ctx });

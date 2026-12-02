@@ -75,6 +75,8 @@ export interface Context {
   blocks: string[];
   text: TextRange[];
   caret: Caret | null;
+  /** Project files mentioned with @ in the message. */
+  files?: string[];
 }
 
 /** One event of an agent run, as the backend streams it. */

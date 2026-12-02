@@ -214,6 +214,11 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
                 .map_err(e)
         }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
+        "list_files" => {
+            let doc = app.doc()?;
+            let files = crate::files::list(doc.project_root());
+            Ok(json!(crate::files::complete(&files, a["query"].as_str().unwrap_or(""), 50)))
+        }
         "recent_projects" => Ok(json!(
             crate::local::recent()
                 .iter()

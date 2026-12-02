@@ -47,6 +47,12 @@ fn tools() -> Value {
             &["question"]
         ),
         tool(
+            "read_file",
+            "Reads a source file of the project, with line numbers. For files that the user mentions with @, or when the graph is not enough. Paths are relative to the project root.",
+            json!({"path": s("string", "Path from the project root, for example src/main.rs"), "start_line": s("integer", "First line, from 1. Default 1"), "end_line": s("integer", "Last line. Default: the end, at most 2000 lines")}),
+            &["path"]
+        ),
+        tool(
             "get_node",
             "Symbol details: file, line, callers, callees, defines, uses.",
             json!({"id": s("string", "Node ID from query_graph")}),
@@ -297,6 +303,12 @@ impl Server {
                 a["budget"].as_u64().unwrap_or(2000) as usize,
             ),
             "get_node" => serde_json::to_string_pretty(&self.graph.node_detail(str_("id")?)?)?,
+            "read_file" => crate::files::read(
+                doc.project_root(),
+                str_("path")?,
+                a["start_line"].as_u64().map(|n| n as usize),
+                a["end_line"].as_u64().map(|n| n as usize),
+            )?,
             "generate_diagram" | "generate_table" => {
                 let b = generate(
                     &doc,

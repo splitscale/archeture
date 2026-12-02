@@ -43,7 +43,7 @@ make build
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
 | Comments | The text that a thread quotes is highlighted, and the thread stays level with that row. A thread without a quote stays level with its block. Point to a thread to mark its text more strongly. Use ✓ to resolve. Use the sparkles icon, the same one as **Ask agent** in the toolbar, to ask the agent to answer. |
-| Agent chat | A floating window that shows the transcript and the tool calls. Agent replies show as formatted Markdown. Context chips show the selection and the caret position that go with the next message. The caret chip follows the caret as you move it. Click × on a chip to remove it. |
+| Agent chat | A floating window that shows the transcript and the tool calls. Agent replies show as formatted Markdown. Context chips show the selection and the caret position that go with the next message. The caret chip follows the caret as you move it. Type `@` to mention a project file: the list starts at the project root, a folder opens its contents, and other text searches all paths. The agent reads mentioned files with `read_file`. Click × on a chip to remove it. |
 | Footer | At the left: the block that has the caret, and the caret's line and column. In a rich block, the line is the paragraph or list item. At the right: one tab for each open chat. Minimize keeps the run going. × stops the run and closes the chat. |
 
 If the agent changes a block while you edit it, your text stays in the editor. archeture does not replace the agent's change until you save again.
@@ -138,6 +138,7 @@ Each write goes to a temp file first. Then archeture renames the temp file over 
 | --- | --- |
 | Read | `get_outline`, `get_block`, `get_context`, `get_comments` |
 | Graph | `query_graph`, `get_node` |
+| Source | `read_file`: a project file with line numbers, for files that the user mentions with @. It refuses paths outside the project. |
 | Generate | `generate_diagram` (component, dependency, class, sequence, dfd), `generate_table` (module, interfaces, stride, assets, traceability) |
 | Write | `create_section`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr`, `set_render_type`, `add_code_ref`, `reply_comment` |
 | Check | `validate` |

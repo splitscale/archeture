@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, CircleDot, CircleX, Maximize2, Minimize2, Minus, X } from 'lucide-react';
 import type { Chat as ChatData, ChatEvent } from './types';
-import { S, blockName, call, closeChat, openCompose, sendMessage, update, useCaret } from './state';
+import { S, blockName, call, closeChat, invoke, openCompose, sendMessage, update, useCaret } from './state';
 
 const SKIP_ARGS = ['markdown', 'mermaid', 'rows', 'src', 'context', 'decision', 'rationale', 'consequences'];
 
@@ -43,10 +43,62 @@ function transcript(events: ChatEvent[]): Item[] {
 
 const HEAD_BUTTON = 'flex h-6 items-center border-0 px-1.5';
 
+/** The @ mention being typed before the caret: where it starts and the text after @. */
+function mentionAt(t: HTMLTextAreaElement): { start: number; query: string } | null {
+  const before = t.value.slice(0, t.selectionStart);
+  const m = before.match(/(^|\s)@([^\s@]*)$/);
+  return m ? { start: before.length - m[2].length - 1, query: m[2] } : null;
+}
+
+interface Mention { start: number; query: string; items: string[]; index: number }
+
+/** @ mentions: a list of project files under the message box, from the project root down. */
+function useMentions(text: React.RefObject<HTMLTextAreaElement | null>) {
+  const [m, setM] = useState<Mention | null>(null);
+  const seq = useRef(0);
+  const refresh = () => {
+    const t = text.current;
+    const at = t && mentionAt(t);
+    if (!at) { setM(null); return; }
+    const n = ++seq.current;
+    invoke<string[]>('list_files', { query: at.query })
+      .then((items) => { if (n === seq.current) setM({ ...at, items, index: 0 }); })
+      .catch(() => setM(null));
+  };
+  const pick = (item: string) => {
+    const t = text.current;
+    if (!t || !m) return;
+    const end = m.start + 1 + m.query.length;
+    const insert = '@' + item + (item.endsWith('/') ? '' : ' '); // a folder: keep going inside it
+    t.value = t.value.slice(0, m.start) + insert + t.value.slice(end);
+    const caret = m.start + insert.length;
+    t.setSelectionRange(caret, caret);
+    t.focus();
+    refresh();
+  };
+  /** Handles the key when the list is open. Returns true when it used the key. */
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!m || !m.items.length) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const d = e.key === 'ArrowDown' ? 1 : -1;
+      setM({ ...m, index: (m.index + d + m.items.length) % m.items.length });
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      pick(m.items[m.index]);
+    } else if (e.key === 'Escape') {
+      setM(null);
+    } else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  };
+  return { m, refresh, pick, onKey, close: () => setM(null) };
+}
+
 export function Chat() {
   const [expanded, setExpanded] = useState(false);
   const text = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const mention = useMentions(text);
   const c: ChatData | undefined = S.active === 'new' ? { title: 'New chat', running: false, events: [] } : S.chats.get(S.active || '');
 
   useEffect(() => {
@@ -132,10 +184,28 @@ export function Chat() {
             </span>
           ))}
         </div>
-        <div className="flex gap-1.5">
-          <textarea id="chat-text" ref={text} rows={2} placeholder="Message the agent…" aria-label="Message the agent"
+        <div className="relative flex gap-1.5">
+          {mention.m && mention.m.items.length > 0 && (
+            <div id="mentions" role="listbox" aria-label="Project files"
+              className="absolute right-0 bottom-full left-0 z-10 mb-1 max-h-[220px] overflow-auto border border-line bg-page py-1 font-mono text-xs shadow-[0_4px_16px_rgba(0,0,0,0.12)]">
+              {mention.m.items.map((item, i) => (
+                <div key={item} role="option" aria-selected={i === mention.m!.index}
+                  className={'mention cursor-pointer truncate px-2.5 py-1 ' + (i === mention.m!.index ? 'bg-soft text-ink' : 'text-muted')}
+                  onMouseDown={(e) => { e.preventDefault(); mention.pick(item); }}>
+                  {item}
+                </div>
+              ))}
+            </div>
+          )}
+          <textarea id="chat-text" ref={text} rows={2} placeholder="Message the agent… Type @ to mention a file." aria-label="Message the agent"
             className="flex-1 resize-none border border-faint p-1.5"
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+            onInput={mention.refresh} onClick={mention.refresh}
+            onKeyUp={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') mention.refresh(); }}
+            onBlur={mention.close}
+            onKeyDown={(e) => {
+              if (mention.onKey(e)) return;
+              if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+            }} />
           <button id="chat-send" aria-label="Send" title="Send" onClick={send} className="flex h-auto items-center"><ArrowUp size={16} className="icon" /></button>
         </div>
       </div>
