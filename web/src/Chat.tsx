@@ -7,6 +7,7 @@ import {
 import type { Chat as ChatData, ChatEvent } from './types';
 import { IconButton } from './IconButton';
 import { ChatLog } from './ChatLog';
+import { Swap } from './Swap';
 import { Kbd } from '@/components/ui/kbd';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
@@ -158,9 +159,11 @@ export function Chat() {
           }} />
         <div className="flex items-center justify-between gap-2 px-2 pb-2 pl-3 text-xs text-muted-foreground">
           <span className="truncate">{hasText ? <><Kbd>Enter</Kbd> {running ? 'to queue' : 'to send'}, <Kbd>Shift</Kbd> <Kbd>Enter</Kbd> for a new line</> : S.D?.agent_name}</span>
-          {running && !hasText
-            ? <IconButton id="chat-stop" icon={CircleStop} alt="Stop the agent" variant="outline" className="rounded-full" onClick={() => call('chat_stop', { chat: id })} />
-            : <IconButton id="chat-send" icon={ArrowUp} alt={running ? 'Queue message' : 'Send'} variant="default" className="rounded-full" disabled={!hasText} onClick={send} />}
+          <Swap id={running && !hasText ? 'stop' : 'send'}>
+            {running && !hasText
+              ? <IconButton id="chat-stop" icon={CircleStop} alt="Stop the agent" variant="outline" className="rounded-full" onClick={() => call('chat_stop', { chat: id })} />
+              : <IconButton id="chat-send" icon={ArrowUp} alt={running ? 'Queue message' : 'Send'} variant="default" className="rounded-full" disabled={!hasText} onClick={send} />}
+          </Swap>
         </div>
       </div>
     </section>
@@ -211,9 +214,9 @@ export function Tabs() {
             role="button" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showChat(id); } }}
             onClick={() => showChat(id)}>
             <span className="st inline-flex text-muted-foreground" title={c.running ? 'Working' : c.ok === false ? 'Failed or stopped' : c.unread ? 'New reply' : 'Done'}>
-              {c.running ? <LoaderCircle size={14} className="icon animate-spin" /> : c.ok === false ? <CircleX size={14} className="icon" /> : c.unread ? <MessageSquareDot size={14} className="icon text-ink" /> : <Check size={14} className="icon" />}
+              <Swap id={c.running ? 'run' : c.ok === false ? 'fail' : c.unread ? 'new' : 'ok'}>{c.running ? <LoaderCircle size={14} className="icon animate-spin" /> : c.ok === false ? <CircleX size={14} className="icon" /> : c.unread ? <MessageSquareDot size={14} className="icon text-ink" /> : <Check size={14} className="icon" />}</Swap>
             </span>
-            <span className={'t truncate' + (c.unread ? ' font-semibold' : '')} title={c.title}>{c.title}</span>
+            <span className={'t truncate' + (c.running ? ' shimmer' : c.unread ? ' font-semibold' : '')} title={c.title}>{c.title}</span>
             <IconButton icon={X} alt={`Close ${c.title}`} size="icon-xs" className="h-5 w-5 rounded-md"
               onClick={(e) => { e.stopPropagation(); closeChat(id); }} />
           </div>

@@ -3,12 +3,10 @@ import { Fragment, useEffect, useState } from 'react';
 import { Check, ChevronRight, Copy, LoaderCircle, RotateCcw, TextCursor, Quote, Square, X } from 'lucide-react';
 import type { Chat, ChatEvent, Context } from './types';
 import { IconButton } from './IconButton';
+import { Swap, useSteady } from './Swap';
 import { Button } from '@/components/ui/button';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
-import {
-  MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider,
-  MessageScrollerViewport,
-} from '@/components/ui/message-scroller';
+import { FollowScroll } from './FollowScroll';
 import { S, block, blockName, sendMessage, setDraft, toast, update, useLive } from './state';
 
 interface Step { ev: ChatEvent; ok: boolean | null; error: string }
@@ -120,32 +118,35 @@ export function ContextList({ x }: { x: Partial<Context> }) {
   );
 }
 
-function StepLine({ s, running }: { s: Step; running: boolean }) {
-  const Icon = s.ok === false ? X : s.ok === null && running ? LoaderCircle : Check;
+function StepLine({ s }: { s: Step }) {
+  const state = s.ok === null ? 'run' : s.ok ? 'ok' : 'fail';
+  const Icon = state === 'fail' ? X : state === 'run' ? LoaderCircle : Check;
   return (
-    <li className={'flex min-w-0 items-start gap-2' + (s.ok === false ? ' text-danger' : '')}>
-      <Icon size={14} aria-hidden="true" className={'icon mt-0.5 shrink-0' + (Icon === LoaderCircle ? ' animate-spin' : '')} />
+    <li className={'chat-enter flex min-w-0 items-start gap-2' + (state === 'fail' ? ' text-danger' : '')}>
+      <Swap id={state} className="mt-0.5 shrink-0"><Icon size={14} aria-hidden="true" className={'icon' + (state === 'run' ? ' animate-spin' : '')} /></Swap>
       <span className="min-w-0 wrap-break-word">{stepLabel(s.ev, s.ok === true)}{s.error && <span className="block text-muted-foreground">{s.error.split('\n')[0]}</span>}</span>
     </li>
   );
 }
 
-/** The agent's steps. A finished group folds to one line; while it runs, its last step shows. */
+/** The agent's steps so far. The step that runs is in the state line (Working). Three or more fold to one line. */
 function Steps({ steps, running }: { steps: Step[]; running: boolean }) {
   const [open, setOpen] = useState(false);
-  const failed = steps.filter((s) => s.ok === false).length;
-  const short = steps.length <= 2;
+  const done = running ? steps.filter((s) => s.ok !== null) : steps;
+  const failed = done.filter((s) => s.ok === false).length;
+  const short = done.length <= 2;
+  if (!done.length) return null;
   return (
     <div className="m-tools text-[13px] text-muted-foreground">
       {!short && (
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className="-mx-1.5 mb-1 flex h-7 items-center gap-1.5 border-0 bg-transparent px-1.5 text-muted-foreground">
+          className="chat-enter -mx-1.5 mb-1 flex h-7 items-center gap-1.5 border-0 bg-transparent px-1.5 text-muted-foreground">
           <ChevronRight size={14} aria-hidden="true" className={'icon transition-transform duration-150' + (open ? ' rotate-90' : '')} />
-          {steps.length} steps{failed ? `, ${failed} failed` : ''}
+          <span><Swap id={String(done.length)}><span className="tabular-nums">{done.length}</span></Swap> steps{failed ? `, ${failed} failed` : ''}</span>
         </button>
       )}
       <ul className={'m-0 flex list-none flex-col gap-1 p-0' + (short ? '' : ' pl-1')}>
-        {(short || open ? steps : running ? steps.slice(-1) : steps.filter((s) => s.ok === false)).map((s, i) => <StepLine key={s.ev.id ?? i} s={s} running={running} />)}
+        {(short || open ? done : done.filter((s) => s.ok === false)).map((s, i) => <StepLine key={s.ev.id ?? i} s={s} />)}
       </ul>
     </div>
   );
@@ -157,14 +158,18 @@ export function Elapsed({ from }: { from: number }) {
   return <span className="tabular-nums">{duration(Math.max(0, Math.round(Date.now() / 1000 - from)))}</span>;
 }
 
-/** The reply while it is written, or a sign of life before the first word. */
-function Live({ id, from, quiet }: { id: string | null; from?: number; quiet: boolean }) {
+/** The reply while it is written, and under it one line that stays for the whole run: what the agent does now.
+    At the end "Finished" takes its place. */
+function Live({ id, from, step }: { id: string | null; from?: number; step?: ChatEvent }) {
   const html = useLive(id);
-  if (html) return <div className="m-live"><Markdown html={html} /></div>;
-  if (quiet) return null;
+  const label = useSteady(html ? 'Writing the reply' : step ? stepLabel(step, false) : 'Thinking', 450);
   return (
-    <div className="m-working flex items-center gap-2 text-[13px] text-muted-foreground" role="status">
-      <LoaderCircle size={14} aria-hidden="true" className="icon animate-spin" /> Working {from ? <Elapsed from={from} /> : null}
+    <div className="flex flex-col gap-3">
+      {html && <div className="m-live chat-enter"><Markdown html={html} /></div>}
+      <div className="m-working chat-enter flex h-6 min-w-0 items-center gap-2 text-[13px] text-muted-foreground" role="status">
+        <Swap id={label} className="min-w-0"><span className="shimmer block truncate">{label}</span></Swap>
+        {from ? <Elapsed from={from} /> : null}
+      </div>
     </div>
   );
 }
@@ -179,7 +184,7 @@ function Done({ item, last }: { item: Extract<Item, { kind: 'done' }>; last: boo
       {!ev.ok && !stopped && (
         <Bubble variant="destructive" className="max-w-full"><BubbleContent className="whitespace-pre-wrap">{ev.text || 'The run failed.'}</BubbleContent></Bubble>
       )}
-      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+      <div className="chat-enter flex h-6 items-center gap-1 text-[13px] text-muted-foreground">
         <span>{stopped ? 'Stopped' : ev.ok ? 'Finished' : 'Failed'}{took && ` after ${took}`}</span>
         {reply && <IconButton icon={Copy} alt="Copy reply" size="icon-xs" onClick={() => navigator.clipboard.writeText(reply).then(() => toast('Copied the reply.'), () => toast('The browser did not allow the copy.'))} />}
         {last && ask && <IconButton icon={RotateCcw} alt={ev.ok ? 'Ask again' : 'Try again'} size="icon-xs" onClick={retry} />}
@@ -217,40 +222,33 @@ export function ChatLog({ id, c }: { id: string | null; c: Chat }) {
   const asked = [...(c.events ?? [])].reverse().find((e) => e.kind === 'user')?.at;
   const last = items[items.length - 1];
   return (
-    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <MessageScroller className="min-h-0 flex-1">
-        <MessageScrollerViewport id="chat-log" aria-label="Transcript">
-          <MessageScrollerContent className="gap-3 p-3.5" role="log" aria-live="polite" aria-busy={c.running}>
+    <FollowScroll id="chat-log" label="Transcript" busy={c.running}>
             {!items.length && !c.running && <Suggestions />}
             {items.map((item, i) => (
-              <MessageScrollerItem key={i} messageId={`m${i}`} scrollAnchor={item.kind === 'user'}>
+              <div key={i} className="min-w-0">
                 {item.kind === 'user' && (
-                  <div className="m-user flex flex-col">
+                  <div className={'m-user flex flex-col' + (c.running ? ' chat-enter' : '')}>
                     <ContextList x={item.ev.context ?? {}} />
                     <Bubble align="end" variant="muted" className="max-w-[88%]"><BubbleContent className="whitespace-pre-wrap">{item.ev.text}</BubbleContent></Bubble>
                   </div>
                 )}
                 {item.kind === 'text' && <div className="m-agent">{item.ev.html ? <Markdown html={item.ev.html} /> : <div className="md">{item.ev.text}</div>}</div>}
-                {item.kind === 'steps' && <Steps steps={item.steps} running={c.running && i === items.length - 1 && item.steps.some((s) => s.ok === null)} />}
+                {item.kind === 'steps' && <Steps steps={item.steps} running={c.running} />}
                 {item.kind === 'done' && <Done item={item} last={i === items.length - 1 && !c.running} />}
-              </MessageScrollerItem>
+              </div>
             ))}
-            {c.running && <MessageScrollerItem messageId="live"><Live id={id} from={asked} quiet={last?.kind === 'steps' && last.steps.some((s) => s.ok === null)} /></MessageScrollerItem>}
+            {c.running && <div key="live" className="min-w-0"><Live id={id} from={asked} step={last?.kind === 'steps' ? last.steps.findLast((s) => s.ok === null)?.ev : undefined} /></div>}
             {c.queue?.map((q, i) => (
               <Fragment key={'q' + i}>
-                <MessageScrollerItem messageId={`q${i}`}>
-                  <div className="m-queued flex items-center justify-end gap-1">
+                <div className="min-w-0">
+                  <div className="m-queued chat-enter flex items-center justify-end gap-1">
                     <span className="text-xs text-muted-foreground">Waits</span>
                     <IconButton icon={X} alt="Remove this message" size="icon-xs" onClick={() => { c.queue!.splice(i, 1); update(); }} />
                     <Bubble align="end" variant="outline" className="max-w-[75%]"><BubbleContent className="whitespace-pre-wrap">{q.text}</BubbleContent></Bubble>
                   </div>
-                </MessageScrollerItem>
+                </div>
               </Fragment>
             ))}
-          </MessageScrollerContent>
-        </MessageScrollerViewport>
-        <MessageScrollerButton variant="outline" aria-label="Go to the latest message" />
-      </MessageScroller>
-    </MessageScrollerProvider>
+    </FollowScroll>
   );
 }

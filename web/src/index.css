@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./shadcn.css";
 
 /* archeture's look: Inter, neutral greys, and soft surfaces: rounded corners, gentle borders, diffuse
    shadows, and motion that eases in place of snapping. Colors are tokens: .dark on <html> swaps them. */
@@ -221,3 +222,15 @@
 /* A selected table block: the ring is on the table, which can be wider than its block. */
 .selected > .rich:is(.rt-table, .rt-matrix, .rt-keyvalue):has(table) { outline: none; }
 .selected > .rich:is(.rt-table, .rt-matrix, .rt-keyvalue) .bn-editor table { outline: 2px solid var(--color-ink); outline-offset: 3px; border-radius: 4px; }
+
+/* State changes in the chat: the old one leaves up and the new one comes from below, in the same place. */
+.swap { display: inline-grid; min-width: 0; align-items: center; }
+.swap > * { grid-area: 1 / 1; min-width: 0; }
+.swap-in { transition: opacity 220ms var(--ease-soft), transform 220ms var(--ease-soft), filter 220ms var(--ease-soft); }
+.swap-out { animation: swap-out 140ms var(--ease-soft) forwards; }
+.chat-enter { transition: opacity 220ms var(--ease-soft), transform 220ms var(--ease-soft); }
+@starting-style {
+  .swap-in { opacity: 0; transform: translateY(5px); filter: blur(2px); }
+  .chat-enter { opacity: 0; transform: translateY(4px); }
+}
+@keyframes swap-out { to { opacity: 0; transform: translateY(-5px); filter: blur(2px); } }
