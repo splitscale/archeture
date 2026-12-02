@@ -271,6 +271,11 @@ export function fixWithAgent(i: Issue) {
   sendMessage(`Fix this issue${i.field ? ` in the field ${i.field}` : ''}: ${i.text}. Change only what it needs.`, ctx).catch(() => {});
 }
 
+export function fixAllWithAgent() {
+  S.active = null;
+  sendMessage('Fix every issue that validate finds. Run validate first, change only what each issue needs, and run validate again at the end. Ask me with ask_user, once for all of them, about what only I can decide.', { blocks: [], text: [], caret: null }).catch(() => {});
+}
+
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 export function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(reload, 200); }
 

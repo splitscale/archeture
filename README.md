@@ -79,7 +79,7 @@ To use Codex instead of Claude Code, see [Agent](#agent).
 ## Features
 
 - The document title in the header lists the documents of the project. You can switch, add, rename and duplicate them there. Click **archeture** to see all of them and the recent ones.
-- The footer counts what `archeture validate` found. Each issue shows under its block, with **Fix with agent**, **Fix manually** and **Ignore**.
+- The footer counts what `archeture validate` found. Each issue shows under its block, with **Fix with agent**, **Fix manually** and **Ignore**. Click the counts to list the issues or to fix all of them with the agent.
 - When only you can decide something, the agent asks in the chat with choices.
 - The document has an outline with the status of each section (empty, draft or stale). Text blocks edit in place with a formatting toolbar and a `/` menu, and changes save as you type.
 - Tables have row and column handles to sort, move, insert and delete. A wide table wraps to fit, or you can let it overflow to the right.

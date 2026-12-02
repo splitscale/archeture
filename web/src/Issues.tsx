@@ -1,7 +1,7 @@
 // What validate found: the counts in the footer, and the issues of one block under it.
-import { CircleX, ChevronDown, TriangleAlert } from 'lucide-react';
+import { CircleX, ChevronDown, Sparkles, TriangleAlert } from 'lucide-react';
 import type { Issue } from './types';
-import { S, block, blockName, fixWithAgent, ignoreIssue, sectionOf, startEdit, update } from './state';
+import { S, block, blockName, fixAllWithAgent, fixWithAgent, ignoreIssue, sectionOf, startEdit, update } from './state';
 import { goToBlock } from './ChatLog';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -17,7 +17,9 @@ const jump = (i: Issue) => {
 
 const where = (i: Issue) => {
   const s = sectionOf(i.section);
-  return (i.block && block(i.block) ? blockName(i.block) : `${s?.num ?? ''} ${s?.title ?? ''}`).trim();
+  const b = i.block ? block(i.block) : null;
+  const id = i.field && b?.content.match(/\|\s*ID\s*\|\s*`?([\w-]+)/)?.[1]; // a test case
+  return (id || (b ? blockName(b.id) : `${s?.num ?? ''} ${s?.title ?? ''}`)).trim();
 };
 
 export function IssueCounts() {
@@ -31,11 +33,18 @@ export function IssueCounts() {
       </DropdownMenuTrigger>
       <DropdownMenuContent id="issue-menu" className="menu max-h-[50vh] w-96" side="top" align="start">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>{open.length ? 'Found by validate' : 'No issues'}</DropdownMenuLabel>
+          <div className="sticky -top-1 z-1 -mx-1 bg-popover px-1 pt-1">
+            <DropdownMenuLabel>{open.length ? 'Found by validate' : 'No issues'}</DropdownMenuLabel>
+            {open.length > 0 && (
+              <DropdownMenuItem id="fix-all" className="border-b border-divider font-medium" onClick={fixAllWithAgent}>
+                <Sparkles aria-hidden="true" />Fix all with agent<span className="ml-auto text-xs font-normal text-muted-foreground">{open.length}</span>
+              </DropdownMenuItem>
+            )}
+          </div>
           {open.map((i) => (
             <DropdownMenuItem key={i.key} className="items-start" onClick={() => jump(i)}>
               <span className="mt-0.5"><Icon level={i.level} /></span>
-              <span className="min-w-0"><span className="block">{i.text}</span><span className="block text-xs text-muted-foreground">{where(i)}</span></span>
+              <span className="min-w-0"><span className="block">{i.field && `${i.field}: `}{i.text}</span><span className="block text-xs text-muted-foreground">{where(i)}</span></span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
