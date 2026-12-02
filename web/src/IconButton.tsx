@@ -1,32 +1,29 @@
 // A button that shows only an icon. `alt` is required: it is the tooltip and the name that screen readers
 // read, so no icon button can go without a label.
 import type { LucideIcon } from 'lucide-react';
-import type { ButtonHTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
+import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Keys } from './Keys';
+import type { Shortcut } from './shortcuts';
 
-interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title' | 'aria-label' | 'children'> {
+interface IconButtonProps extends Omit<ComponentProps<typeof Button>, 'title' | 'aria-label' | 'children' | 'className'> {
   icon: LucideIcon;
   /** Tooltip and accessible name, for example "Full screen". */
   alt: string;
-  /** Icon size in px. Default 16. */
-  size?: number;
-  /** ghost (default): no border until hover. outline: a thin border. primary: a dark border, for the main action. */
-  variant?: 'ghost' | 'outline' | 'primary';
-  /** Size and corner classes, which this component never sets itself (two Tailwind classes for one
-      property would conflict). Default: a 28px rounded square. */
+  /** Shows the keys of this shortcut in the tooltip. */
+  shortcut?: Shortcut;
   className?: string;
 }
 
-const BASE = 'inline-flex shrink-0 items-center justify-center p-0 disabled:cursor-default disabled:opacity-40';
-const VARIANT = {
-  ghost: 'border-0 bg-transparent text-muted hover:bg-soft hover:text-ink',
-  outline: 'border border-line bg-page text-ink hover:bg-soft',
-  primary: 'border border-ink bg-page text-ink hover:bg-soft',
-};
-
-export function IconButton({ icon: Icon, alt, size = 16, variant = 'ghost', className = 'h-7 w-7 rounded-lg', type = 'button', ...rest }: IconButtonProps) {
+export function IconButton({ icon: Icon, alt, shortcut, variant = 'ghost', size = 'icon-sm', className, ...rest }: IconButtonProps) {
   return (
-    <button type={type} title={alt} aria-label={alt} className={`${BASE} ${VARIANT[variant]} ${className}`} {...rest}>
-      <Icon size={size} className="icon" aria-hidden="true" />
-    </button>
+    <Tooltip>
+      <TooltipTrigger render={<Button variant={variant} size={size} aria-label={alt} className={cn(variant === 'ghost' && 'text-muted-foreground', className)} {...rest} />}>
+        <Icon aria-hidden="true" className="icon" />
+      </TooltipTrigger>
+      <TooltipContent>{alt}{shortcut && <Keys id={shortcut} />}</TooltipContent>
+    </Tooltip>
   );
 }

@@ -42,7 +42,8 @@ make build
 | Code blocks | Always editable in place. Tab indents. Changes save about a second after you stop typing. |
 | Source blocks | Diagram, sequence and definition-list blocks have a code icon (**Edit source**) that opens the Markdown or Mermaid source. A click on the block does not open it. Click outside the source to save. Press Escape to cancel. |
 | Block handles | Point to a block to see **+** (insert a block below) and **⋮⋮** (select, drag, or open the block menu). |
-| Diagrams | Point to a diagram to show its toolbar at the top right: zoom out, zoom level (click it to fit the diagram again), zoom in (Ctrl + wheel over the diagram also zooms), **Edit source**, **Update with agent** (opens a chat about the diagram with a request that you can change before you send it) and **Full screen** (press Esc to exit). |
+| Diagrams | Drag a diagram to pan it. Ctrl + wheel zooms at the pointer. Point to it to show its toolbar: zoom out, zoom level (click it to fit the diagram again), zoom in, **Edit source**, **Update with agent** (opens a chat with a request that you can change before you send it) and **Full screen** (press Esc to exit). |
+| Keyboard | Press Ctrl + / for the list of shortcuts. Typing has undo in each editor. Outside an editor, Ctrl + Z undoes block actions: insert, delete, duplicate, move, turn into, highlight and regenerate. Esc selects the block that you edit. |
 | Text selection | Ask agent, Comment, Highlight, Rewrite, Turn into. |
 | Block menu | Ask agent, Comment, Highlight, Turn into, Regenerate from graph, Copy block link, Duplicate, Delete. |
 | Comments | The text that a thread quotes is highlighted, and the thread stays level with that row. A thread without a quote stays level with its block. Point to a thread to mark its text more strongly. Use ✓ to resolve. Use the sparkles icon, the same one as **Ask agent** in the toolbar, to ask the agent to answer. |
@@ -92,7 +93,9 @@ Rich blocks (prose, ADR, rows, cards, table, matrix, key-value) use BlockNote:
 - After you edit a rich block, BlockNote rewrites its Markdown in its own style, for example `*` for list items and padded table cells.
 - If the agent changes a block while you type in it, a bar asks whether to keep your text or use the new text.
 
-Diagrams on the page are drawn with [Mermaid.js](https://mermaid.js.org) (MIT) and the ELK layout (`src/mermaid.ts`), loaded on demand, with Mermaid's light or dark theme. merman still checks the source and draws the exports. The page shows merman's SVG while Mermaid.js loads and when Mermaid.js cannot draw a source.
+Diagrams on the page are drawn with [Mermaid.js](https://mermaid.js.org) (MIT) and the ELK layout (`src/mermaid.ts`), loaded on demand, flat, with Mermaid's neutral or dark theme. merman still checks the source and draws the exports. The page shows merman's SVG while Mermaid.js loads and when Mermaid.js cannot draw a source.
+
+Menus, the shortcuts dialog, tooltips, buttons and key hints are [shadcn/ui](https://ui.shadcn.com) components on Base UI (`src/components/ui/`, `components.json`). `src/index.css` maps shadcn's color names to the app's tokens. `src/shortcuts.ts` is the one list of shortcuts.
 
 ## Dev mode
 

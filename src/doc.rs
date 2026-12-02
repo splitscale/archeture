@@ -386,6 +386,26 @@ impl Doc {
         Ok(())
     }
 
+    /// Puts a deleted block back (undo), before `before` or at the end of its section.
+    /// Only for IDs that this document deleted, so `id` cannot name any other file.
+    pub fn restore(&mut self, mut b: Block, before: Option<&str>) -> Result<Block> {
+        check_render_type(&b.render_as)?;
+        let Some(at) = self.file.deleted.iter().position(|d| *d == b.id) else {
+            bail!("Block {} was not deleted.", b.id);
+        };
+        b.section = self.section(&b.section)?.id.clone();
+        b.rev += 1;
+        self.save_block(&b)?;
+        self.file.deleted.remove(at);
+        let s = self.file.sections.iter_mut().find(|s| s.id == b.section).unwrap();
+        let i = before
+            .and_then(|x| s.blocks.iter().position(|y| y == x))
+            .unwrap_or(s.blocks.len());
+        s.blocks.insert(i, b.id.clone());
+        self.save()?;
+        Ok(b)
+    }
+
     /// Block status for the outline: empty, stale (cites a node the graph no longer has) or draft.
     pub fn status(b: &Block, graph_ids: &HashSet<String>) -> &'static str {
         if b.content.trim().is_empty() {
@@ -618,6 +638,17 @@ mod tests {
         assert!(want.contains(&"4.10 Deployment view".to_string()));
         assert!(md.contains(&format!("<!-- {id} -->\nExplains the system.")));
         assert!(md.contains("| Project | demo |"));
+        let mut d2 = Doc::open(doc.project_root()).unwrap();
+        let gone = d2.block(&id).unwrap();
+        let sec = d2.section(&gone.section).unwrap().blocks.clone();
+        d2.delete(&id).unwrap();
+        assert!(d2.block(&id).is_err());
+        let next = sec.iter().skip_while(|x| **x != id).nth(1).cloned();
+        let back = d2.restore(gone.clone(), next.as_deref()).unwrap();
+        assert_eq!(back.content, gone.content);
+        assert_eq!(d2.section(&gone.section).unwrap().blocks, sec);
+        assert!(d2.restore(gone.clone(), None).is_err());
+        assert!(d2.restore(Block { id: "../x".into(), ..gone }, None).is_err());
         assert_eq!(key_value("| Project     | demo   |", "Project"), Some("demo"));
         assert_eq!(key_value("| Key | Value |", "Project"), None);
     }

@@ -132,18 +132,18 @@ function Thread({ t }: { t: ThreadData }) {
       <div className="px-2.5 pt-2 pb-1">
         <div className="flex items-center gap-1.5">
           <span className="inline-block h-6 w-6 rounded-full border border-faint" />
-          <b>{who(first)}</b><span className="text-muted">{ago(first.at)}</span><div className="flex-1" />
+          <b>{who(first)}</b><span className="text-muted-foreground">{ago(first.at)}</span><div className="flex-1" />
           <IconButton icon={Check} alt="Resolve" className="h-6 w-6 rounded-lg"
             onClick={async (e) => { e.stopPropagation(); await call('resolve_comment', { thread: t.id }); refreshThreads(); }} />
           <IconButton icon={Sparkles} alt="Ask agent to answer" className="h-6 w-6 rounded-lg"
             onClick={async (e) => { e.stopPropagation(); const id = await call<string>('ask_agent_comment', { thread: t.id }); trackNewChat(id, `Comment on ${t.block}`); refreshThreads(); }} />
         </div>
       </div>
-      <div className="px-2.5 text-xs text-muted">{where}</div>
+      <div className="px-2.5 text-xs text-muted-foreground">{where}</div>
       <div className="px-2.5 pt-0.5 pb-1.5 whitespace-pre-wrap">{first.text}</div>
       {t.messages.slice(1).map((m, i) => (
         <div className="px-2.5 pt-2 pb-1" key={i}>
-          <div className="flex items-center gap-1.5"><b>{who(m)}</b><span className="text-muted">{ago(m.at)}</span></div>
+          <div className="flex items-center gap-1.5"><b>{who(m)}</b><span className="text-muted-foreground">{ago(m.at)}</span></div>
           <div className="pt-0.5 pb-1.5 whitespace-pre-wrap">{m.text}</div>
         </div>
       ))}

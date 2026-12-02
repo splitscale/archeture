@@ -71,6 +71,8 @@ interface State {
   selbar: { rect: Anchor } | null;
   composer: { block: string; t: TextRange | null } | null;
   toast: string | null;
+  /** The keyboard shortcuts dialog is open. */
+  help: boolean;
   conflicts: Record<string, { fresh: Block; mine: string }>;
   focusOnMount: string | null;
   version: number;
@@ -90,6 +92,7 @@ export const S: State = {
   selbar: null,
   composer: null,
   toast: null,
+  help: false,
   conflicts: {},
   focusOnMount: null,
   version: 0,
@@ -252,22 +255,37 @@ export function scheduleRichSave(id: string, md: string) {
   const r = rich.get(id);
   if (!r) return;
   if (r.saveTimer) clearTimeout(r.saveTimer);
-  r.saveTimer = setTimeout(() => saveRich(id, md), 900);
+  r.saveTimer = setTimeout(() => { r.saveTimer = null; saveRich(id, md); }, 900);
 }
 
-async function saveRich(id: string, md: string, force = false) {
+/** Saves every pending edit now (Ctrl+S). */
+export async function saveNow() {
+  for (const [id, r] of rich) {
+    if (!r.saveTimer) continue;
+    clearTimeout(r.saveTimer);
+    r.saveTimer = null;
+    if (!(await saveRich(id, r.getMarkdown()))) return;
+  }
+  if (S.editing) { await finishEdit(S.editing); if (S.editing) return; }
+  toast('Saved.');
+}
+
+/** Returns false when the block was not saved; the user sees why. */
+async function saveRich(id: string, md: string, force = false): Promise<boolean> {
   const b = block(id);
   const r = rich.get(id);
-  if (!b || !r || (S.conflicts[id] && !force)) return;
+  if (!b || !r || (S.conflicts[id] && !force)) return false;
   try {
     const nb = await invoke<Block>('save_block', { id, rev: b.rev, content: md });
     r.knownRev = nb.rev; // our own write: the editor already shows it
     setBlock(nb);
     update();
+    return true;
   } catch (e) {
-    if (!String(e).startsWith('Rev mismatch')) { toast(String(e), 7000); return; }
+    if (!String(e).startsWith('Rev mismatch')) { toast(String(e), 7000); return false; }
     const fresh = await invoke<Block>('get_block', { id }).catch(() => null);
     if (fresh) { S.conflicts[id] = { fresh, mine: md }; update(); }
+    return false;
   }
 }
 
@@ -343,7 +361,12 @@ function chipsCtx(): Context {
 
 // ---------- menus, comments, chat ----------
 
-export function openMenu(menu: Menu | null) { S.menu = menu; update(); }
+export function openMenu(menu: Menu | null) {
+  // The block menu acts on the block as an object, so leave the editor: Ctrl+Z then undoes the block action.
+  if (menu?.kind === 'block') (document.activeElement as HTMLElement | null)?.blur();
+  S.menu = menu;
+  update();
+}
 export function closeMenus() { if (S.menu) { S.menu = null; update(); } }
 
 export function showComposer(block: string, t: TextRange | null) { S.composer = { block, t }; update(); }

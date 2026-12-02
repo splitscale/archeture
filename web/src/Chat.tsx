@@ -120,7 +120,7 @@ export function Chat() {
     <section id="chat" aria-label="Agent chat" className={`chat fixed right-6 bottom-11 z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-float animate-rise ${size}`}>
       <div className="flex items-center gap-1.5 border-b border-divider py-2 pr-2 pl-3.5">
         <b id="chat-title" className="min-w-0 flex-1 truncate">{c.title}</b>
-        <span id="chat-status" className="text-xs whitespace-nowrap text-muted">{status}</span>
+        <span id="chat-status" className="text-xs whitespace-nowrap text-muted-foreground">{status}</span>
         {c.running && <button id="chat-stop" className="h-7 rounded-lg px-2.5 text-[13px]" onClick={() => call('chat_stop', { chat: S.active })}>Stop</button>}
         <IconButton id="chat-min" icon={Minus} alt="Minimize" onClick={() => { S.minimized = true; update(); }} />
         <IconButton id="chat-exp" icon={expanded ? Minimize2 : Maximize2} alt={expanded ? 'Restore size' : 'Expand'} onClick={() => setExpanded(!expanded)} />
@@ -144,14 +144,14 @@ export function Chat() {
             const parts = [...(x.blocks || []).map((b) => `▣ ${blockName(b)}`), ...(x.text || []).map((t) => `❝ ${t.quote.slice(0, 20)}…`), ...(x.caret ? ['| caret'] : [])];
             return (
               <div key={i} className="m-user max-w-[85%] self-end rounded-2xl rounded-br-md bg-soft px-3 py-2 whitespace-pre-wrap">
-                <div className="text-[11px] text-muted">{['You', ...parts].join(' · ')}</div>{item.ev.text}
+                <div className="text-[11px] text-muted-foreground">{['You', ...parts].join(' · ')}</div>{item.ev.text}
               </div>
             );
           }
           if (item.kind === 'text') {
             return (
               <div key={i} className="m-agent wrap-break-word">
-                <div className="text-muted">Agent</div>
+                <div className="text-muted-foreground">Agent</div>
                 {item.ev.html
                   // Rendered in Rust by comrak with raw HTML off.
                   ? <div className="md" dangerouslySetInnerHTML={{ __html: item.ev.html }} />
@@ -160,7 +160,7 @@ export function Chat() {
             );
           }
           return (
-            <div key={i} className={'text-xs ' + (item.ev.ok ? 'text-muted' : 'whitespace-pre-wrap text-danger')}>
+            <div key={i} className={'text-xs ' + (item.ev.ok ? 'text-muted-foreground' : 'whitespace-pre-wrap text-danger')}>
               {item.ev.ok ? '✓ Done' : `✕ ${item.ev.text || 'The run failed.'}`}
             </div>
           );
@@ -171,7 +171,7 @@ export function Chat() {
           {S.chips.map((chip) => (
             <span key={chip.key} className={'chip flex items-center gap-1 rounded-full border border-line bg-panel py-0.5 pr-1 pl-2.5 text-xs' + (chip.type === 'caret' ? ' border-dashed' : '')}>
               {chip.label}
-              <IconButton icon={X} alt="Remove from context" size={12} className="h-4 w-4 rounded-full"
+              <IconButton icon={X} alt="Remove from context" size="icon-xs" className="h-4 w-4 rounded-full"
                 onClick={() => { S.chips = S.chips.filter((x) => x !== chip); update(); }} />
             </span>
           ))}
@@ -182,7 +182,7 @@ export function Chat() {
               className="absolute right-0 bottom-full left-0 z-10 mb-1.5 max-h-[220px] origin-bottom overflow-auto rounded-xl border border-line bg-page p-1 font-mono text-xs shadow-float animate-pop">
               {mention.m.items.map((item, i) => (
                 <div key={item} role="option" aria-selected={i === mention.m!.index}
-                  className={'mention cursor-pointer truncate rounded-lg px-2.5 py-1 ' + (i === mention.m!.index ? 'bg-soft text-ink' : 'text-muted')}
+                  className={'mention cursor-pointer truncate rounded-lg px-2.5 py-1 ' + (i === mention.m!.index ? 'bg-soft text-ink' : 'text-muted-foreground')}
                   onMouseDown={(e) => { e.preventDefault(); mention.pick(item); }}>
                   {item}
                 </div>
@@ -198,7 +198,7 @@ export function Chat() {
               if (mention.onKey(e)) return;
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
             }} />
-          <IconButton id="chat-send" icon={ArrowUp} alt="Send" variant="primary" onClick={send} className="w-10 self-stretch rounded-xl" />
+          <IconButton id="chat-send" icon={ArrowUp} alt="Send" variant="outline" onClick={send} className="w-10 self-stretch rounded-xl" />
         </div>
       </div>
     </section>
@@ -210,7 +210,7 @@ function CaretInfo() {
   useCaret();
   const c = S.ctx.caret;
   return (
-    <span id="caret" className="mr-auto flex items-center px-3 font-mono text-xs text-muted">
+    <span id="caret" className="mr-auto flex items-center px-3 font-mono text-xs text-muted-foreground">
       {c ? `${blockName(c.block)} · Ln ${c.line}, Col ${c.col}` : ''}
     </span>
   );
@@ -225,11 +225,11 @@ export function Tabs() {
         return (
           <div key={id} className={'tab flex max-w-[220px] cursor-pointer items-center gap-2 rounded-lg px-2.5 hover:bg-soft' + (active ? ' bg-page shadow-soft hover:bg-page' : '')}
             onClick={() => { S.active = id; S.minimized = false; update(); }}>
-            <span className="st inline-flex text-muted" title={c.running ? 'Running' : c.ok === false ? 'Failed' : 'Done'}>
-              {c.running ? <CircleDot size={14} className="icon" /> : c.ok === false ? <CircleX size={14} className="icon" /> : <Check size={14} className="icon" />}
+            <span className="st inline-flex text-muted-foreground" title={c.running ? 'Running' : c.ok === false ? 'Failed' : 'Done'}>
+              {c.running ? <CircleDot size={14}  className="icon" /> : c.ok === false ? <CircleX size={14}  className="icon" /> : <Check size={14}  className="icon" />}
             </span>
             <span className="t truncate" title={c.title}>{c.title}</span>
-            <IconButton icon={X} alt={`Close ${c.title}`} size={14} className="h-5 w-5 rounded-md"
+            <IconButton icon={X} alt={`Close ${c.title}`} size="icon-xs" className="h-5 w-5 rounded-md"
               onClick={(e) => { e.stopPropagation(); closeChat(id); }} />
           </div>
         );

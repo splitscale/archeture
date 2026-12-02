@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* archeture's look: Inter, neutral greys, and soft surfaces: rounded corners, gentle borders, diffuse
    shadows, and motion that eases in place of snapping. Colors are tokens: .dark on <html> swaps them. */
@@ -9,7 +10,7 @@
   --font-mono: ui-monospace, monospace;
   --color-page: #ffffff;
   --color-ink: #333333;
-  --color-muted: #666666;
+  --color-muted-foreground: #666666;
   --color-faint: #999999;
   --color-line: #d9d9de;
   --color-divider: #ececef;
@@ -18,6 +19,23 @@
   --color-mark: #e6e6e6;
   --color-stale: #b06000;
   --color-danger: #aa0000;
+  /* shadcn/ui names for the same tokens (src/components/ui). */
+  --color-background: var(--color-page);
+  --color-foreground: var(--color-ink);
+  --color-popover: var(--color-page);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-ink);
+  --color-primary-foreground: var(--color-page);
+  --color-secondary: var(--color-soft);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted: var(--color-soft);
+  --color-accent: var(--color-soft);
+  --color-accent-foreground: var(--color-ink);
+  --color-destructive: var(--color-danger);
+  --color-border: var(--color-line);
+  --color-input: var(--color-line);
+  --color-ring: var(--color-faint);
+
   --color-comment: #fff0a8;
   --color-comment-active: #ffd54a;
 
@@ -43,7 +61,7 @@
   color-scheme: dark;
   --color-page: #1c1c1e;
   --color-ink: #e4e4e6;
-  --color-muted: #a3a3a8;
+  --color-muted-foreground: #a3a3a8;
   --color-faint: #76767c;
   --color-line: #3c3c40;
   --color-divider: #2f2f33;
@@ -60,7 +78,7 @@
 
 @layer base {
   body { @apply m-0 bg-page font-sans text-sm leading-[1.55] text-ink; }
-  button { @apply h-[30px] cursor-pointer rounded-lg border border-line bg-page px-3 text-ink hover:bg-soft; }
+  button:not([data-slot]) { @apply h-[30px] cursor-pointer rounded-lg border border-line bg-page px-3 text-ink hover:bg-soft; }
   input, textarea { @apply rounded-lg bg-page text-ink; }
   button, input, textarea, a, [role="menuitem"], [role="option"], .thread, .chip, .tab {
     transition-property: background-color, border-color, color, box-shadow, opacity;
@@ -102,7 +120,7 @@
   .rt-matrix td:first-child { @apply text-left; }
   .rt-keyvalue table, .rt-keyvalue td, .rt-keyvalue th { @apply border-0 bg-transparent py-0.5 pr-4 pl-0; }
   .rt-keyvalue thead { @apply hidden; }
-  .rt-keyvalue td:first-child { @apply w-[130px] text-muted; }
+  .rt-keyvalue td:first-child { @apply w-[130px] text-muted-foreground; }
   .render-error { @apply text-[13px] text-danger; }
 
   .md > :first-child { @apply mt-0; }
@@ -112,7 +130,7 @@
   .md code { @apply rounded-md bg-soft px-1 font-mono text-xs; }
   .md pre { @apply overflow-auto rounded-lg bg-panel p-2.5; }
   .md pre code { @apply bg-transparent p-0; }
-  .md blockquote { @apply border-l-[3px] border-line pl-2.5 text-muted; }
+  .md blockquote { @apply border-l-[3px] border-line pl-2.5 text-muted-foreground; }
   .md table { @apply border-separate border-spacing-0 overflow-hidden rounded-lg border border-divider text-[13px]; }
   .md th, .md td { @apply border-r border-b border-divider px-1.5 py-0.5; }
 
@@ -150,11 +168,15 @@
    Unlayered with !important, because BlockNote's table styles are unlayered and more specific. */
 .rich.rt-keyvalue .bn-editor table tr:has(th) { display: none; }
 .rich.rt-keyvalue .bn-editor td { border: 0 !important; background: transparent !important; padding: 2px 16px 2px 0 !important; }
-.rich.rt-keyvalue .bn-editor td:first-child { width: 130px; color: var(--color-muted); }
+.rich.rt-keyvalue .bn-editor td:first-child { width: 130px; color: var(--color-muted-foreground); }
 
 /* Row and column handles of rich tables (TableHandle.tsx): a small pill on the table's edge. */
 .bn-container .bn-table-handle {
   width: 14px; height: 26px; min-height: 0; padding: 0; border: 1px solid var(--color-line); border-radius: 999px;
-  background: var(--color-page); color: var(--color-muted); box-shadow: var(--shadow-soft);
+  background: var(--color-page); color: var(--color-muted-foreground); box-shadow: var(--shadow-soft);
 }
 .bn-container .bn-table-handle:hover, .bn-container .bn-table-handle[aria-expanded="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-page); }
+
+/* Pan and zoom: the diagram moves inside its block. */
+.diagram > .body { overflow: hidden; cursor: grab; user-select: none; touch-action: pan-y; }
+.diagram > .body.panning { cursor: grabbing; }

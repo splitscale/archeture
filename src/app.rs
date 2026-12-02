@@ -147,6 +147,13 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         )),
         "duplicate_block" => Ok(json!(app.doc()?.duplicate(&s("id")?).map_err(e)?.id)),
         "delete_block" => app.doc()?.delete(&s("id")?).map_err(e).map(ok),
+        "restore_block" => {
+            let mut b: Block = serde_json::from_value(a["block"].clone()).map_err(e)?;
+            b.content = a["block"]["content"].as_str().unwrap_or("").to_string();
+            let mut doc = app.doc()?;
+            let b = doc.restore(b, a["before"].as_str()).map_err(e)?;
+            app.block_json(&doc, &b)
+        }
         "move_block" => app
             .doc()?
             .move_block(&s("id")?, &s("section")?, a["before"].as_str())

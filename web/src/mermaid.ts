@@ -15,6 +15,9 @@ function load() {
   return lib;
 }
 
+// Flat and plain: no drop shadows.
+const FLAT = '* { filter: none !important; box-shadow: none !important; }';
+
 const cache = new Map<string, string>(); // theme + source -> SVG
 let queue: Promise<unknown> = Promise.resolve(); // the theme is global in Mermaid, so one diagram at a time
 let n = 0;
@@ -26,7 +29,7 @@ function draw(source: string, dark: boolean): Promise<string> {
     if (hit) return hit;
     const mermaid = await load();
     // strict: the source comes from files and the agent, so no scripts, no click handlers, sanitized labels.
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, layout: 'elk', theme: dark ? 'dark' : 'default' });
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, layout: 'elk', theme: dark ? 'dark' : 'neutral', look: 'classic', themeCSS: FLAT });
     const { svg } = await mermaid.render(`mermaid-${++n}`, source);
     if (cache.size > 200) cache.clear();
     cache.set(key, svg);

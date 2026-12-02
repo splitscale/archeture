@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter/wght.css';
 import '@blocknote/mantine/style.css';
 import './index.css';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { App } from './App';
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<TooltipProvider delay={400}><App /></TooltipProvider>);

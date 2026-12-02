@@ -4,11 +4,15 @@ import { ArrowUp, Code, GripVertical, Maximize2, Minimize2, Plus, Sparkles, Zoom
 import type { Block as BlockData, Section } from './types';
 import {
   S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
-  reload, resolveConflict, rich, selectBlock, setCaret, startEdit, update,
+  resolveConflict, rich, selectBlock, setCaret, startEdit, update,
 } from './state';
 import { RichBlock, useLiveBlock } from './RichEditor';
 import { IconButton } from './IconButton';
 import { useMermaid } from './mermaid';
+import { insertBelow, moveBlock } from './actions';
+import { Keys } from './Keys';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 function sectionStatus(s: Section): 'empty' | 'draft' | 'stale' | null {
   if (!s.blocks.length) return null;
@@ -142,7 +146,7 @@ function viewpoints(): Record<string, { vp: string; concerns: string }> {
   return out;
 }
 
-const Note = ({ children }: { children: React.ReactNode }) => <div className="viewpoint mb-1.5 text-[13px] text-muted">{children}</div>;
+const Note = ({ children }: { children: React.ReactNode }) => <div className="viewpoint mb-1.5 text-[13px] text-muted-foreground">{children}</div>;
 
 export function Doc() {
   const vps = viewpoints();
@@ -194,13 +198,13 @@ function Block({ b }: { b: BlockData }) {
           e.preventDefault();
           ref.current?.classList.remove('drop-before');
           const id = e.dataTransfer.getData(DRAG);
-          if (id && id !== b.id && block(id)) { await call('move_block', { id, section: b.section, before: b.id }); await reload(); }
+          if (id && id !== b.id && block(id)) await moveBlock(id, b.section, b.id);
         }}
       >
         {!(isRich && rich.has(b.id)) && (
           <div className={'handle absolute top-1 left-[-46px] flex gap-0.5 transition-opacity duration-200 ' + (selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}>
             <IconButton icon={Plus} alt="Insert a block below" className="h-[22px] w-[22px] rounded-md"
-              onClick={async () => { const id = await call<string>('insert_block', { after: b.id, render_as: 'prose' }); await reload(); startEdit(id); }} />
+              onClick={() => insertBelow(b.id)} />
             <IconButton icon={GripVertical} alt="Block menu: select, drag, or open" className="h-[22px] w-[22px] cursor-grab rounded-md" draggable
               onDragStart={(e) => e.dataTransfer.setData(DRAG, b.id)}
               onClick={(e) => { e.stopPropagation(); selectBlock(b.id, e.shiftKey); openMenu({ kind: 'block', id: b.id, rect: e.currentTarget.getBoundingClientRect() }); }} />
@@ -225,53 +229,105 @@ function Block({ b }: { b: BlockData }) {
 }
 
 
-const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+const FIT = { k: 1, x: 0, y: 0, pct: 0 }; // pct: scale of the diagram's own size, for the label
 
-/** Diagram actions, at the top right of a diagram while the pointer is on its block. */
+/** Diagram actions, at the top right of a diagram while the pointer is on its block, and pan and zoom:
+    drag to pan, Ctrl + wheel to zoom at the pointer, and keys while the diagram has focus. */
 function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivElement | null> }) {
   const [full, setFull] = useState(false);
-  // null: fit (the diagram's own size, shrunk to the column or the screen). A number: scale of the natural size.
-  const [zoom, setZoom] = useState<number | null>(null);
+  // Scale and offset on top of fit (the diagram's own size, shrunk to the column or the screen).
+  const [view, setView] = useState(FIT);
+  const now = useRef(view);
+  now.current = view;
   const svg = () => wrap.current?.querySelector<SVGSVGElement>('.body svg') ?? null;
+  /** Screen pixels for one diagram unit at fit. */
+  const fitScale = (s: SVGSVGElement) => {
+    const r = s.getBoundingClientRect(), v = s.viewBox.baseVal;
+    return Math.min(r.width / (v.width || 1), r.height / (v.height || 1)) / now.current.k;
+  };
 
-  // Width from the viewBox, so the diagram stays sharp; the block scrolls when it is wider than the column.
-  // Runs again when the SVG is replaced (a new rev) and in full screen, whose stylesheet rules need !important.
+  // Runs on each render: the SVG is replaced when the block or the theme changes.
   useLayoutEffect(() => {
     const s = svg();
     if (!s) return;
-    if (s.dataset.maxWidth === undefined) s.dataset.maxWidth = s.style.maxWidth;
-    if (zoom === null) {
-      s.style.removeProperty('width');
-      s.style.removeProperty('height');
-      s.style.setProperty('max-width', s.dataset.maxWidth);
-      return;
-    }
-    s.style.setProperty('width', `${s.viewBox.baseVal.width * zoom}px`, 'important');
-    s.style.setProperty('height', 'auto', 'important');
-    s.style.setProperty('max-width', 'none', 'important');
+    s.style.transformOrigin = '0 0';
+    s.style.transform = view === FIT ? '' : `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
   });
 
-  const step = (dir: 1 | -1) => {
+  const zoomTo = (k: number, cx: number, cy: number) => {
     const s = svg();
     if (!s) return;
-    const now = zoom ?? s.getBoundingClientRect().width / (s.viewBox.baseVal.width || 1);
-    const next = dir > 0 ? ZOOM_STEPS.find((z) => z > now + 0.01) : [...ZOOM_STEPS].reverse().find((z) => z < now - 0.01);
-    if (next) setZoom(next);
+    const v = now.current, r = s.getBoundingClientRect();
+    const px = cx - (r.left - v.x), py = cy - (r.top - v.y);
+    setView({ k, pct: Math.round(fitScale(s) * k * 100), x: px - (px - v.x) * (k / v.k), y: py - (py - v.y) * (k / v.k) });
   };
-  const stepRef = useRef(step);
-  stepRef.current = step;
-  // Ctrl + wheel over the diagram zooms it, in place of zooming the page.
+  const step = (dir: 1 | -1, at?: { x: number; y: number }) => {
+    const s = svg(), box = s?.closest('.body')?.getBoundingClientRect();
+    if (!s || !box) return;
+    const fit = fitScale(s), cur = fit * now.current.k;
+    const next = dir > 0 ? ZOOM_STEPS.find((z) => z > cur + 0.01) : [...ZOOM_STEPS].reverse().find((z) => z < cur - 0.01);
+    if (next) zoomTo(next / fit, at?.x ?? box.left + box.width / 2, at?.y ?? box.top + box.height / 2);
+  };
+  const pan = (dx: number, dy: number) => {
+    const v = now.current, s = svg();
+    setView({ ...v, pct: v.pct || (s ? Math.round(fitScale(s) * 100) : 100), x: v.x + dx, y: v.y + dy });
+  };
+  const fit = () => setView(FIT);
+  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : wrap.current?.requestFullscreen());
+  const acts = useRef({ step, pan, fit, toggleFull });
+  acts.current = { step, pan, fit, toggleFull };
+
   useEffect(() => {
-    const el = wrap.current;
-    if (!el) return;
+    const el = wrap.current, body = el?.querySelector<HTMLElement>('.body');
+    if (!el || !body) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      if (!e.ctrlKey) return; // a plain wheel scrolls the page
       e.preventDefault();
-      stepRef.current(e.deltaY < 0 ? 1 : -1);
+      acts.current.step(e.deltaY < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    };
+    let last: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || (e.target as Element).closest('a')) return;
+      last = { x: e.clientX, y: e.clientY };
+      body.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!last) return;
+      const dx = e.clientX - last.x, dy = e.clientY - last.y;
+      if (!body.classList.contains('panning') && Math.hypot(dx, dy) < 3) return; // a click, so far
+      body.classList.add('panning');
+      last = { x: e.clientX, y: e.clientY };
+      acts.current.pan(dx, dy);
+    };
+    const onUp = () => { last = null; body.classList.remove('panning'); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const a = acts.current;
+      const run: Record<string, () => unknown> = {
+        '+': () => a.step(1), '=': () => a.step(1), '-': () => a.step(-1), 0: a.fit, f: a.toggleFull, F: a.toggleFull,
+        ArrowLeft: () => a.pan(40, 0), ArrowRight: () => a.pan(-40, 0), ArrowUp: () => a.pan(0, 40), ArrowDown: () => a.pan(0, -40),
+      };
+      if (!Object.hasOwn(run, e.key)) return;
+      e.preventDefault();
+      run[e.key]();
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    body.addEventListener('pointerdown', onDown);
+    body.addEventListener('pointermove', onMove);
+    body.addEventListener('pointerup', onUp);
+    body.addEventListener('pointercancel', onUp);
+    el.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      body.removeEventListener('pointerdown', onDown);
+      body.removeEventListener('pointermove', onMove);
+      body.removeEventListener('pointerup', onUp);
+      body.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('keydown', onKey);
+    };
   }, []);
+  useEffect(fit, [full]); // a view of the column means nothing on the whole screen
   useEffect(() => {
     const onChange = () => setFull(document.fullscreenElement === wrap.current);
     document.addEventListener('fullscreenchange', onChange);
@@ -288,16 +344,18 @@ function DiagramBar({ b, wrap }: { b: BlockData; wrap: React.RefObject<HTMLDivEl
     <div role="toolbar" aria-label="Diagram actions"
       className={'diagram-bar absolute top-2 right-2 z-10 flex gap-0.5 rounded-xl border border-line bg-page p-1 shadow-soft transition-opacity duration-200 ease-soft '
         + (full ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100')}>
-      <IconButton icon={ZoomOut} alt="Zoom out (Ctrl + wheel)" onClick={() => step(-1)} />
-      <button className="zoom-level flex h-7 min-w-11 items-center justify-center rounded-md border-0 bg-transparent px-1 font-mono text-xs text-muted hover:bg-soft hover:text-ink" title="Fit" aria-label="Zoom to fit" onClick={() => setZoom(null)}>
-        {zoom === null ? 'Fit' : `${Math.round(zoom * 100)}%`}
-      </button>
-      <IconButton icon={ZoomIn} alt="Zoom in (Ctrl + wheel)" onClick={() => step(1)} />
+      <IconButton icon={ZoomOut} alt="Zoom out" shortcut="zoomOut" onClick={() => step(-1)} />
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="ghost" size="sm" className="zoom-level min-w-11 font-mono text-xs text-muted-foreground" aria-label="Zoom to fit" onClick={fit} />}>
+          {view === FIT ? 'Fit' : `${view.pct}%`}
+        </TooltipTrigger>
+        <TooltipContent>Fit. Drag the diagram to pan.<Keys id="fit" /></TooltipContent>
+      </Tooltip>
+      <IconButton icon={ZoomIn} alt="Zoom in" shortcut="zoomIn" onClick={() => step(1)} />
       <span className="mx-0.5 my-1 w-px bg-divider" />
       {!full && <IconButton icon={Code} alt="Edit source" onClick={() => startEdit(b.id)} />}
       <IconButton icon={Sparkles} alt="Update with agent" onClick={askAgent} />
-      <IconButton icon={full ? Minimize2 : Maximize2} alt={full ? 'Exit full screen (Esc)' : 'Full screen'}
-        onClick={() => (full ? document.exitFullscreen() : wrap.current?.requestFullscreen())} />
+      <IconButton icon={full ? Minimize2 : Maximize2} alt={full ? 'Exit full screen (Esc)' : 'Full screen'} shortcut="full" data-full onClick={toggleFull} />
     </div>
   );
 }
@@ -310,7 +368,7 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
     return (
       <div className={`body rt-${b.render_as} flex min-h-6 items-center gap-2 text-faint` + ring}>
         <span className="italic">Empty.</span>
-        <button className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted" onClick={() => startEdit(b.id)}>
+        <button className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted-foreground" onClick={() => startEdit(b.id)}>
           <Code size={14} className="icon" /> Edit source
         </button>
         <span className="italic">or ask the agent.</span>
@@ -338,7 +396,7 @@ function SourceBody({ b, selected }: { b: BlockData; selected: boolean }) {
     );
   }
   return (
-    <div ref={wrap} className={'diagram relative' + (drawn ? ' drawn' : '')}>
+    <div ref={wrap} tabIndex={0} role="group" aria-label="Diagram" className={'diagram relative rounded-lg' + (drawn ? ' drawn' : '')}>
       {body}
       <DiagramBar b={b} wrap={wrap} />
     </div>
@@ -434,7 +492,7 @@ function SourceEditor({ b }: { b: BlockData }) {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') ta.current!.blur();
         }}
         onBlur={() => setTimeout(() => { if (S.editing === b.id && document.activeElement !== ta.current) finishEdit(b.id); }, 150)} />
-      <div className="caret-info text-xs text-muted" ref={info} />
+      <div className="caret-info text-xs text-muted-foreground" ref={info} />
       <div className="conflict text-xs text-danger">{S.editNote}</div>
     </div>
   );

@@ -35,7 +35,7 @@ function Outline({ blockId, column, index }: { blockId: string; column: boolean;
   if (!cells[0]) return null;
   const a = cells[0].getBoundingClientRect(), z = cells[cells.length - 1].getBoundingClientRect();
   return createPortal(
-    <div className="table-outline pointer-events-none absolute z-10 rounded-lg border-2 border-ink bg-ink/5"
+    <div className="table-outline pointer-events-none absolute z-0 rounded-lg border-2 border-ink bg-ink/5"
       style={{ left: a.left + scrollX, top: a.top + scrollY, width: z.right - a.left, height: z.bottom - a.top }} />,
     document.body,
   );

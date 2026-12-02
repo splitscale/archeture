@@ -1,25 +1,28 @@
 // The archeture window.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { FolderOpen, Settings, Sparkles } from 'lucide-react';
+import { Check, FolderOpen, Settings, Sparkles } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
 import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
-  openCompose, openMenu, pushCtx, refreshThreads, reload, scheduleReload, selectBlock, sendMessage, setBlock,
-  openProject, setTheme, showComposer, startEdit, themeSetting, toast, update, useStore,
+  openCompose, openMenu, openProject, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
+  setTheme, showComposer, startEdit, themeSetting, toast, update, useStore, type Theme,
 } from './state';
+import { clearHistory, deleteBlocks, duplicateBlock, highlight, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
+import { mod, type Shortcut } from './shortcuts';
+import { Keys, ShortcutsDialog } from './Keys';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent,
+  DropdownMenuSubTrigger, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Doc, Outline } from './Doc';
 import { Comments } from './Comments';
 import { Chat, Tabs } from './Chat';
-import { IconButton } from './IconButton';
-
-const MENU = 'menu absolute z-[31] min-w-[220px] origin-top rounded-xl border border-line bg-page p-1.5 shadow-float animate-pop';
-const MENU_ITEM = 'flex cursor-pointer justify-between rounded-lg px-2.5 py-1.5 hover:bg-soft aria-disabled:cursor-default aria-disabled:text-faint aria-disabled:hover:bg-transparent';
-const MENU_HEAD = 'px-2.5 pt-1.5 pb-1 text-xs text-muted';
 
 interface FloatingProps {
   rect: Anchor;
   above?: boolean;
-  beside?: boolean;
   className: string;
   id: string;
   label: string;
@@ -28,74 +31,74 @@ interface FloatingProps {
   onMouseDown?: (e: React.MouseEvent) => void;
 }
 
-/** Positions `children` at a viewport rect: above it (selection bar), below it, or beside it (submenu). */
-function Floating({ rect, above, beside, className, id, label, role, children, onMouseDown }: FloatingProps) {
+/** Positions `children` at a viewport rect: above it (selection bar) or below it. */
+function Floating({ rect, above, className, id, label, role, children, onMouseDown }: FloatingProps) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const anchor: Anchor = beside ? { left: rect.right ?? rect.left, top: rect.top, bottom: rect.top } : rect;
-    const top = above ? anchor.top + window.scrollY - el.offsetHeight - 6 : (anchor.bottom ?? anchor.top) + window.scrollY + 4;
+    const top = above ? rect.top + window.scrollY - el.offsetHeight - 6 : (rect.bottom ?? rect.top) + window.scrollY + 4;
     el.style.top = Math.max(window.scrollY + 60, top) + 'px';
-    el.style.left = Math.min(window.innerWidth - el.offsetWidth - 10, Math.max(10, anchor.left + window.scrollX)) + 'px';
+    el.style.left = Math.min(window.innerWidth - el.offsetWidth - 10, Math.max(10, rect.left + window.scrollX)) + 'px';
   });
   return <div ref={ref} className={className} id={id} role={role} aria-label={label} onMouseDown={onMouseDown}>{children}</div>;
 }
 
-function Item({ label, right, disabled, onSelect }: { label: string; right?: string; disabled?: boolean; onSelect: () => void }) {
+const Shortcuts = ({ id }: { id: Shortcut }) => <DropdownMenuShortcut className="pl-4"><Keys id={id} /></DropdownMenuShortcut>;
+/** A menu at a point or a rectangle of the page, with no trigger of its own. */
+const at = (r: Anchor) => ({ getBoundingClientRect: () => new DOMRect(r.left, r.top, (r.right ?? r.left) - r.left, (r.bottom ?? r.top) - r.top) });
+
+function TurnItems({ id }: { id: string }) {
+  const b = block(id)!;
   return (
-    <div role="menuitem" className={MENU_ITEM} aria-disabled={disabled ? 'true' : undefined}
-      onClick={(e) => { e.stopPropagation(); if (!disabled) { closeMenus(); onSelect(); } }}>
-      {label}{right ? <span>{right}</span> : null}
-    </div>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Turn into · keeps content</DropdownMenuLabel>
+      {S.D!.render_types.map((t) => (
+        <DropdownMenuItem key={t} onClick={() => { if (t !== b.render_as) turnInto(id, t); }}>
+          {LABEL[t] || t}{t === b.render_as && <Check className="ml-auto" />}
+        </DropdownMenuItem>
+      ))}
+    </DropdownMenuGroup>
   );
 }
 
 function BlockMenu({ id, rect }: { id: string; rect: Anchor }) {
   const b = block(id);
-  const ref = useRef<HTMLDivElement>(null);
   if (!b) return null;
-  const replace = async (cmd: string, args: Record<string, unknown>) => { setBlock(await call<Block>(cmd, args)); update(); };
   return (
-    <Floating className={MENU} id="blockmenu" role="menu" label="Block actions" rect={rect}>
-      <div ref={ref}>
-        <div className={MENU_HEAD}>Block · {id} · {b.render_as}</div>
-        <Item label="Ask agent" onSelect={() => { S.ctx.blocks = [id]; pushCtx(); openCompose(); }} />
-        <Item label="Insert block below" onSelect={async () => { const nid = await call<string>('insert_block', { after: id, render_as: 'prose' }); await reload(); startEdit(nid); }} />
-        <Item label="Comment" onSelect={() => showComposer(id, null)} />
-        <Item label="Highlight" disabled={!TEXT_TYPES.includes(b.render_as) || RICH_TYPES.includes(b.render_as) || !b.content}
-          onSelect={() => replace('highlight_range', { id, rev: b.rev, start: 0, end: b.content.length })} />
-        <div role="menuitem" className={MENU_ITEM}
-          onClick={(e) => { e.stopPropagation(); openMenu({ kind: 'turn', id, rect: ref.current!.parentElement!.getBoundingClientRect(), beside: true }); }}>
-          Turn into<span>›</span>
-        </div>
-        <Item label="Regenerate from graph" disabled={!b.generator} onSelect={() => replace('regenerate', { id })} />
-        <hr className="mx-1 my-1.5 border-0 border-t border-divider" />
-        <Item label="Copy block link" onSelect={() => navigator.clipboard.writeText(`archeture://${S.D!.project}#${id}`).then(() => toast('Copied the block link.'))} />
-        <Item label="Duplicate" onSelect={async () => { await call('duplicate_block', { id }); reload(); }} />
-        <Item label="Delete" onSelect={async () => {
-          if (!confirm(`Delete block ${id}? You cannot undo this.`)) return;
-          await call('delete_block', { id });
-          S.ctx.blocks = S.ctx.blocks.filter((x) => x !== id);
-          pushCtx();
-          reload();
-        }} />
-      </div>
-    </Floating>
+    <DropdownMenu open modal={false} onOpenChange={(open) => { if (!open) closeMenus(); }}>
+      <DropdownMenuContent id="blockmenu" className="menu min-w-56" finalFocus={false} anchor={at(rect)} aria-label="Block actions">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Block · {id} · {b.render_as}</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => { S.ctx.blocks = [id]; S.ctx.text = []; pushCtx(); openCompose(); }}>Ask agent<Shortcuts id="chat" /></DropdownMenuItem>
+          <DropdownMenuItem onClick={() => insertBelow(id)}>Insert block below</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => showComposer(id, null)}>Comment<Shortcuts id="comment" /></DropdownMenuItem>
+          <DropdownMenuItem disabled={!TEXT_TYPES.includes(b.render_as) || RICH_TYPES.includes(b.render_as) || !b.content}
+            onClick={() => highlight(id, 0, b.content.length)}>Highlight</DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>Turn into</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent id="turnmenu" className="menu min-w-48"><TurnItems id={id} /></DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuItem disabled={!b.generator} onClick={() => regenerate(id)}>Regenerate from graph</DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => navigator.clipboard.writeText(`archeture://${S.D!.project}#${id}`).then(() => toast('Copied the block link.'))}>Copy block link</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => duplicateBlock(id)}>Duplicate<Shortcuts id="duplicate" /></DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => deleteBlocks([id])}>Delete<Shortcuts id="delete" /></DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-function TurnMenu({ id, rect, beside }: { id: string; rect: Anchor; beside?: boolean }) {
-  const b = block(id);
-  if (!b) return null;
+/** Turn into, from the selection bar. */
+function TurnMenu({ id, rect }: { id: string; rect: Anchor }) {
+  if (!block(id)) return null;
   return (
-    <Floating className={MENU} id="turnmenu" role="menu" label="Turn into" rect={rect} beside={beside}>
-      <div className={MENU_HEAD}>Turn into · keeps content</div>
-      {S.D!.render_types.map((t) => (
-        <Item key={t} label={LABEL[t] || t} right={t === b.render_as ? '✓' : ''}
-          onSelect={async () => { setBlock(await call<Block>('turn_into', { id, rev: block(id)!.rev, render_as: t })); update(); }} />
-      ))}
-    </Floating>
+    <DropdownMenu open modal={false} onOpenChange={(open) => { if (!open) closeMenus(); }}>
+      <DropdownMenuContent id="turnmenu" className="menu min-w-48" anchor={at(rect)} aria-label="Turn into"><TurnItems id={id} /></DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -114,9 +117,7 @@ function SelBar({ rect }: { rect: Anchor }) {
     if (a === 'highlight') {
       if (t.start === null) { toast('This text spans formatting. Click the block and select it in the editor to highlight it.'); return; }
       if (S.editing === t.block) await finishEdit(t.block);
-      const b = block(t.block)!;
-      setBlock(await call<Block>('highlight_range', { id: t.block, rev: b.rev, start: t.start, end: t.end }));
-      update();
+      if (t.end !== null) await highlight(t.block, t.start, t.end);
     }
   };
   return (
@@ -129,6 +130,14 @@ function SelBar({ rect }: { rect: Anchor }) {
   );
 }
 
+async function openFolder() {
+  const path = await call<string | null>('pick_folder');
+  if (!path) return;
+  toast(`Opening ${path}. Indexing a new project can take a minute.`, 60000);
+  await openProject(path);
+  toast(`Opened ${path}`);
+}
+
 function Header() {
   const none = !S.D || S.D.no_project;
   const running = [...S.chats.values()].filter((c) => c.running).length;
@@ -138,18 +147,11 @@ function Header() {
     const path = await call<string>('export', { kind });
     toast(`Wrote ${path}`, 8000);
   };
-  const openFolder = async () => {
-    const path = await call<string | null>('pick_folder');
-    if (!path) return;
-    toast(`Opening ${path}. Indexing a new project can take a minute.`, 60000);
-    await openProject(path);
-    toast(`Opened ${path}`);
-  };
   const writeWithAgent = () => openCompose('Write the empty and stale sections of the document from the code.');
   return (
     <header className="top sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page px-6 py-3">
       <b>archeture</b>
-      <span id="docname" className="min-w-0 truncate text-muted">
+      <span id="docname" className="min-w-0 truncate text-muted-foreground">
         / {none ? '' : `${S.D!.project} · `}Software Architecture Document
         {!none && <span id="path" title={S.D!.path} className="ml-3 font-mono text-xs text-faint">{S.D!.path_display}</span>}
       </span>
@@ -157,37 +159,43 @@ function Header() {
       {!none && (
         <>
           <span className="pill flex shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-[13px]">
-            <span className="text-muted">Agent</span> <b id="agent">{S.D!.agent_name}</b>
-            <span id="running" className="text-muted">{running ? `· ${running} running` : ''}</span>
+            <span className="text-muted-foreground">Agent</span> <b id="agent">{S.D!.agent_name}</b>
+            <span id="running" className="text-muted-foreground">{running ? `· ${running} running` : ''}</span>
           </span>
-          <button id="write-with-agent" onClick={writeWithAgent} className="flex shrink-0 items-center gap-1.5 rounded-full border-ink px-3.5 font-semibold">
-            <Sparkles size={15} className="icon" /> Write with agent
-          </button>
+          <Button id="write-with-agent" variant="outline" size="lg" className="rounded-full px-3.5" onClick={writeWithAgent}>
+            <Sparkles data-icon="inline-start" /> Write with agent
+          </Button>
         </>
       )}
-      <div className="relative">
-        <IconButton id="settings" icon={Settings} alt="Settings" variant="outline" className="h-10 w-10 rounded-full"
-          onClick={(e) => { e.stopPropagation(); openMenu(S.menu?.kind === 'settings' ? null : { kind: 'settings' }); }} />
-        {S.menu?.kind === 'settings' && (
-          <div id="settings-menu" role="menu" className={MENU + ' top-[34px] right-0 min-w-[200px]'}>
-            <div className={MENU_HEAD}>Theme</div>
-            {(['light', 'dark', 'system'] as const).map((t) => (
-              <Item key={t} label={t === 'system' ? 'Same as system' : t[0].toUpperCase() + t.slice(1)} right={theme === t ? '✓' : ''} onSelect={() => setTheme(t)} />
-            ))}
-            <hr className="mx-1 my-1.5 border-0 border-t border-divider" />
-            <Item label="Open folder…" onSelect={openFolder} />
-            {!none && (
-              <>
-                <hr className="mx-1 my-1.5 border-0 border-t border-divider" />
-                <div className={MENU_HEAD}>Export</div>
-                <Item label="PDF" onSelect={() => exportAs('pdf')} />
-                <Item label="Markdown" onSelect={() => exportAs('md')} />
-                <Item label="HTML" onSelect={() => exportAs('html')} />
-              </>
-            )}
-          </div>
-        )}
-      </div>
+      <DropdownMenu modal={false} open={S.menu?.kind === 'settings'} onOpenChange={(open) => openMenu(open ? { kind: 'settings' } : null)}>
+        <DropdownMenuTrigger render={<Button id="settings" variant="outline" size="icon-lg" className="rounded-full" aria-label="Settings" />}>
+          <Settings aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent id="settings-menu" className="menu min-w-56" align="end">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Theme</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={theme} onValueChange={(t) => setTheme(t as Theme)}>
+              <DropdownMenuRadioItem value="light" closeOnClick>Light</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="dark" closeOnClick>Dark</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="system" closeOnClick>Same as system</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={openFolder}>Open folder…<Shortcuts id="open" /></DropdownMenuItem>
+            <DropdownMenuItem onClick={() => { S.help = true; update(); }}>Keyboard shortcuts<Shortcuts id="help" /></DropdownMenuItem>
+          </DropdownMenuGroup>
+          {!none && <DropdownMenuSeparator />}
+          {!none && (
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Export</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => exportAs('pdf')}>PDF</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportAs('md')}>Markdown</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportAs('html')}>HTML</DropdownMenuItem>
+            </DropdownMenuGroup>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </header>
   );
 }
@@ -219,11 +227,11 @@ function Start() {
         <button id="choose-folder" disabled={!!busy} onClick={choose} className="flex h-10 items-center gap-2 rounded-xl border-ink px-4 font-semibold">
           <FolderOpen size={16} className="icon" /> Choose folder…
         </button>
-        <span id="start-status" className="text-muted">{busy}</span>
+        <span id="start-status" className="text-muted-foreground">{busy}</span>
       </div>
       <nav id="recent" aria-label="Open recent project" className="mt-10">
-        <h2 className="mb-2 text-[13px] font-semibold text-muted">Open recent project</h2>
-        {recent.length === 0 && <p className="m-0 rounded-xl border border-dashed border-line px-3 py-3 text-[13px] text-muted">No recent projects yet. Projects that you open show here.</p>}
+        <h2 className="mb-2 text-[13px] font-semibold text-muted-foreground">Open recent project</h2>
+        {recent.length === 0 && <p className="m-0 rounded-xl border border-dashed border-line px-3 py-3 text-[13px] text-muted-foreground">No recent projects yet. Projects that you open show here.</p>}
         {recent.length > 0 && (
           <ul className="m-0 list-none overflow-hidden rounded-xl border border-line p-1 shadow-soft">
             {recent.map((r) => (
@@ -232,7 +240,7 @@ function Start() {
                   className="recent flex h-auto w-full flex-col items-start rounded-lg border-0 bg-transparent px-3 py-2 text-left"
                   onClick={() => open(r.path).catch(() => {}).finally(() => setBusy(''))}>
                   <span className="font-medium">{r.name}</span>
-                  <span className="w-full truncate font-mono text-xs text-muted">{r.path}</span>
+                  <span className="w-full truncate font-mono text-xs text-muted-foreground">{r.path}</span>
                 </button>
               </li>
             ))}
@@ -244,7 +252,64 @@ function Start() {
 }
 
 
-/** Global listeners: Tauri events from Rust, outside clicks, Escape. */
+/** Selects one block as an object. */
+function pick(id: string) {
+  S.ctx.blocks = [id];
+  S.ctx.text = [];
+  pushCtx();
+  document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Keyboard shortcuts (shortcuts.ts lists them). Inside an editor or a field only the ones that cannot
+    clash with typing work: its own undo, selection and deletion stay its own. */
+function onShortcut(e: KeyboardEvent) {
+  const t = e.target as HTMLElement;
+  // BlockNote marks every Esc in its editor as handled, also when it had nothing to close.
+  const richEsc = e.key === 'Escape' && !!t.closest('.bn-editor') && window.getSelection()?.isCollapsed;
+  if ((e.defaultPrevented && !richEsc) || e.isComposing) return;
+  const m = mod(e), key = e.key.toLowerCase();
+  const take = (f: () => unknown) => { e.preventDefault(); f(); };
+  if (m && !e.altKey && key === '/') return take(() => { S.help = !S.help; update(); });
+  if (S.help || S.menu || t.closest('[role="menu"], [role="dialog"]')) return;
+  if (m && !e.altKey && !e.shiftKey && key === 'o') return take(openFolder);
+  if (!S.D || S.D.no_project) return;
+  if (m && !e.altKey && !e.shiftKey && key === 's') return take(saveNow);
+  if (m && !e.altKey && !e.shiftKey && key === 'j') return take(() => openCompose());
+  if (m && e.altKey && key === 'm') {
+    const text = S.ctx.text[0], id = text?.block ?? S.ctx.blocks[0] ?? S.ctx.caret?.block;
+    if (id && block(id)) take(() => { S.selbar = null; showComposer(id, text ?? null); });
+    return;
+  }
+  const field = t.closest('input, textarea, [contenteditable="true"]');
+  if (field) {
+    // Esc in a block's editor selects the block. The source editor's Esc cancels, and popups close first.
+    const own = t.closest('.block');
+    if (e.key === 'Escape' && own && !S.editing && !document.querySelector('.bn-suggestion-menu, .bn-menu-dropdown')) take(() => { (t as HTMLElement).blur(); S.selbar = null; pick(own.id); });
+    return;
+  }
+  if (m && !e.altKey && key === 'z') return take(e.shiftKey ? redo : undo);
+  if (m && !e.altKey && key === 'y') return take(redo);
+  if (e.key === 'Escape') {
+    if (S.selbar || S.ctx.blocks.length || S.ctx.text.length) clearSelection();
+    return;
+  }
+  const ids = S.ctx.blocks;
+  if (!ids.length || t.closest('.diagram, button, a')) return;
+  const all = S.D.sections.flatMap((s) => s.blocks.map((b) => b.id));
+  if (m && !e.altKey && !e.shiftKey && key === 'd') return take(() => duplicateBlock(ids[0]));
+  if (m) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') return take(() => deleteBlocks([...ids].sort((a, b) => all.indexOf(a) - all.indexOf(b))));
+  if (e.key === 'Enter') return take(() => { const id = ids[0]; clearSelection(); startEdit(id); });
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    const dir = e.key === 'ArrowUp' ? -1 : 1;
+    if (e.altKey) return take(() => nudgeBlock(ids[0], dir));
+    const next = all[all.indexOf(dir < 0 ? ids[0] : ids[ids.length - 1]) + dir];
+    return take(() => { if (next) pick(next); });
+  }
+  if (key === 'f') document.querySelector<HTMLElement>(`#${ids[0]} [data-full]`)?.click();
+}
+
+/** Global listeners: events from the server, outside clicks, keys. */
 function useListeners() {
   useEffect(() => {
     reload();
@@ -273,30 +338,16 @@ function useListeners() {
       listen('outline', scheduleReload),
       listen('comments', () => refreshThreads()),
     ];
-    const onClick = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (!t.closest('.menu') && !t.closest('#settings')) closeMenus();
-    };
     // A click outside the blocks clears the selection. Places that act on the selection keep it.
     const onDown = (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest('.block, .menu, .selbar, .chat, .thread, .composer, .tabs, .top, .bn-container, [class*="mantine-"]')) return;
+      if ((e.target as HTMLElement).closest('.block, .menu, [data-slot], .selbar, .chat, .thread, .composer, .tabs, .top, .bn-container, [class*="mantine-"]')) return;
       if (S.ctx.blocks.length || S.ctx.text.length) clearSelection();
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || S.editing) return;
-      closeMenus();
-      if (S.selbar || S.ctx.blocks.length) {
-        S.selbar = null;
-        if (S.ctx.blocks.length) selectBlock(S.ctx.blocks[0], false);
-        else update();
-      }
-    };
-    document.addEventListener('click', onClick);
+    const onKey = (e: KeyboardEvent) => onShortcut(e);
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
       unlisten.forEach((f) => f());
-      document.removeEventListener('click', onClick);
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
@@ -317,8 +368,9 @@ export function App() {
   useStore();
   useListeners();
   useEffect(() => { document.title = S.D?.project ? `${S.D.project} · archeture` : 'archeture'; });
-  if (!S.D) return <><Header /><Toast /></>;
-  if (S.D.no_project) return <><Header /><Start /><Toast /></>;
+  useEffect(clearHistory, [S.D?.path]); // another project: its undo steps do not apply
+  if (!S.D) return <><Header /><ShortcutsDialog /><Toast /></>;
+  if (S.D.no_project) return <><Header /><Start /><ShortcutsDialog /><Toast /></>;
   return (
     <>
       <Header />
@@ -332,9 +384,10 @@ export function App() {
       </div>
       {S.selbar && <SelBar rect={S.selbar.rect} />}
       {S.menu?.kind === 'block' && <BlockMenu id={S.menu.id} rect={S.menu.rect} />}
-      {S.menu?.kind === 'turn' && <TurnMenu id={S.menu.id} rect={S.menu.rect} beside={S.menu.beside} />}
+      {S.menu?.kind === 'turn' && <TurnMenu id={S.menu.id} rect={S.menu.rect} />}
       <Chat />
       <Tabs />
+      <ShortcutsDialog />
       <Toast />
     </>
   );

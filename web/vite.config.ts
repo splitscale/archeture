@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [preact(), tailwindcss()],
   base: './',
+  resolve: { alias: { '@': '/src' } },
   build: { outDir: '../ui', emptyOutDir: true },
   // Dev mode (make dev): Vite serves the page with hot reload and forwards /api to archeture on port 7330.
   // changeOrigin sets the Host header that archeture checks.
