@@ -6,11 +6,11 @@
     "frontendDist": "ui",
     "beforeBuildCommand": {
       "script": "npm ci && npm run build",
-      "cwd": "editor"
+      "cwd": "web"
     },
     "beforeDevCommand": {
       "script": "npm run watch",
-      "cwd": "editor",
+      "cwd": "web",
       "wait": false
     }
   },

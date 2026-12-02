@@ -28,7 +28,7 @@ To build, you need Rust 1.95 or later and Node.js 20 or later. On Linux, you als
    make build
    ```
 
-   `make build` runs `npm ci` and `npm run build` in `editor/`, which writes `ui/vendor/`, then `cargo build --release`. A plain `cargo build` without `ui/vendor/` still works, but every block then uses the source editor.
+   `make build` runs `npm ci` and `npm run build` in `web/`, which writes the window into `ui/`, then `cargo build --release`. `ui/` is build output: run `make ui` before a plain `cargo build`.
 
 2. Build the packages:
 
@@ -95,9 +95,11 @@ Run `make` to list the tasks.
 | `make release V=0.1.1` | Sets the version, commits, tags `v0.1.1` and pushes. CI then builds the installers and publishes the release. |
 | `make clean` | Removes the build output. |
 
-## Rich editor
+## The window code
 
-`editor/` is a small Preact package with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. Vite builds it into `ui/vendor/editor.js` and `ui/vendor/editor.css`. `ui/app.js` loads it with `import('./vendor/editor.js')` and mounts one editor for each rich block.
+`web/` is the whole window: one React app (`src/App.jsx`, `Doc.jsx`, `Comments.jsx`, `Chat.jsx`, `RichEditor.jsx`, and the store in `state.js`) with [BlockNote](https://www.blocknotejs.org) (MPL-2.0) and its Mantine UI. It runs on Preact: Vite's Preact preset maps `react` and `react-dom` to `preact/compat`, so the code is written as React. Vite builds it into `ui/`, which Tauri embeds.
+
+Rich blocks (prose, ADR, rows, cards) use BlockNote:
 
 - The block's file stays Markdown. BlockNote's Markdown conversion is lossy: highlights (`==text==`), colors, underline and alignment have no Markdown form, so the toolbar and slash menu leave them out.
 - After you edit a rich block, BlockNote rewrites its Markdown in its own style, for example `*` for list items and padded table cells.
@@ -109,10 +111,10 @@ Run `make` to list the tasks.
 
 - The CLI serves `ui/` from a dev server on port 1430. When you save a file in `ui/`, the window reloads. Rust does not rebuild.
 - When you save a Rust file, the CLI rebuilds the app and starts it again.
-- `npm run watch` in `editor/` rebuilds `ui/vendor/` when you change the rich editor, and the window reloads.
+- `npm run watch` in `web/` rebuilds `ui/` when you change the window code, and the window reloads.
 - Debug builds have the web inspector. Right-click outside a block and select **Inspect Element**. A right-click on a block opens the block menu.
 
-`.taurignore` keeps `ui/` out of the Rust watcher.
+`.taurignore` keeps `ui/` and `web/` out of the Rust watcher.
 
 ## Agent
 
@@ -178,4 +180,8 @@ cargo test
 
 ## Credits
 
-The window uses icons from [Lucide](https://lucide.dev) (ISC license). `ui/icons.js` holds the icons the app uses and the license text.
+The window uses icons from [Lucide](https://lucide.dev) (`lucide-react`, ISC license).
+
+## License
+
+archeture is licensed under the MIT License. See `LICENSE`.

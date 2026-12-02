@@ -1,7 +1,6 @@
-// BlockNote editor for one archeture block. Built with Vite into ui/vendor/editor.js.
-// The plain-JS window (ui/app.js) imports mountEditor and owns saving, revs and live updates.
-import { render } from 'preact';
-import { useEffect, useMemo } from 'preact/hooks';
+// BlockNote editor for one archeture rich block (prose, ADR, rows, cards). The block stays
+// Markdown on disk; edits autosave through the store with the block's rev check.
+import { useEffect, useMemo } from 'react';
 import {
   BasicTextStyleButton,
   BlockTypeSelect,
@@ -21,10 +20,8 @@ import {
 } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { filterSuggestionItems } from '@blocknote/core/extensions';
-import { MessageSquare, PenLine, Sparkles } from 'lucide-preact';
-import '@fontsource-variable/inter/wght.css';
-import '@blocknote/mantine/style.css';
-import './editor.css';
+import { MessageSquare, PenLine, Sparkles } from 'lucide-react';
+import { S, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, sendMessage } from './state.js';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
 const SLASH_KEEP = new Set(['heading', 'heading_2', 'heading_3', 'heading_4', 'paragraph', 'bullet_list', 'numbered_list', 'check_list', 'code_block', 'table', 'quote', 'divider']);
@@ -134,19 +131,47 @@ function Editor({ markdown, onChange, actions, onBlockMenu, onReady }) {
   );
 }
 
-/// Mounts an editor in `el`. Returns a promise of a handle: setMarkdown, getMarkdown, focus, destroy.
-/// opts: { markdown, onChange(md), actions: [{ id, label, run(selectedText) }], onBlockMenu(rect) }
-export function mountEditor(el, opts) {
-  return new Promise((resolve) => {
-    render(
-      <Editor
-        markdown={opts.markdown}
-        onChange={opts.onChange || (() => {})}
-        actions={opts.actions || []}
-        onBlockMenu={opts.onBlockMenu || (() => {})}
-        onReady={(h) => resolve({ ...h, destroy: () => render(null, el) })}
-      />,
-      el,
-    );
-  });
+/// One rich block. Registers its editor handle with the store; applies text from other
+/// writers in place, unless the user is typing in it, which raises a conflict instead.
+export function RichBlock({ block }) {
+  const id = block.id;
+
+  useEffect(() => () => {
+    const r = rich.get(id);
+    if (r) clearTimeout(r.saveTimer);
+    rich.delete(id);
+  }, [id]);
+
+  useEffect(() => {
+    const r = rich.get(id);
+    if (!r || r.knownRev === block.rev) return;
+    if (document.getElementById(id)?.contains(document.activeElement)) {
+      S.conflicts[id] = { fresh: block, mine: r.getMarkdown() };
+      update();
+    } else {
+      r.knownRev = block.rev;
+      r.setMarkdown(block.content);
+    }
+  }, [block.rev]);
+
+  const actions = [
+    { id: 'ask', label: 'Ask agent', run: (q) => { setTextContext(id, q); openCompose(); } },
+    { id: 'comment', label: 'Comment', run: (q) => showComposer(id, q ? textRange(id, q) : null) },
+    { id: 'rewrite', label: 'Rewrite', run: (q) => { setTextContext(id, q); sendMessage(`Rewrite the selected text in block ${id}. Keep the meaning.`); } },
+  ];
+
+  return (
+    <Editor
+      markdown={block.content}
+      onChange={(md) => scheduleRichSave(id, md)}
+      actions={actions}
+      // Next tick: the click that chose the item would otherwise close the menu at once.
+      onBlockMenu={(rect) => setTimeout(() => { selectBlock(id, false); openMenu({ kind: 'block', id, rect }); }, 0)}
+      onReady={(handle) => {
+        rich.set(id, { ...handle, knownRev: block.rev, saveTimer: null });
+        if (S.focusOnMount === id) { S.focusOnMount = null; handle.focus(); }
+        update();
+      }}
+    />
+  );
 }

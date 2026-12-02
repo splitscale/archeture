@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Writes a Software Architecture Document with an AI agent"
+license = "MIT"
 
 [dependencies]
 anyhow = "1"

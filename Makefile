@@ -2,28 +2,30 @@
 
 BIN := target/release/archeture
 DIR ?= .
+# Parallel compile jobs; full parallelism can fill 15 GB of RAM. Raise on bigger machines.
+JOBS ?= 4
 TAURI := npx --yes @tauri-apps/cli@2
 
 .DEFAULT_GOAL := help
-.PHONY: help editor build dev run test lint fmt bundle install uninstall release clean
+.PHONY: help ui build dev run test lint fmt bundle install uninstall release clean
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
-editor: ## Build the rich editor bundle into ui/vendor/ (Preact + BlockNote)
-	cd editor && npm ci && npm run build
+ui: ## Build the window (React + BlockNote in web/) into ui/
+	cd web && npm ci && npm run build
 
-build: editor ## Build the release binary
-	cargo build --release
+build: ui ## Build the release binary
+	cargo build --release -j $(JOBS)
 
 dev: ## Dev mode: UI edits reload the window, Rust edits rebuild and restart (DIR=project)
 	$(TAURI) dev -- -- -C $(abspath $(DIR)) open
 
-run: editor ## Run the window from a debug build, without reload (DIR=project)
-	cargo run -- -C $(DIR) open
+run: ui ## Run the window from a debug build, without reload (DIR=project)
+	cargo run -j $(JOBS) -- -C $(DIR) open
 
 test: ## Run the tests
-	cargo test
+	cargo test -j $(JOBS)
 
 lint: ## Run clippy and check formatting
 	cargo clippy --all-targets
