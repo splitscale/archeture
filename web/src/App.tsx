@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Doc, Outline } from './Doc';
 import { Comments } from './Comments';
+import { FieldMenu } from './FieldMenu';
 import { Chat, Tabs } from './Chat';
 import { DocDialogs, Start, Switcher, copyId, openDialog } from './Docs';
 
@@ -377,6 +378,7 @@ export function App() {
       </div>
       {S.selbar && <SelBar rect={S.selbar.rect} />}
       {S.menu?.kind === 'block' && <BlockMenu id={S.menu.id} rect={S.menu.rect} />}
+      {S.menu?.kind === 'field' && <FieldMenu key={S.menu.id + S.menu.field} menu={S.menu} />}
       {S.menu?.kind === 'turn' && <TurnMenu id={S.menu.id} rect={S.menu.rect} />}
       <Chat />
       <Tabs />

@@ -688,10 +688,12 @@ impl Doc {
                     add("error", s, Some(b), "id", Some("ID"), format!("Another case has the ID {id}"));
                 }
                 if !PRIORITIES.contains(&get("Priority").as_str()) {
-                    add("error", s, Some(b), "priority", Some("Priority"), "Use P0 to P5".into());
+                    add("error", s, Some(b), "priority", Some("Priority"), "Choose P0 to P5".into());
                 }
-                if passed(&b.content).is_none() {
-                    add("error", s, Some(b), "status", Some("Status"), "Use one checkbox, Passed".into());
+                // One short line of text: a checkbox or a list is not a status.
+                let status = get("Status");
+                if status.is_empty() || status.contains('\n') || status.contains("[ ]") || status.contains("[x]") {
+                    add("error", s, Some(b), "status", Some("Status"), "Choose a status".into());
                 }
                 if get("Expected result").is_empty() {
                     add("error", s, Some(b), "expected", Some("Expected result"), "No expected result".into());
@@ -776,17 +778,8 @@ fn under_heading(md: &str, key: &str) -> Option<String> {
 /// Priorities of a test case, the most urgent first.
 pub const PRIORITIES: &[&str] = &["P0", "P1", "P2", "P3", "P4", "P5"];
 
-/// The status of a test case: the checkbox under its Status heading. None when there is no such checkbox.
-pub fn passed(md: &str) -> Option<bool> {
-    let v = field(md, "Status");
-    let mut lines = v.lines().filter(|l| !l.trim().is_empty());
-    let item = lines.next()?.trim().trim_start_matches(['-', '*', '+']).trim_start();
-    match (item, lines.next()) {
-        ("[ ] Passed", None) => Some(false),
-        ("[x] Passed" | "[X] Passed", None) => Some(true),
-        _ => None,
-    }
-}
+/// Statuses of a test case that every document has. A document can use others.
+pub const STATUSES: &[&str] = &["Not run", "Passed", "Failed", "Blocked"];
 
 /// Words of a Markdown text: letters, digits and hyphens.
 pub fn words(md: &str) -> Vec<&str> {
@@ -1016,7 +1009,7 @@ mod tests {
         };
         let first = |t: &Doc, s: &str| t.section(s).unwrap().blocks[0].clone();
         put(&t, &first(&t, "4"), "| ID | Feature | Condition |\n| --- | --- | --- |\n| COND-001 | a | b |\n| COND-002 | a | c |\n");
-        put(&t, &first(&t, "5"), "| Key | Value |\n| --- | --- |\n| ID | `TC-001` |\n| Objective | COND-001 |\n| Priority | P1 |\n| Traces to | [4.2](#sad/s4.2) |\n| Expected result |  |\n\n#### Status\n\n* [ ] Passed\n");
+        put(&t, &first(&t, "5"), "| Key | Value |\n| --- | --- |\n| ID | `TC-001` |\n| Objective | COND-001 |\n| Priority | P1 |\n| Traces to | [4.2](#sad/s4.2) |\n| Expected result |  |\n\n#### Status\n\nNot run\n");
         put(&t, &first(&t, "6"), "| ID | Cases |\n| --- | --- |\n| TP-001 | TC-001, TC-009 |\n");
         let keys = |t: &Doc| -> Vec<String> {
             let v = t.validate(&HashSet::new()).unwrap();
@@ -1028,11 +1021,11 @@ mod tests {
         assert_eq!(field(&rich, "Expected result"), "1. It lists.\n2. It ends.");
         assert!(field(&rich, "Inputs").ends_with("ls\n```"));
         assert_eq!(field(&rich, "ID"), "TC-001");
-        let status = |v: &str| passed(&format!("#### Status\n\n{v}\n"));
-        assert_eq!((status("- [x] Passed"), status("* [ ] Passed")), (Some(true), Some(false)));
-        assert_eq!((status("Not run"), status("- [ ] Failed"), status("")), (None, None, None));
-        assert_eq!(passed("| Status | [x] Passed |"), Some(true));
-        assert_eq!(field("#### Expected result\n\n#### Notes\n\nx", "Expected result"), "");
+        put(&t, &first(&t, "5"), &case.replace("Not run", "* [ ] Passed"));
+        assert!(keys(&t).contains(&"status".to_string()));
+        put(&t, &first(&t, "5"), &case.replace("Not run", "Waits for data").replace("| P1 |", "| High |"));
+        assert!(!keys(&t).contains(&"status".to_string()) && keys(&t).contains(&"priority".to_string()));
+        put(&t, &first(&t, "5"), &case);
         t.ignore(&format!("{}:expected", first(&t, "5")), true).unwrap();
         assert_eq!(keys(&t), ["location", "case-COND-002", "procedure-TC-009"]);
         assert!(t.export_md().is_ok());
