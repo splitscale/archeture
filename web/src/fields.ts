@@ -8,8 +8,8 @@ import { S, openMenu } from './state';
 
 /** Options of each field. `add`: the user can add other values. */
 export const FIELDS: Record<string, { options: string[]; add: boolean }> = {
-  Priority: { options: ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'], add: false },
-  Status: { options: ['Not run', 'Passed', 'Failed', 'Blocked'], add: true },
+  Priority: { options: ['No priority', 'Urgent', 'High', 'Medium', 'Low'], add: false },
+  Status: { options: ['Todo', 'Passed', 'Failed', 'Blocked'], add: true },
 };
 
 /** A test case: a block of Section 5 of a Test Specification. */
