@@ -28,6 +28,29 @@ The agent chat needs the Claude Code CLI (`claude`) or the Codex CLI (`codex`), 
 
 To install from source, run `make install`, or `make ui` and then `cargo install --path .`.
 
+## Quick start
+
+1. Install archeture (see [Install](#install)), and install and log in to Claude Code:
+
+   ```sh
+   claude auth login
+   ```
+
+2. Open your project:
+
+   ```sh
+   cd path/to/your/project
+   archeture
+   ```
+
+   The browser opens the app. The first time, archeture indexes the code and creates `.archeture/` with an empty document.
+
+3. Click **Write with agent** in the header. The agent reads the code graph and writes the empty sections. You can see its steps in the chat window.
+4. Read the document. To change a block, edit it in place, or select it and click **Ask agent**.
+5. To export, open the settings menu (gear icon) and select **PDF**, **Markdown**, **HTML** or **Print…**.
+
+To use Codex instead of Claude Code, set `agent = "codex"` in `.archeture/config.toml`. See [Agent](#agent).
+
 ## Build
 
 To build, you need Rust 1.95 or later and Node.js 20 or later.
