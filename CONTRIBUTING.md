@@ -67,11 +67,13 @@ The agent follows `src/guide/writing.md` (Simplified Technical English, and the 
 
 The page talks to archeture over HTTP: `POST /api/<command>` runs a command, and `GET /api/events` is a stream of server-sent events (file and chat changes). The server listens on `127.0.0.1` only. The address that archeture prints contains a random access token, and each `/api` request must send it. A request whose `Host` header is not `127.0.0.1` or `localhost` gets a 403 error. Other web pages in the same browser therefore cannot use the server.
 
+While a project is open, a worker thread watches the project's code (`src/app.rs`, `code_worker`). It watches each folder that holds a file that git does not ignore, one level deep, so `.git/`, `.archeture/`, `target/`, `node_modules/` and ignored build output such as `ui/` cost nothing. When no change comes for 3 seconds and a code file changed, appeared or went away, it rebuilds the graph. The new `graph.json` replaces the old one in one rename. The `.archeture/` watcher then sends a `graph` event, and the page reloads the document. `rebuild_graph` and `archeture index` send the same event. `watch_code = false` in `config.toml` turns the worker off. The graph build is AST only (graphify-rs), so the worker starts no AI model.
+
 ## Storage
 
 ```text
 <project>/.archeture/          in the repo, committed
-  config.toml                  agent CLI
+  config.toml                  agent CLI, watch_code
   doc.json                     sections, block order, deleted block IDs
   blocks/blk_4f2a.md           one file for each block: TOML front matter, then the body
   graph/graph.json             graphify-rs output
@@ -92,7 +94,7 @@ Each write goes to a temp file first. Then archeture renames the temp file over 
 | Group | Tools |
 | --- | --- |
 | Read | `get_outline`, `get_block`, `get_context`, `get_comments` |
-| Graph | `query_graph`, `get_node` |
+| Graph | `query_graph`, `get_node`, `rebuild_graph`: indexes the code again and returns the counts of files, symbols and edges, and the time it took |
 | Guide | `get_guide` (writing, diagrams), `define_term` |
 | Source | `read_file`: a project file with line numbers, for files that the user mentions with @. It refuses paths outside the project. |
 | Generate | `generate_diagram` (component, dependency, class, sequence, dfd), `generate_table` (module, interfaces, stride, assets, traceability) |

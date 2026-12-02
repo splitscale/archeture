@@ -210,6 +210,7 @@ function Header() {
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Document</DropdownMenuLabel>
                 <DropdownMenuCheckboxItem checked={docTablesFit()} onCheckedChange={setDocTablesFit}>Wrap all tables to fit</DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem checked={S.D!.watch_code} onCheckedChange={setWatchCode}>Rebuild the graph when code changes</DropdownMenuCheckboxItem>
               </DropdownMenuGroup>
             </>
           )}
@@ -233,6 +234,12 @@ function Header() {
       </DropdownMenu>
     </header>
   );
+}
+
+async function setWatchCode(on: boolean) {
+  if (!(await call('set_watch_code', { on }).then(() => true, () => false))) return;
+  S.D!.watch_code = on;
+  update();
 }
 
 /** Choose folder… shows the desktop's folder dialog: the same dialog a page gets for a file upload.
@@ -379,6 +386,8 @@ function useListeners() {
         update();
       }),
       listen('outline', scheduleReload),
+      // A new code graph changes which cites are stale.
+      listen('graph', scheduleReload),
       listen('comments', () => refreshThreads()),
     ];
     // A click outside the blocks clears the selection. Places that act on the selection keep it.

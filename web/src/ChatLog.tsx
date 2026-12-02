@@ -54,6 +54,7 @@ function stepLabel(ev: ChatEvent, done: boolean): string {
     get_block: ['Reading', 'Read', b],
     get_context: ['Reading', 'Read', 'your selection'],
     get_comments: ['Reading', 'Read', 'the comments'],
+    rebuild_graph: ['Rebuilding', 'Rebuilt', 'the code graph'],
     query_graph: ['Searching', 'Searched', `the code for “${str('question')}”`],
     get_node: ['Looking up', 'Looked up', str('id')],
     get_guide: ['Reading', 'Read', `the guide to ${str('topic')}`],

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// Folders that a walk skips when the project is not a git repository.
-const SKIP: &[&str] = &["node_modules", "target", "build", "dist", "out", "vendor", "__pycache__"];
+pub const SKIP: &[&str] = &["node_modules", "target", "build", "dist", "out", "vendor", "__pycache__"];
 const MAX_FILES: usize = 50_000;
 const MAX_READ_BYTES: u64 = 512 << 10;
 const MAX_READ_LINES: usize = 2000;

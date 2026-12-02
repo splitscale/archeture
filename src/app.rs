@@ -45,6 +45,8 @@ pub struct App {
     /// Project root. None until the user opens a folder from the start screen.
     start: Mutex<Option<PathBuf>>,
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    /// Stops the worker that rebuilds the graph when the code changes. None when it does not run.
+    code_worker: Mutex<Option<Sender<CodeMsg>>>,
     chats: Mutex<HashMap<String, Chat>>,
     graph: Mutex<(Option<SystemTime>, Arc<Graph>)>,
     /// One sender for each open event stream.
@@ -307,6 +309,18 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         // The HTML export, for the browser to print.
         "print_html" => crate::render::export_html(&app.doc()?).map(Value::from).map_err(e),
         "open_project" => open_project(app, &s("path")?).map(Value::from),
+        // Turns the worker that rebuilds the graph on code changes on or off, for this project.
+        "set_watch_code" => {
+            let doc = app.doc()?;
+            let on = a["on"].as_bool().ok_or("Argument on is missing.")?;
+            set_watch_code(&doc.dir, on).map_err(e)?;
+            if on {
+                start_code_worker(app, &doc);
+            } else {
+                stop_code_worker(app);
+            }
+            Ok(json!(on))
+        }
         "list_files" => {
             let doc = app.doc()?;
             let files = crate::files::list(doc.project_root());
@@ -364,7 +378,7 @@ fn load(app: &Arc<App>) -> R<Value> {
         "project": doc.project_root().file_name().map(|n| n.to_string_lossy().into_owned()),
         "path": doc.project_root().display().to_string(),
         "path_display": tilde(doc.project_root()),
-        "agent": agent, "agent_name": agent::display_name(&agent), "limits": app.limits.lock().unwrap().clone(),
+        "agent": agent, "agent_name": agent::display_name(&agent), "watch_code": watch_code(&doc.dir), "limits": app.limits.lock().unwrap().clone(),
         "sections": sections, "threads": app.local()?.threads().map_err(e)?, "chats": chats,
         "render_types": crate::doc::RENDER_TYPES,
     }))
@@ -582,6 +596,10 @@ fn activate(app: &Arc<App>, root: &Path) -> anyhow::Result<()> {
     let doc = Doc::open(root)?;
     let local = Local::for_project(root)?;
     *app.watcher.lock().unwrap() = Some(watch(app.clone(), &doc, &local)?);
+    stop_code_worker(app);
+    if watch_code(&doc.dir) {
+        start_code_worker(app, &doc);
+    }
     // The recent list is a convenience: a write error must not stop the project from opening.
     let _ = crate::local::add_recent(root);
     Ok(())
@@ -611,6 +629,8 @@ fn watch(app: Arc<App>, doc: &Doc, local: &Local) -> notify::Result<notify::Reco
                     ("block", n.trim_end_matches(".md").to_string())
                 }
                 (_, "doc.json") => ("outline", String::new()),
+                // graph.json replaced by the code worker, rebuild_graph or `archeture index`.
+                ("graph", "graph.json") => ("graph", String::new()),
                 ("comments", n) if n.ends_with(".json") => ("comments", String::new()),
                 _ => continue,
             };
@@ -622,6 +642,166 @@ fn watch(app: Arc<App>, doc: &Doc, local: &Local) -> notify::Result<notify::Reco
     w.watch(&doc.dir, RecursiveMode::Recursive)?;
     w.watch(&local.dir.join("comments"), RecursiveMode::NonRecursive)?;
     Ok(w)
+}
+
+// ---------- code worker ----------
+
+/// Wait this long after the last code change before the graph is rebuilt.
+const DEBOUNCE: Duration = Duration::from_secs(3);
+
+const WATCH_NOTE: &str = "# Rebuild the code graph when the code changes. Default true.";
+
+enum CodeMsg {
+    Changed(PathBuf),
+    Stop,
+}
+
+/// `watch_code = false` in .archeture/config.toml turns the code worker off. It is on by default.
+fn watch_code(archeture_dir: &Path) -> bool {
+    std::fs::read_to_string(archeture_dir.join("config.toml"))
+        .ok()
+        .and_then(|s| s.parse::<toml::Table>().ok())
+        .and_then(|t| t.get("watch_code").and_then(|v| v.as_bool()))
+        .unwrap_or(true)
+}
+
+/// Writes the setting as one line, so the other lines and their comments stay.
+fn set_watch_code(archeture_dir: &Path, on: bool) -> io::Result<()> {
+    let path = archeture_dir.join("config.toml");
+    let old = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<&str> = old
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("watch_code") && *l != WATCH_NOTE)
+        .collect();
+    if !on {
+        lines.extend([WATCH_NOTE, "watch_code = false"]);
+    }
+    std::fs::write(&path, lines.join("\n") + "\n")
+}
+
+fn stop_code_worker(app: &App) {
+    if let Some(tx) = app.code_worker.lock().unwrap().take() {
+        let _ = tx.send(CodeMsg::Stop);
+    }
+}
+
+/// Starts the worker that watches the project's code and rebuilds the graph after a change.
+fn start_code_worker(app: &Arc<App>, doc: &Doc) {
+    stop_code_worker(app);
+    let (tx, rx) = mpsc::channel();
+    *app.code_worker.lock().unwrap() = Some(tx.clone());
+    let (a, root, out) = (
+        app.clone(),
+        doc.project_root().to_path_buf(),
+        doc.graph_path().with_file_name(""),
+    );
+    std::thread::spawn(move || {
+        if let Err(err) = code_worker(&a, &root, &out, tx, rx) {
+            eprintln!("The code watcher stopped: {err}");
+        }
+    });
+}
+
+/// The git-visible code files, relative to the root.
+fn code_set(root: &Path) -> HashSet<String> {
+    crate::files::list(root)
+        .into_iter()
+        .filter(|f| crate::graph::is_code_path(f))
+        .collect()
+}
+
+/// Watches each folder that holds a git-visible file, one level deep. Folders that git ignores,
+/// hidden folders (.git, .archeture) and build folders (target, node_modules) are not watched,
+/// so their changes cost nothing. `extra` adds new folders before git lists a file in them.
+fn watch_dirs(
+    w: &mut notify::RecommendedWatcher,
+    root: &Path,
+    watched: &mut HashSet<PathBuf>,
+    extra: &[PathBuf],
+) {
+    use notify::{RecursiveMode, Watcher};
+    let listed = crate::files::list(root);
+    let dirs = std::iter::once(root.to_path_buf())
+        .chain(
+            listed
+                .iter()
+                .filter_map(|f| root.join(f).parent().map(Path::to_path_buf)),
+        )
+        .chain(extra.iter().filter(|p| p.is_dir()).cloned());
+    for d in dirs {
+        if !watched.contains(&d) && w.watch(&d, RecursiveMode::NonRecursive).is_ok() {
+            watched.insert(d);
+        }
+    }
+    watched.retain(|d| d.is_dir());
+}
+
+/// The path relative to the root, with /, if it is not in a hidden or build folder.
+fn rel_path(root: &Path, p: &Path) -> Option<String> {
+    let r = p.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
+    let skip = r
+        .split('/')
+        .any(|c| c.starts_with('.') || crate::files::SKIP.contains(&c));
+    (!r.is_empty() && !skip).then_some(r)
+}
+
+/// The worker loop: collects changes until 3 s pass without one, then rebuilds the graph if a code
+/// file changed, appeared or went away. The graph build is AST only (graphify-rs), with no LLM.
+fn code_worker(
+    app: &App,
+    root: &Path,
+    out: &Path,
+    tx: Sender<CodeMsg>,
+    rx: mpsc::Receiver<CodeMsg>,
+) -> notify::Result<()> {
+    use notify::EventKind;
+    use notify::event::ModifyKind;
+    let r = root.to_path_buf();
+    let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        let Ok(ev) = res else { return };
+        if ev.kind.is_access() || matches!(ev.kind, EventKind::Modify(ModifyKind::Metadata(_))) {
+            return;
+        }
+        for p in ev.paths {
+            if rel_path(&r, &p).is_some() {
+                let _ = tx.send(CodeMsg::Changed(p));
+            }
+        }
+    })?;
+    let mut watched = HashSet::new();
+    watch_dirs(&mut w, root, &mut watched, &[]);
+    let mut known = code_set(root);
+    loop {
+        let mut changed = match rx.recv() {
+            Ok(CodeMsg::Changed(p)) => vec![p],
+            _ => return Ok(()),
+        };
+        loop {
+            match rx.recv_timeout(DEBOUNCE) {
+                Ok(CodeMsg::Changed(p)) => changed.push(p),
+                Ok(CodeMsg::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(RecvTimeoutError::Timeout) => break,
+            }
+        }
+        watch_dirs(&mut w, root, &mut watched, &changed);
+        let now = code_set(root);
+        let hit = now != known
+            || changed
+                .iter()
+                .any(|p| rel_path(root, p).is_some_and(|r| now.contains(&r)));
+        known = now;
+        if !hit {
+            continue;
+        }
+        match crate::graph::rebuild(root, out) {
+            Ok(sum) => {
+                // The browser hears of it from the .archeture watcher, which sees graph.json change.
+                *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
+                println!("Code changed. {sum}");
+            }
+            Err(err) => eprintln!("The code graph could not be rebuilt: {err}"),
+        }
+    }
 }
 
 // ---------- HTTP ----------
@@ -772,6 +952,7 @@ pub fn open(start: PathBuf, port: u16, browser: bool, ui_url: Option<String>) ->
     let app = Arc::new(App {
         start: Mutex::new(None),
         watcher: Mutex::new(None),
+        code_worker: Mutex::new(None),
         chats: Mutex::new(HashMap::new()),
         graph: Mutex::new((None, Arc::new(Graph::default()))),
         subs: Mutex::new(vec![]),
