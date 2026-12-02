@@ -25,6 +25,7 @@ import { GripVertical, MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
 import { TableExtendButton, TableHandle } from './TableHandle';
 import { fieldsExtension, isCase } from './fields';
+import { spellExtension } from './spell';
 import { S, invoke, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, openLink, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
@@ -199,7 +200,7 @@ function toMarkdown(md: string): string {
 
 function Editor({ markdown, fields, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote({
-    extensions: fields ? [fieldsExtension()] : [],
+    extensions: fields ? [spellExtension(), fieldsExtension()] : [spellExtension()],
     links: {
       isValidLink: (href) => /^(https?:|mailto:|code:|#)/i.test(href),
       onClick: (e) => {
