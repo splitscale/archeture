@@ -102,6 +102,8 @@ agent = "claude"   # or "codex"
 watch_code = false # optional: do not rebuild the graph when the code changes
 ```
 
+Your own agent can read the docs too, for example Claude Code while it works on the code: `claude mcp add archeture -- archeture -C /path/to/project mcp`. Its `doc_graph` tool gives all documents as a compact graph, with one line for each section, block, requirement, condition and test case, and the links between them and to the code. That is about a third of the size of the text, and a query such as `conflict save` returns only the matching part. The agent then reads only the blocks it needs. The tool's description names the SAD, SRS, BRS, SDD, test specification, requirements, architecture and ADRs, so an agent uses it when you ask about the docs. Without `--doc`, the server only reads.
+
 archeture starts the agent itself, one process for each chat run, connected to `archeture mcp`. Claude Code runs with its built-in tools off, so it learns about the code only from the graph tools. The agent follows a writing guide based on Simplified Technical English and a diagram guide based on five rules for UML diagrams.
 
 ## Where the document lives
@@ -117,7 +119,7 @@ archeture starts the agent itself, one process for each chat run, connected to `
 | `archeture list` | Lists the documents: ID, kind and title. |
 | `archeture index` | Rebuilds the code graph. The app does this by itself when the code changes. |
 | `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one. |
-| `archeture mcp` | MCP server on stdio for an agent CLI. |
+| `archeture mcp` | MCP server on stdio for an agent CLI. Without `--doc` in a project with several documents, it only reads. |
 | `archeture ask "<message>" [--block <id>]` | One headless agent run without the app. |
 | `archeture validate` | Finds stale cites, empty required sections, diagrams that do not render or have no discussion, views without a viewpoint, and test cases without an expected result or a trace. Checks every document, or the one that `--doc` names. Exits with code 1 when it finds issues. |
 | `archeture export --md \| --html \| --pdf [-o FILE]` | Writes the document. Markdown goes to standard output by default. HTML and PDF go to `.archeture/export/` by default. |

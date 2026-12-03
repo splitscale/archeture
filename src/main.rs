@@ -1,6 +1,7 @@
 mod agent;
 mod app;
 mod doc;
+mod docgraph;
 mod files;
 mod graph;
 mod guide;

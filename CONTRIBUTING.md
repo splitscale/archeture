@@ -98,6 +98,7 @@ A kind is a TOML file in `src/kinds/`: the outline, the standard, the prompt of 
 | Group | Tools |
 | --- | --- |
 | Read | `get_outline`, `get_block`, `get_context`, `get_comments` |
+| Docs as a graph | `doc_graph` (`src/docgraph.rs`): documents, sections, blocks in one line each, rows by ID (COND-001, TC-001) and the links between them (mentions, section links, code cites). A query returns the matching nodes, their neighbors and their sections. `archeture mcp` without `--doc`, in a project with several documents, is a reader: only the read tools, and `doc` on `get_outline` and `get_block` names any document |
 | Graph | `query_graph`, `get_node`, `rebuild_graph`: indexes the code again and returns the counts of files, symbols and edges, and the time it took |
 | Guide | `get_guide` (writing, diagrams), `define_term` |
 | Source | `read_file`: a project file with line numbers, for files that the user mentions with @. It refuses paths outside the project. |

@@ -11,6 +11,10 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+/// The tools of a reader: a client that runs `archeture mcp` without --doc in a project with several documents.
+const READ_TOOLS: &[&str] = &["doc_graph", "get_outline", "get_block", "query_graph", "rebuild_graph", "read_file", "get_node", "get_guide", "define_term"];
+
+/// The tools for a document of `kind`. An empty kind: a reader, with the read tools only.
 fn tools(kind: &str) -> Value {
     let s = |t: &str, d: &str| json!({"type": t, "description": d});
     let rev = s(
@@ -27,8 +31,14 @@ fn tools(kind: &str) -> Value {
         "Overwrite a block that the user edited (pinned). Default false.",
     );
     let tool = |name: &str, desc: &str, props: Value, req: &[&str]| json!({"name": name, "description": desc, "inputSchema": {"type": "object", "properties": props, "required": req}});
-    let doc = s("string", "ID of a linked document, to read it. Default: the document that you write.");
+    let doc = s("string", "ID of a document of the project, to read it. Default: the document that you write.");
     let mut list = json!([
+        tool(
+            "doc_graph",
+            "The project's documentation as a compact graph: the docs (SAD, SRS, BRS, SDD, test specification, interface specification), their sections, each block in one line, requirements, conditions and test cases by ID (FR-001, COND-001, TC-001), ADRs, and the links between them and to the code. Use it first for any question about the docs, the architecture, the design, the requirements, the tests or a decision, instead of reading blocks one by one: it costs far fewer tokens. Then read only the blocks you need with get_block.",
+            json!({"query": s("string", "Words to look for, for example: conflict save, COND-008, deployment view. The answer has the matching nodes, their neighbors and their sections. Empty: the whole map."), "doc": s("string", "Only this document, by ID. Default: all documents of the project."), "budget": s("integer", "The most characters to return. Default 8000.")}),
+            &[]
+        ),
         tool(
             "get_outline",
             "Sections, block IDs, render types, revs and status (empty, draft, stale), and the linked documents.",
@@ -188,7 +198,7 @@ fn tools(kind: &str) -> Value {
         ),
     ]);
     let hide = if kind == "sad" { "add_test_case" } else { "add_adr" };
-    list.as_array_mut().unwrap().retain(|t| t["name"] != hide);
+    list.as_array_mut().unwrap().retain(|t| t["name"] != hide && (!kind.is_empty() || READ_TOOLS.contains(&t["name"].as_str().unwrap_or(""))));
     list
 }
 
@@ -334,6 +344,8 @@ fn traceability(doc: &Doc, g: &Graph, scope: &str) -> Result<Vec<Vec<String>>> {
 
 struct Server {
     start: PathBuf,
+    /// No document was chosen: only the read tools work.
+    reader: bool,
     doc: Option<String>,
     graph: Graph,
     graph_mtime: Option<SystemTime>,
@@ -357,6 +369,9 @@ impl Server {
     }
 
     fn call(&mut self, name: &str, a: &Value) -> Result<String> {
+        if self.reader && !READ_TOOLS.contains(&name) {
+            bail!("This server reads the documents only. To write one, start it with --doc <id>.");
+        }
         let mut doc = Doc::open(&self.start, self.doc.as_deref())?;
         self.refresh(&doc)?;
         let str_ = |k: &str| {
@@ -370,6 +385,16 @@ impl Server {
         };
         let done = |b: Block| format!("Stored {} at rev {}.{}", b.id, b.rev, crate::guide::notes(&b));
         Ok(match name {
+            "doc_graph" => {
+                let mut docs = crate::doc::list(&doc.root);
+                if let Some(only) = a["doc"].as_str().filter(|x| !x.is_empty()) {
+                    docs.retain(|d| d.id == only);
+                    if docs.is_empty() {
+                        bail!("The project has no document {only}.");
+                    }
+                }
+                crate::docgraph::render(&docs, a["query"].as_str().unwrap_or(""), a["budget"].as_u64().unwrap_or(8000) as usize)?
+            }
             "get_outline" => {
                 let d = linked(&doc, &a["doc"])?;
                 let links: Vec<Value> = d
@@ -620,12 +645,10 @@ impl Server {
 }
 
 /// The document itself, or one that it links to.
+/// A document of the project, to read. Default: the one that the agent writes.
 fn linked(doc: &Doc, id: &Value) -> Result<Doc> {
-    let id = id.as_str().unwrap_or(&doc.id);
-    if id != doc.id && !doc.file.links.iter().any(|l| l == id) {
-        bail!("{id} is not a linked document.");
-    }
-    Doc::open(doc.project_root(), Some(id))
+    let id = id.as_str().filter(|x| !x.is_empty()).unwrap_or(&doc.id);
+    Doc::open(doc.project_root(), Some(id)).map_err(|_| anyhow!("The project has no document {id}."))
 }
 
 /// What the agent must do next about a diagram's discussion.
@@ -637,10 +660,20 @@ fn discuss(doc: &Doc, diagram: &str) -> String {
 }
 
 pub fn serve(start: PathBuf, doc: Option<String>) -> Result<()> {
-    // The kind sets the prompt and the tools.
-    let kind = Doc::open(&start, doc.as_deref())?.kind();
+    // The kind sets the prompt and the tools. Without --doc in a project with several documents, the
+    // client is a reader: it reads any document and writes none.
+    let (kind, doc, reader) = match Doc::open(&start, doc.as_deref()) {
+        Ok(d) => (Some(d.kind()), doc, false),
+        Err(_) if doc.is_none() => {
+            let root = crate::doc::find_root(&start)?;
+            let first = crate::doc::list(&root).into_iter().next().ok_or_else(|| anyhow!("The project has no document."))?;
+            (None, Some(first.id), true)
+        }
+        Err(e) => return Err(e),
+    };
     let mut srv = Server {
         start,
+        reader,
         doc,
         graph: Graph::default(),
         graph_mtime: None,
@@ -668,10 +701,10 @@ pub fn serve(start: PathBuf, doc: Option<String>) -> Result<()> {
                 "protocolVersion": p["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "archeture", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": crate::agent::system_prompt(kind)
+                "instructions": format!("For a question about this project's docs (the SAD, SRS, BRS, SDD, test specification, requirements, architecture, design, ADRs or test cases), call doc_graph first: it gives the documents as a compact graph, then read only the blocks you need with get_block. {}", kind.map(crate::agent::system_prompt).unwrap_or_default())
             })),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools": tools(&kind.id)})),
+            "tools/list" => Ok(json!({"tools": tools(kind.map_or("", |k| k.id.as_str()))})),
             "tools/call" => {
                 let r = srv.call(p["name"].as_str().unwrap_or(""), &p["arguments"]);
                 let (mut text, err) = match r {
