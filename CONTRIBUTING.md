@@ -103,7 +103,7 @@ A kind is a TOML file in `src/kinds/`: the outline, the standard, the prompt of 
 | Guide | `get_guide` (writing, diagrams), `define_term` |
 | Source | `read_file`: a project file with line numbers, for files that the user mentions with @. It refuses paths outside the project. |
 | Generate | `generate_diagram` (component, dependency, class, sequence, dfd), `generate_table` (module, interfaces, stride, assets, traceability, tests, untested, test_traceability) |
-| Write | `create_section`, `add_block`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr` (SAD), `add_test_case` (Test Specification), `set_render_type`, `add_code_ref`, `reply_comment` |
+| Write | `create_section`, `add_block`, `write_text`, `write_diagram`, `write_table`, `write_code`, `add_adr` (SAD), `add_test_case` (Test Specification), `set_render_type`, `add_code_ref`, `remove_code_ref`, `reply_comment` |
 | Ask | `ask_user`: questions with choices in the chat |
 | Check | `validate` |
 

@@ -2,6 +2,18 @@
 
 All notable changes to archeture. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- MCP: `remove_code_ref`, so that the agent can clear a stale cite.
+- Notes are a draft that you commit or discard. Problems show as squiggles with a hover card, and in a Problems panel.
+
+### Fixed
+
+- Fix with agent could not clear a stale-cite warning: no tool removed the old cite.
+- The text of a table row stays readable while its mark blinks.
+
 ## [0.3.0] - 2026-12-03
 
 ### Added

@@ -173,6 +173,12 @@ fn tools(kind: &str) -> Value {
             &["block_id", "rev", "node_id"]
         ),
         tool(
+            "remove_code_ref",
+            "Removes a cite from a block. Use it for a stale cite, which is not in the graph any more: add the cite that takes its place with add_code_ref, check that the text still matches the code, then remove the old one.",
+            json!({"block_id": id, "rev": rev, "node_id": s("string", "The cite to remove, as get_block or validate gives it")}),
+            &["block_id", "rev", "node_id"]
+        ),
+        tool(
             "get_context",
             "The user's current selection: blocks, text ranges with quotes, caret block, line and column.",
             json!({}),
@@ -622,6 +628,17 @@ impl Server {
                 done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
                     if !b.cites.iter().any(|c| c == node) {
                         b.cites.push(node.into());
+                    }
+                    Ok(())
+                })?)
+            }
+            "remove_code_ref" => {
+                let node = str_("node_id")?;
+                done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
+                    let n = b.cites.len();
+                    b.cites.retain(|c| c != node);
+                    if b.cites.len() == n {
+                        bail!("The block does not cite {node}. It cites: {}.", b.cites.join(", "));
                     }
                     Ok(())
                 })?)
