@@ -39,9 +39,16 @@ jobs:
           else
             cp target/release/archeture "$name"/ && tar czf "$name.tar.gz" "$name"
           fi
+      # The release notes are this version's section of CHANGELOG.md.
+      - if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          { echo "Unpack the archive, put archeture on your PATH, then run archeture in a project folder."; echo
+            awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md; } > notes.md
       - if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
           name: archeture ${{ github.ref_name }}
-          body: "archeture ${{ github.ref_name }}. Unpack the archive, put archeture on your PATH, then run archeture in a project folder."
+          body_path: notes.md
           files: archeture-*.*
