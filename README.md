@@ -2,8 +2,8 @@
 
 <h1>Archeture</h1>
 
-<p>a true living documentation.<br>
-built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
+<p>A true living documentation.<br>
+Built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
 
 [![Release](https://img.shields.io/github/v/release/splitscale/archeture)](https://github.com/splitscale/archeture/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/splitscale/archeture/release.yml?label=build)](https://github.com/splitscale/archeture/actions/workflows/release.yml)
@@ -18,7 +18,7 @@ built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
 
 </div>
 
-archeture indexes your code from its syntax tree, so the same code always gives the same graph. An AI agent writes the Software Architecture Document and the Test Specification from that graph, to ISO/IEC/IEEE 42010 and 29119-3. When the code changes, validate shows which blocks no longer match. More kinds are planned: see [docs/kinds](docs/kinds/README.md).
+archeture indexes your code from its syntax tree, so the same code always gives the same graph. An AI agent writes the Software Architecture Document and the Test Specification from that graph, to ISO/IEC/IEEE 42010 and 29119-3. A Project Charter turns the notes of a first client meeting into what you will build, with sections you can paste into the agreement. When the code changes, validate shows which blocks no longer match. More kinds are planned: see [docs/kinds](docs/kinds/README.md).
 
 Each block is one Markdown file in `.archeture/`, so the docs change in the same pull request as the code. archeture replaces CodeSee and tools like it. It is one Rust binary and needs only an agent CLI: Claude Code on the $20 Pro plan, or Codex. Local models are planned.
 
@@ -81,6 +81,7 @@ To use Codex instead of Claude Code, see [Agent](#agent).
 - The document has an outline with the status of each section (empty, draft or stale). Text blocks edit in place with a formatting toolbar and a `/` menu, and changes save as you type.
 - Tables have row and column handles to sort, move, insert and delete. A wide table wraps to fit, or you can let it overflow to the right.
 - Diagrams are Mermaid. Each one has a toolbar to edit the source, ask the agent to update or explain it, or view it full screen with pan and zoom.
+- In a Project Charter, click **Notes** or press Ctrl + Alt + J to jot a meeting note. Each note goes into the meeting notes with the time, and the agent drafts the charter from them.
 - The priority and the status of a test case are dropdowns. Type in the status list to add a value of your own.
 - Type `@` to mention a section, a symbol or a file. A section mention opens the section, and a code mention shows the code at that place.
 - Select text or a block to ask the agent about it, comment on it, highlight it or turn it into another block type. Comment threads stay level with the line they quote, and the agent can answer them.

@@ -11,6 +11,7 @@ export const SHORTCUTS = {
   open: { keys: ['Mod', 'O'], label: 'Open folder', group: 'Document' },
   newDoc: { keys: ['Mod', 'Alt', 'N'], label: 'New document', group: 'Document' },
   help: { keys: ['Mod', '/'], label: 'Keyboard shortcuts', group: 'Document' },
+  jot: { keys: ['Mod', 'Alt', 'J'], label: 'Jot a meeting note (Project Charter)', group: 'Document' },
   select: { keys: ['Esc'], label: 'Select the block you are editing, then deselect it', group: 'Selected block' },
   next: { keys: ['↑', '↓'], label: 'Select the block above or below', group: 'Selected block' },
   edit: { keys: ['Enter'], label: 'Edit the block', group: 'Selected block' },

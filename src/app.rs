@@ -143,6 +143,22 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             let doc = app.doc(a)?;
             app.block_json(&doc, &doc.block(&s("id")?).map_err(e)?)
         }
+        // Adds one line to the Meeting notes of the document (a Project Charter), with no rev check: notes
+        // come fast, and each one only adds a line.
+        "append_note" => {
+            let doc = app.doc(a)?;
+            let line = s("line")?;
+            let sec = doc.file.sections.iter().find(|x| x.title == "Meeting notes").ok_or("This document has no Meeting notes section.")?;
+            let id = sec.blocks.first().cloned().ok_or("The Meeting notes section has no block.")?;
+            let b = doc
+                .write(&id, None, "user", |b| {
+                    let body = b.content.trim_end();
+                    b.content = if body.is_empty() { format!("{line}\n") } else { format!("{body}\n{line}\n") };
+                    Ok(())
+                })
+                .map_err(e)?;
+            app.block_json(&doc, &b)
+        }
         "save_block" => {
             let content = s("content")?;
             write_block(app, a, &s("id")?, arg_u64(a, "rev")?, |b| b.content = content)

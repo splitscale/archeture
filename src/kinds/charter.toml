@@ -1,0 +1,115 @@
+id = "charter"
+tag = "Charter"
+name = "Project Charter"
+standard = "Informative: PMBOK Guide project charter, PRINCE2 project brief"
+summary = "What you will build for a client, written in or right after the first meeting: the problem, the goals, the minimal solution, scope, deliverables, milestones and budget. Its scope, deliverables and milestones can be pasted into the agreement."
+write = "Draft the charter from the meeting notes in Section 0. Ask me about what the notes do not say."
+prompt = """
+You write a Project Charter in the archeture app, from the notes that the user took in a meeting with a client. \
+The notes are in Section 0, one line for each note, with the time. A line that starts with ? is an open question, ! a risk, x out of scope, $ money (budget or appetite). \
+Write every other section from the notes, in the client's words where you can. Do not invent facts: what the notes do not say, ask with ask_user, or leave the row empty. Never invent a price, a date or a name. \
+Section 1: the problem in one or two sentences (the current state and the state the client wants), one real example from the notes, the root cause (the chain of whys), the current workaround, and the appetite (the time or money the client will spend). \
+Section 2: a table of the people. Mark at least one person of the client as a decision maker. \
+Section 3: one to five goals, each with a measure and a target. Goals do not go into the agreement. \
+Section 4.2: the options, from the least code to the most: a change of process, a spreadsheet or shared document, a configured existing product, automation of existing tools, custom code. For each option: chosen, or rejected with the reason. Choose the option with the least code that meets the goals. Section 4.1 says what you propose in three to five sentences, and why it is the smallest path. \
+Sections 2, 5, 6, 7 and 9 go into the agreement as they are: write each row so that it stands alone, with no reference to another section, and no words such as maybe or TBD. \
+Section 5.1 and 5.2: one checkable item for each row. Out of scope is never empty. \
+Section 6: each deliverable has an acceptance criterion that another person can check, a goal (G-01) and a scope item (S-01). Delivered or done is not a criterion. \
+Section 7: each milestone names its deliverables (D-01). \
+Section 8: the pricing model and an estimate range only if the notes give them. The agreement sets the price. \
+Section 12: the outcome of the meeting and the next step, with an owner and a date. \
+Mention an ID of this document as [G-01](#id:G-01). Keep the IDs: SH-01, G-01, O-01, S-01, X-01, D-01, M-01, A-01, C-01, R-01."""
+sections = [
+  { num = "", title = "Metadata", blocks = ["keyvalue"], source = "you" },
+  { num = "0", title = "Meeting notes", blocks = ["prose"], source = "you" },
+  { num = "1", title = "Problem", blocks = ["keyvalue"], source = "agent" },
+  { num = "2", title = "Stakeholders and roles", blocks = ["table"], source = "agent" },
+  { num = "3", title = "Goals and success measures", blocks = ["table"], source = "agent" },
+  { num = "4", title = "Proposed solution", blocks = [], source = "agent" },
+  { num = "4.1", title = "Summary", blocks = ["prose"], source = "agent" },
+  { num = "4.2", title = "Options considered", blocks = ["table"], source = "agent" },
+  { num = "5", title = "Scope", blocks = [], source = "agent" },
+  { num = "5.1", title = "In scope", blocks = ["table"], source = "agent" },
+  { num = "5.2", title = "Out of scope", blocks = ["table"], source = "agent" },
+  { num = "6", title = "Deliverables and acceptance", blocks = ["table"], source = "agent" },
+  { num = "7", title = "Milestones", blocks = ["table"], source = "agent" },
+  { num = "8", title = "Budget and pricing model", blocks = ["keyvalue"], source = "you" },
+  { num = "9", title = "Assumptions and constraints", blocks = ["table"], source = "agent" },
+  { num = "10", title = "Risks", blocks = ["table"], source = "agent" },
+  { num = "11", title = "Change control", blocks = ["prose"], source = "you" },
+  { num = "12", title = "Decision and next steps", blocks = ["keyvalue"], source = "you" },
+]
+
+[init]
+"1" = """
+| Key | Value |
+| --- | --- |
+| Problem statement | |
+| Example | |
+| Root cause | |
+| Current workaround | |
+| Appetite | |
+"""
+"2" = """
+| ID | Name or role | Party | Responsibility | Decision maker |
+| --- | --- | --- | --- | --- |
+"""
+"3" = """
+| ID | Goal | Measure | Target |
+| --- | --- | --- | --- |
+"""
+"4.2" = """
+| ID | Option | Kind | Decision | Reason |
+| --- | --- | --- | --- | --- |
+"""
+"5.1" = """
+| ID | In scope |
+| --- | --- |
+"""
+"5.2" = """
+| ID | Out of scope |
+| --- | --- |
+"""
+"6" = """
+| ID | Deliverable | Acceptance criterion | Goal | Scope |
+| --- | --- | --- | --- | --- |
+"""
+"7" = """
+| ID | Milestone | Deliverables | Target date | Payment |
+| --- | --- | --- | --- | --- |
+"""
+"8" = """
+| Key | Value |
+| --- | --- |
+| Pricing model | |
+| Estimate range | |
+| Basis of estimate | |
+| Payment schedule | |
+| Not in the price | |
+| Valid until | |
+
+The estimate is not a price. The agreement sets the price and the payment terms.
+"""
+"9" = """
+| ID | Type | Statement | If it is not true |
+| --- | --- | --- | --- |
+"""
+"10" = """
+| ID | Risk | Impact | Response | Owner |
+| --- | --- | --- | --- | --- |
+"""
+"11" = """
+Either party may ask for a change in writing. The consultancy then states the effect of the change on scope, price and dates. Work on a change starts after a decision maker of the client approves it in writing.
+"""
+"12" = """
+| Key | Value |
+| --- | --- |
+| Outcome | |
+| Next document | |
+| Next step | |
+| Owner | |
+| Due | |
+| Approved by | |
+
+Approval of this charter is not the signature of an agreement.
+"""
