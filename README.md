@@ -2,8 +2,8 @@
 
 <h1>Archeture</h1>
 
-<p>A true living documentation.<br>
-Built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
+<p>a true living documentation.<br>
+built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
 
 [![Release](https://img.shields.io/github/v/release/splitscale/archeture)](https://github.com/splitscale/archeture/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/splitscale/archeture/release.yml?label=build)](https://github.com/splitscale/archeture/actions/workflows/release.yml)
