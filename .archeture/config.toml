@@ -1,0 +1,2 @@
+# Agent CLI that archeture starts for a chat: "claude" or "codex".
+agent = "claude"

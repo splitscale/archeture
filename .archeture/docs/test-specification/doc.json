@@ -1,0 +1,179 @@
+{
+  "kind": "test-spec",
+  "title": "Test Specification",
+  "links": [
+    "sad"
+  ],
+  "sections": [
+    {
+      "id": "meta",
+      "num": "",
+      "title": "Metadata",
+      "required": true,
+      "blocks": [
+        "blk_134d"
+      ]
+    },
+    {
+      "id": "s1",
+      "num": "1",
+      "title": "Introduction",
+      "required": false,
+      "blocks": []
+    },
+    {
+      "id": "s1.1",
+      "num": "1.1",
+      "title": "Purpose",
+      "required": true,
+      "blocks": [
+        "blk_eb6b"
+      ]
+    },
+    {
+      "id": "s1.2",
+      "num": "1.2",
+      "title": "Scope",
+      "required": true,
+      "blocks": [
+        "blk_6616"
+      ]
+    },
+    {
+      "id": "s1.3",
+      "num": "1.3",
+      "title": "Definitions, acronyms and abbreviations",
+      "required": true,
+      "blocks": [
+        "blk_adad"
+      ]
+    },
+    {
+      "id": "s1.4",
+      "num": "1.4",
+      "title": "References",
+      "required": true,
+      "blocks": [
+        "blk_e776"
+      ]
+    },
+    {
+      "id": "s2",
+      "num": "2",
+      "title": "Test items and features",
+      "required": true,
+      "blocks": [
+        "blk_e74e"
+      ]
+    },
+    {
+      "id": "s3",
+      "num": "3",
+      "title": "Test approach",
+      "required": true,
+      "blocks": [
+        "blk_80fd"
+      ]
+    },
+    {
+      "id": "s4",
+      "num": "4",
+      "title": "Test model",
+      "required": true,
+      "blocks": [
+        "blk_aa2d"
+      ]
+    },
+    {
+      "id": "s5",
+      "num": "5",
+      "title": "Test cases",
+      "required": true,
+      "blocks": [
+        "blk_592e",
+        "blk_7e17",
+        "blk_b483",
+        "blk_fa9a",
+        "blk_e382",
+        "blk_9e60",
+        "blk_f4f2",
+        "blk_83bb",
+        "blk_684b",
+        "blk_1071",
+        "blk_cb1a",
+        "blk_2f2e",
+        "blk_39a9",
+        "blk_c928",
+        "blk_eef3",
+        "blk_738f",
+        "blk_2d04",
+        "blk_4cc1",
+        "blk_c483",
+        "blk_c176",
+        "blk_b075",
+        "blk_f5b9",
+        "blk_9f1b",
+        "blk_31cb",
+        "blk_8d2e",
+        "blk_2dcf",
+        "blk_2b90",
+        "blk_4fa3",
+        "blk_c8d0",
+        "blk_0605",
+        "blk_46be",
+        "blk_9756",
+        "blk_8f4f",
+        "blk_4df4",
+        "blk_7eb8",
+        "blk_afd1",
+        "blk_bd6a",
+        "blk_91ac",
+        "blk_db7d",
+        "blk_720a",
+        "blk_6aaa",
+        "blk_7609",
+        "blk_8af9",
+        "blk_ab38",
+        "blk_d9cd"
+      ]
+    },
+    {
+      "id": "s6",
+      "num": "6",
+      "title": "Test procedures",
+      "required": true,
+      "blocks": [
+        "blk_1242"
+      ]
+    },
+    {
+      "id": "s7",
+      "num": "7",
+      "title": "Test data and environment requirements",
+      "required": true,
+      "blocks": [
+        "blk_e345"
+      ]
+    },
+    {
+      "id": "s8",
+      "num": "8",
+      "title": "Traceability",
+      "required": true,
+      "blocks": [
+        "blk_74fb"
+      ]
+    },
+    {
+      "id": "sA",
+      "num": "A",
+      "title": "Appendix: existing test inventory",
+      "required": true,
+      "blocks": [
+        "blk_79b8",
+        "blk_a170"
+      ]
+    }
+  ],
+  "deleted": []
+}
