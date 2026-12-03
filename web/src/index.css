@@ -280,3 +280,25 @@
   .chat-enter { opacity: 0; transform: translateY(4px); }
 }
 @keyframes swap-out { to { opacity: 0; transform: translateY(-5px); filter: blur(2px); } }
+
+/* Problems from validate (squiggles.ts, Issues.tsx): a wavy underline as in VS Code, red for an error and
+   amber for a warning, under the exact text. Its card opens on hover and on focus. */
+.squiggle {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  text-decoration-skip-ink: none;
+}
+.squiggle-error { text-decoration-color: var(--color-danger); }
+.squiggle-warning { text-decoration-color: var(--color-stale); }
+span.squiggle[tabindex] { cursor: default; }
+span.squiggle[tabindex]:focus-visible { outline-offset: 3px; }
+/* A dropdown field keeps its pill, and the squiggle runs under its value. */
+.bn-editor .field-select .squiggle { text-decoration-line: underline !important; }
+/* The card grows from the text it is about. Reduced motion: the rule above drops the animation. */
+.issue-card { transform-origin: top left; animation: pop 140ms var(--ease-soft); }
+.issue-card[data-side="top"] { transform-origin: bottom left; }
+.notes-fab { transition-property: background-color, box-shadow, transform; transition-duration: 160ms; transition-timing-function: var(--ease-soft); }
+.notes-fab:active { transform: scale(0.97); }
+.jot { transform-origin: bottom right; }

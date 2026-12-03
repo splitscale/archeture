@@ -76,12 +76,13 @@ To use Codex instead of Claude Code, see [Agent](#agent).
 ## Features
 
 - The document title in the header lists the documents of the project. You can switch, add, rename and duplicate them there. Click **archeture** to see all of them and the recent ones.
-- The footer counts what `archeture validate` found. Each issue shows under its block, with **Fix with agent**, **Fix manually** and **Ignore**. Click the counts to list the issues or to fix all of them with the agent.
+- Problems that `archeture validate` finds show as in VS Code. A wavy line marks the exact text: red for an error, amber for a warning. In a test case it marks the field value. For an empty required section it marks the section heading. Point at the line, or put the caret in it and press Ctrl + ., to see the problem with **Fix with agent**, **Fix manually** and **Ignore**.
+- The footer counts the problems. Click the counts, or press Ctrl + Shift + M, to open the Problems list. It groups the problems by section. Click a problem to go to it. Fix all of them with the agent from there, or restore the ones you ignored.
 - When only you can decide something, the agent asks in the chat with choices.
 - The document has an outline with the status of each section (empty, draft or stale). Text blocks edit in place with a formatting toolbar and a `/` menu, and changes save as you type.
 - Tables have row and column handles to sort, move, insert and delete. A wide table wraps to fit, or you can let it overflow to the right.
 - Diagrams are Mermaid. Each one has a toolbar to edit the source, ask the agent to update or explain it, or view it full screen with pan and zoom.
-- In a Project Charter, click **Notes** or press Ctrl + Alt + J to jot a meeting note. Each note goes into the meeting notes with the time, and the agent drafts the charter from them.
+- In a Project Charter, click **Notes** at the bottom right of the document, click **Take notes** in the Meeting notes heading, or press Ctrl + Alt + J. Type a note and press Enter. The note waits in a list with its time, and you can remove it. Click **Commit**, or press Ctrl + Enter, to add all the notes to the meeting notes in one step. Ctrl + Z undoes it. **Discard** drops the notes. Notes that you did not commit stay when you close the notes or reload the page, and the **Notes** button shows how many there are. The agent drafts the charter from the meeting notes.
 - The priority and the status of a test case are dropdowns. Type in the status list to add a value of your own.
 - Type `@` to mention a section, a symbol or a file. A section mention opens the section, and a code mention shows the code at that place.
 - Select text or a block to ask the agent about it, comment on it, highlight it or turn it into another block type. Comment threads stay level with the line they quote, and the agent can answer them.

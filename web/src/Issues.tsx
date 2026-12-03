@@ -1,84 +1,309 @@
-// What validate found: the counts in the footer, and the issues of one block under it.
-import { CircleX, ChevronDown, Sparkles, TriangleAlert } from 'lucide-react';
+// What validate found, shown the way VS Code shows problems: a squiggle under the text (squiggles.ts in rich
+// blocks, plain spans elsewhere), a hover card with the actions, and a Problems panel from the footer counts.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, CircleX, Sparkles, TriangleAlert, X } from 'lucide-react';
 import type { Issue } from './types';
-import { S, block, blockName, fixAllWithAgent, fixWithAgent, ignoreIssue, sectionOf, startEdit, update } from './state';
+import { S, RICH_TYPES, block, blockName, fixAllWithAgent, fixWithAgent, ignoreIssue, sectionOf, selectBlock, startEdit, update } from './state';
 import { goToBlock } from './ChatLog';
+import { descId, openIssues, ruleOf } from './squiggles';
+import { keysOf } from './shortcuts';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { IconButton } from './IconButton';
 
-const Icon = ({ level, plain }: { level: Issue['level']; plain?: boolean }) => (level === 'error'
-  ? <CircleX size={14} aria-hidden="true" className={plain ? '' : 'text-danger'} />
-  : <TriangleAlert size={14} aria-hidden="true" className={plain ? '' : 'text-stale'} />);
+const LEVEL = { error: 'Error', warning: 'Warning' } as const;
+export const IssueIcon = ({ level, plain }: { level: Issue['level']; plain?: boolean }) => (level === 'error'
+  ? <CircleX size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-danger')} />
+  : <TriangleAlert size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-stale')} />);
 
-const jump = (i: Issue) => {
-  if (i.block) goToBlock(i.block);
-  else document.getElementById('sec-' + i.section)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-};
+const message = (i: Issue) => `${i.field ? `${i.field}: ` : ''}${i.text}`;
+const open = () => S.issues.filter((i) => !i.ignored);
+const byKey = (k: string) => S.issues.find((i) => i.key === k);
+/** Errors first, then warnings. */
+const levelOrder = (a: Issue, b: Issue) => a.level.localeCompare(b.level);
 
-const where = (i: Issue) => {
-  const s = sectionOf(i.section);
+/** Squiggles of an issue on the page, in rich blocks or plain spans. */
+const squigglesOf = (k: string) => [...document.querySelectorAll<HTMLElement>('[data-issue]')].filter((el) => el.dataset.issue!.split('|').includes(k));
+
+/** Where an issue is, for the Problems panel: the test case ID and the field, or the block. */
+function where(i: Issue): string {
   const b = i.block ? block(i.block) : null;
-  const id = i.field && b?.content.match(/\|\s*ID\s*\|\s*`?([\w-]+)/)?.[1]; // a test case
-  return (id || (b ? blockName(b.id) : `${s?.num ?? ''} ${s?.title ?? ''}`)).trim();
-};
+  const id = b?.content.match(/\|\s*ID\s*\|\s*`?([\w-]+)/)?.[1]; // a test case
+  if (id) return i.field ? `${id}, ${i.field}` : id;
+  return b ? blockName(b.id) : 'Heading';
+}
 
-export function IssueCounts() {
-  const open = S.issues.filter((i) => !i.ignored).sort((a, b) => a.level.localeCompare(b.level)); // errors first
-  const n = (level: Issue['level']) => open.filter((i) => i.level === level).length;
-  const label = `${n('error')} errors, ${n('warning')} warnings`;
+/** Scrolls to an issue and selects it: its block, or the squiggle of a section heading. */
+function reveal(i: Issue) {
+  if (i.block) {
+    selectBlock(i.block, false);
+    goToBlock(i.block);
+  } else {
+    const el = document.getElementById('sec-' + i.section);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el?.querySelector<HTMLElement>('[data-issue]')?.focus({ preventScroll: true });
+  }
+}
+
+/** Puts the caret on the text of the issue, selected, so typing replaces it. */
+function fixManually(i: Issue) {
+  closeCard(false);
+  const el = squigglesOf(i.key)[0];
+  const pm = el?.closest<HTMLElement>('.ProseMirror');
+  if (el && pm) {
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    pm.focus({ preventScroll: true });
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(r);
+    return;
+  }
+  reveal(i);
+  const id = i.block ?? sectionOf(i.section)?.blocks[0]?.id;
+  if (id) setTimeout(() => { startEdit(id); update(); }, 0);
+}
+
+// ---------- hover card ----------
+
+let openTimer: ReturnType<typeof setTimeout> | undefined;
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
+/** The element the card belongs to, to give focus back when it closes from the keyboard. */
+let origin: HTMLElement | null = null;
+let refocusing = false;
+
+function openCard(el: HTMLElement, kbd: boolean) {
+  clearTimeout(closeTimer);
+  const keys = el.dataset.issue!.split('|');
+  const r = el.getBoundingClientRect();
+  origin = el;
+  S.issueCard = { keys, rect: { left: r.left, top: r.top, bottom: r.bottom }, kbd };
+  update();
+}
+function closeCard(refocus: boolean) {
+  clearTimeout(openTimer);
+  clearTimeout(closeTimer);
+  if (!S.issueCard) return;
+  const kbd = S.issueCard.kbd;
+  S.issueCard = null;
+  update();
+  if (refocus && kbd) {
+    const pm = origin?.closest<HTMLElement>('.ProseMirror');
+    refocusing = true; // the focus that comes back must not open the card again
+    (pm ?? origin)?.focus({ preventScroll: true });
+    refocusing = false;
+  }
+}
+const laterClose = () => { clearTimeout(closeTimer); closeTimer = setTimeout(() => closeCard(false), 250); };
+
+/** VS Code's hover: the icon, the message, the rule in muted text, then the actions. Opens on hover after a
+    short delay, on focus of a plain squiggle, and with Ctrl+. at the caret in a rich block. */
+export function IssueCard() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const over = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('#issue-card')) { clearTimeout(closeTimer); return; }
+      const el = t.closest<HTMLElement>('[data-issue]');
+      clearTimeout(openTimer);
+      if (!el) { if (S.issueCard && !S.issueCard.kbd) laterClose(); return; }
+      clearTimeout(closeTimer);
+      if (S.issueCard?.keys.join('|') === el.dataset.issue) return;
+      openTimer = setTimeout(() => openCard(el, false), S.issueCard ? 0 : 300); // the next one opens at once
+    };
+    const focusIn = (e: FocusEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('#issue-card') || refocusing) return;
+      if (t.matches('[data-issue][tabindex]')) openCard(t, false);
+      else if (S.issueCard) closeCard(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (!S.issueCard) return;
+      const t = e.target as HTMLElement;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCard(true); return; }
+      // From a focused plain squiggle: Enter, Space or Down goes into the card.
+      if (t.matches('[data-issue][tabindex]') && ['Enter', ' ', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault();
+        S.issueCard = { ...S.issueCard, kbd: true };
+        update();
+      } else if (!t.closest('#issue-card') && e.key.length === 1 && !e.ctrlKey && !e.metaKey) closeCard(false); // typing
+    };
+    // A card opened by hover goes away when the page scrolls; one opened by focus stays with its text.
+    const scroll = () => { if (S.issueCard && !S.issueCard.kbd && origin !== document.activeElement) closeCard(false); };
+    document.addEventListener('mouseover', over);
+    document.addEventListener('focusin', focusIn);
+    document.addEventListener('keydown', key, true);
+    window.addEventListener('scroll', scroll, { passive: true });
+    return () => {
+      document.removeEventListener('mouseover', over);
+      document.removeEventListener('focusin', focusIn);
+      document.removeEventListener('keydown', key, true);
+      window.removeEventListener('scroll', scroll);
+    };
+  }, []);
+  const card = S.issueCard;
+  const list = (card?.keys.map(byKey).filter((i): i is Issue => !!i && !i.ignored) ?? []).sort(levelOrder);
+  // Above the text when there is room, as in VS Code, else below it.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !card) return;
+    const h = el.offsetHeight, w = el.offsetWidth;
+    const above = card.rect.top - h - 6 > 64;
+    el.style.top = (above ? card.rect.top - h - 6 : (card.rect.bottom ?? card.rect.top) + 6) + 'px';
+    el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, card.rect.left)) + 'px';
+    el.dataset.side = above ? 'top' : 'bottom';
+  });
+  useLayoutEffect(() => { if (card?.kbd) ref.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }); }, [card?.kbd, card?.keys.join('|')]);
+  if (!card || !list.length) return null;
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger render={<button id="issue-counts" aria-label={label} title={label} className="mr-auto flex h-full items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-xs text-muted-foreground" />}>
-        <Icon level="error" plain />{n('error')}<span className="w-1" /><Icon level="warning" plain />{n('warning')}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent id="issue-menu" className="menu max-h-[50vh] w-96" side="top" align="start">
-        <DropdownMenuGroup>
-          <div className="sticky -top-1 z-1 -mx-1 bg-popover px-1 pt-1">
-            <DropdownMenuLabel>{open.length ? 'Found by validate' : 'No issues'}</DropdownMenuLabel>
-            {open.length > 0 && (
-              <DropdownMenuItem id="fix-all" className="border-b border-divider font-medium" onClick={fixAllWithAgent}>
-                <Sparkles aria-hidden="true" />Fix all with agent<span className="ml-auto text-xs font-normal text-muted-foreground">{open.length}</span>
-              </DropdownMenuItem>
-            )}
+    <div ref={ref} id="issue-card" role="dialog" aria-label={list.length > 1 ? `${list.length} problems` : 'Problem'}
+      className="issue-card fixed z-50 w-max max-w-[min(520px,calc(100vw-16px))] overflow-hidden rounded-xl border border-line bg-popover text-[13px] text-popover-foreground shadow-float"
+      onMouseEnter={() => clearTimeout(closeTimer)} onMouseLeave={() => { if (!card.kbd) laterClose(); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !(e.relatedTarget as HTMLElement | null)?.closest?.('[data-issue]')) closeCard(false); }}>
+      {list.map((i) => (
+        <div key={i.key} className="border-b border-divider last:border-b-0">
+          <div className="flex gap-2 px-3 pt-2.5 pb-1.5">
+            <span className="mt-[3px]"><IssueIcon level={i.level} /></span>
+            <p className="m-0 min-w-0 leading-5">
+              <span className="sr-only">{LEVEL[i.level]}: </span>{message(i)}
+              <span className="ml-2 font-mono text-xs whitespace-nowrap text-muted-foreground">validate({ruleOf(i)})</span>
+            </p>
           </div>
-          {open.map((i) => (
-            <DropdownMenuItem key={i.key} className="items-start" onClick={() => jump(i)}>
-              <span className="mt-0.5"><Icon level={i.level} /></span>
-              <span className="min-w-0"><span className="block">{i.field && `${i.field}: `}{i.text}</span><span className="block text-xs text-muted-foreground">{where(i)}</span></span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
+            <Button variant="ghost" size="xs" onClick={() => { closeCard(false); fixWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix with agent</Button>
+            <Button variant="ghost" size="xs" onClick={() => fixManually(i)}>Fix manually</Button>
+            <Button variant="ghost" size="xs" onClick={() => { closeCard(true); ignoreIssue(i.key, true); }}>Ignore</Button>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
-/** The issues of a block, each with what the user can do about it. */
-export function BlockIssues({ id }: { id: string }) {
-  const list = S.issues.filter((i) => i.block === id);
-  if (!list.length) return null;
+/** Text with a squiggle that is not in a rich editor: a section heading, or a summary line. Focus opens
+    its card, as hover does. */
+export function Squiggle({ issues, children, className = '' }: { issues: Issue[]; children: ReactNode; className?: string }) {
+  if (!issues.length) return <>{children}</>;
+  const level = issues.some((i) => i.level === 'error') ? 'error' : 'warning';
   return (
-    <ul aria-label="Issues" className="issues m-0 mt-1 flex list-none flex-wrap gap-1.5 p-0">
-      {list.map((i) => (
-        <li key={i.key}>
-          {i.ignored ? (
-            <span className="flex h-6 items-center gap-1.5 rounded-md border border-dashed border-line pl-2 text-xs text-muted-foreground">
-              Ignored: <s>{i.text}</s><Button variant="ghost" size="xs" onClick={() => ignoreIssue(i.key, false)}>Restore</Button>
-            </span>
-          ) : (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger render={<Button variant="secondary" size="xs" aria-label={`${i.level}: ${i.text}`} />}>
-                <Icon level={i.level} />{i.field && <span className="text-muted-foreground">{i.field}:</span>}{i.text}<ChevronDown aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="menu w-64" align="start">
-                <DropdownMenuItem className="block" onClick={() => fixWithAgent(i)}>Fix with agent<span className="block text-xs text-muted-foreground">The agent changes the block. You review it.</span></DropdownMenuItem>
-                <DropdownMenuItem className="block" onClick={() => { jump(i); setTimeout(() => { startEdit(id); update(); }, 0); }}>Fix manually<span className="block text-xs text-muted-foreground">Puts the caret in the block.</span></DropdownMenuItem>
-                <DropdownMenuItem className="block" onClick={() => ignoreIssue(i.key, true)}>Ignore<span className="block text-xs text-muted-foreground">Leaves it out of the count.</span></DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </li>
-      ))}
-    </ul>
+    <span tabIndex={0} data-issue={issues.map((i) => i.key).join('|')} aria-describedby={issues.map((i) => descId(i.key)).join(' ')}
+      className={`squiggle squiggle-${level} rounded-sm ${className}`}>{children}</span>
+  );
+}
+
+/** Hidden descriptions that squiggles point to with aria-describedby. */
+export const IssueDescriptions = ({ issues }: { issues: Issue[] }) => (
+  <>{issues.map((i) => <span key={i.key} id={descId(i.key)} className="sr-only">{LEVEL[i.level]}: {message(i)}</span>)}</>
+);
+
+/** Issues of a section that belong to no block: their squiggle is under the heading. */
+export const sectionIssues = (section: string) => S.issues.filter((i) => i.section === section && !i.block && !i.ignored);
+
+/** The descriptions of a block's squiggles. A block with no editable text (a diagram, code, an empty block)
+    has no text to underline: there, a compact line says what is wrong. */
+export function BlockIssues({ id }: { id: string }) {
+  const list = openIssues(id).sort(levelOrder);
+  if (!list.length) return null;
+  const b = block(id);
+  const inText = !!b && RICH_TYPES.includes(b.render_as) && !!b.content.trim();
+  return (
+    <>
+      <IssueDescriptions issues={list} />
+      {!inText && (
+        <ul aria-label="Problems" className="issue-lines m-0 mt-1 flex list-none flex-col gap-0.5 p-0 text-[13px]">
+          {list.map((i) => (
+            <li key={i.key} className="flex items-center gap-1.5">
+              <IssueIcon level={i.level} />
+              <Squiggle issues={[i]}>{message(i)}</Squiggle>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+// ---------- footer counts and Problems panel ----------
+
+export function toggleProblems() { S.problems = !S.problems; update(); }
+
+export function IssueCounts() {
+  const all = open();
+  const n = (level: Issue['level']) => all.filter((i) => i.level === level).length;
+  const label = `${n('error')} errors, ${n('warning')} warnings. Problems (${keysOf('problems').join('+')})`;
+  return (
+    <button id="issue-counts" aria-label={label} title={label} aria-expanded={S.problems} aria-controls="problems" onClick={toggleProblems}
+      className={'mr-auto flex h-full items-center gap-1 rounded-lg border-0 px-2 text-xs text-muted-foreground ' + (S.problems ? 'bg-page shadow-soft hover:bg-page' : 'bg-transparent')}>
+      <IssueIcon level="error" plain />{n('error')}<span className="w-1" /><IssueIcon level="warning" plain />{n('warning')}
+    </button>
+  );
+}
+
+/** Moves focus between the rows of the panel with the arrow keys. */
+function arrows(e: React.KeyboardEvent<HTMLElement>) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.problem-row')];
+  const at = rows.indexOf(document.activeElement as HTMLElement);
+  const next = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
+  if (next) { e.preventDefault(); next.focus(); }
+}
+
+/** VS Code's Problems view: the issues grouped by section, errors first; a click goes to the issue. */
+export function ProblemsPanel() {
+  const [shut, setShut] = useState<Set<string>>(new Set());
+  if (!S.problems || !S.D?.doc) return null;
+  const all = open();
+  const ignored = S.issues.filter((i) => i.ignored);
+  const groups = S.D.sections.map((s) => ({ s, list: all.filter((i) => i.section === s.id).sort(levelOrder) })).filter((g) => g.list.length);
+  const close = () => { S.problems = false; update(); document.getElementById('issue-counts')?.focus(); };
+  const flip = (id: string) => setShut((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const n = (level: Issue['level']) => all.filter((i) => i.level === level).length;
+  return (
+    <section id="problems" aria-label="Problems" className="problems fixed bottom-8 left-0 z-41 flex max-h-[45vh] w-[min(620px,100vw)] flex-col rounded-tr-2xl border border-b-0 border-l-0 border-line bg-page shadow-float animate-rise"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
+      <header className="flex items-center gap-2 border-b border-divider py-1.5 pr-1.5 pl-3.5">
+        <b>Problems</b>
+        <span className="flex items-center gap-1 text-xs text-muted-foreground"><IssueIcon level="error" plain />{n('error')}<span className="w-1" /><IssueIcon level="warning" plain />{n('warning')}</span>
+        <span className="flex-1" />
+        {all.length > 0 && <Button id="fix-all" variant="ghost" size="xs" onClick={fixAllWithAgent}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix all with agent</Button>}
+        <IconButton icon={X} alt="Close Problems" shortcut="problems" size="icon-xs" onClick={close} />
+      </header>
+      <div className="min-h-0 overflow-auto py-1" onKeyDown={arrows}>
+        {!all.length && <p className="m-0 px-3.5 py-2 text-[13px] text-muted-foreground">No problems. Validate finds none in this document.</p>}
+        {groups.map(({ s, list }) => {
+          const isOpen = !shut.has(s.id);
+          return (
+            <div key={s.id} role="group" aria-label={`${s.num} ${s.title}`.trim()}>
+              <button className="problem-row problem-group focus-visible:outline-offset-[-2px] flex h-7 w-full items-center gap-1 rounded-none border-0 bg-transparent px-2 text-left text-[13px] font-semibold"
+                aria-expanded={isOpen} onClick={() => flip(s.id)}>
+                <ChevronRight size={14} aria-hidden="true" className={'shrink-0 text-muted-foreground transition-transform duration-150 ' + (isOpen ? 'rotate-90' : '')} />
+                <span className="truncate">{s.num ? `${s.num} ` : ''}{s.title}</span>
+                <span className="ml-1 rounded-full bg-soft px-1.5 text-[11px] leading-4 font-medium text-muted-foreground tabular-nums">{list.length}</span>
+              </button>
+              {isOpen && list.map((i) => (
+                <button key={i.key} className="problem-row problem-item focus-visible:outline-offset-[-2px] flex min-h-7 w-full items-start gap-2 rounded-none border-0 bg-transparent py-1 pr-3 pl-7 text-left text-[13px] font-normal h-auto"
+                  onClick={() => reveal(i)}>
+                  <span className="mt-[3px]"><IssueIcon level={i.level} /></span>
+                  <span className="min-w-0 flex-1 leading-5"><span className="sr-only">{LEVEL[i.level]}: </span>{message(i)}
+                    <span className="ml-2 text-xs text-muted-foreground">{where(i)}</span></span>
+                </button>
+              ))}
+            </div>
+          );
+        })}
+        {ignored.length > 0 && (
+          <div role="group" aria-label="Ignored" className="mt-1 border-t border-divider pt-1">
+            <p className="m-0 flex h-7 items-center px-3.5 text-xs text-muted-foreground">Ignored, not in the counts</p>
+            {ignored.map((i) => (
+              <div key={i.key} className="flex items-center gap-2 py-0.5 pr-2 pl-7 text-[13px] text-muted-foreground">
+                <IssueIcon level={i.level} plain />
+                <s className="min-w-0 flex-1 truncate">{message(i)}</s>
+                <Button className="problem-row" variant="ghost" size="xs" onClick={() => ignoreIssue(i.key, false)}>Restore</Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
