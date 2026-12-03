@@ -205,7 +205,10 @@
 .diagram:fullscreen > .body.panning { cursor: grabbing; }
 .bn-container .bn-table-handle svg { color: inherit; fill: none; stroke: currentColor; stroke-width: 3; flex: none; width: 14px; height: 14px; }
 /* Key-value text starts at the table's edge: keep its row handle off the text. */
-.rt-keyvalue .bn-table-handle { position: relative; left: -10px; }
+/* A row handle keeps a gap from the cell, and the block handle moves left to make room for it. */
+.bn-container .bn-table-handle:not([style*="rotate"]) { position: relative; left: -15px; }
+.rt-keyvalue .bn-table-handle:not([style*="rotate"]) { left: -22px; }
+.bn-container:has(.bn-table-handle) .bn-side-menu { translate: -26px 0; }
 .bn-container .bn-editor :is(td, th) { border-color: var(--color-line) !important; }
 /* An open table menu goes over the app header. */
 .bn-container [data-floating-ui-focusable]:has(.bn-table-handle[aria-expanded="true"]) { z-index: 45 !important; }
