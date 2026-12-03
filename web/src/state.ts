@@ -85,6 +85,8 @@ interface State {
   selbar: { rect: Anchor } | null;
   composer: { block: string; t: TextRange | null } | null;
   toast: string | null;
+  /** Buttons in the notice, for example to open an export. */
+  toastActions: { label: string; run: () => void }[];
   /** The keyboard shortcuts dialog is open. */
   help: boolean;
   /** The bar that adds a line to the meeting notes is open. */
@@ -111,6 +113,7 @@ export const S: State = {
   selbar: null,
   composer: null,
   toast: null,
+  toastActions: [],
   help: false,
   jot: false,
   conflicts: {},
@@ -214,8 +217,9 @@ export const rich = new Map<string, RichHandle>();
 export const editArea: { current: HTMLTextAreaElement | null } = { current: null };
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function toast(msg: string, ms = 4000) {
+export function toast(msg: string, ms = 4000, actions: { label: string; run: () => void }[] = []) {
   S.toast = msg;
+  S.toastActions = actions;
   update();
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { S.toast = null; update(); }, ms);
