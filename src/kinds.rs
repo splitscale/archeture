@@ -42,6 +42,7 @@ pub struct Kind {
 const SOURCES: &[&str] = &[
     include_str!("kinds/sad.toml"),
     include_str!("kinds/test-spec.toml"),
+    include_str!("kinds/charter.toml"),
     include_str!("kinds/interface-spec.toml"),
     include_str!("kinds/sdd.toml"),
     include_str!("kinds/srs.toml"),

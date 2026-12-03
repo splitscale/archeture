@@ -87,6 +87,8 @@ interface State {
   toast: string | null;
   /** The keyboard shortcuts dialog is open. */
   help: boolean;
+  /** The bar that adds a line to the meeting notes is open. */
+  jot: boolean;
   conflicts: Record<string, { fresh: Block; mine: string }>;
   focusOnMount: string | null;
   version: number;
@@ -110,6 +112,7 @@ export const S: State = {
   composer: null,
   toast: null,
   help: false,
+  jot: false,
   conflicts: {},
   focusOnMount: null,
   version: 0,

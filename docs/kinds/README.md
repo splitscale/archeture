@@ -26,6 +26,7 @@ Some parts do not change from kind to kind: the block store, the editor, comment
 | --- | --- | --- | --- |
 | Software Architecture Document (SAD) | [sad.md](sad.md) | Shipped | ISO/IEC/IEEE 42010:2022, IEEE 1016-2009 viewpoints, STRIDE |
 | Test Specification | [test-spec.md](test-spec.md) | Available | ISO/IEC/IEEE 29119-3:2021 |
+| Project Charter | [charter.md](charter.md) | Available | Informative: PMBOK Guide project charter, PRINCE2 project brief |
 | Interface Specification | [interface-spec.md](interface-spec.md) | Later | ISO/IEC/IEEE 29148:2018 interface requirements, IEEE 1016-2009 interface viewpoint |
 | Software Design Description (SDD) | [sdd.md](sdd.md) | Later | IEEE 1016-2009 |
 | Software Requirements Specification (SRS) | [srs.md](srs.md) | Later | ISO/IEC/IEEE 29148:2018 §8.5, §9.6 (replaced IEEE 830-1998) |

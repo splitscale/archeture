@@ -3,7 +3,7 @@
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -727,7 +727,88 @@ impl Doc {
                 }
             }
         }
+        if self.file.kind == "charter" {
+            self.charter_rules(&mut add)?;
+        }
         Ok(out)
+    }
+
+    /// The rules of a Project Charter: the client has a decision maker, out of scope is not empty, each
+    /// deliverable has a criterion that someone can check, and IDs resolve.
+    fn charter_rules(&self, add: &mut impl FnMut(&'static str, &Section, Option<&Block>, &str, Option<&'static str>, String)) -> Result<()> {
+        let first = |num: &str| -> Result<Option<(Section, Block)>> {
+            let Ok(s) = self.section(num) else { return Ok(None) };
+            let s = s.clone();
+            Ok(self.blocks(&s)?.into_iter().next().map(|b| (s, b)))
+        };
+        let ids_of = |num: &str| -> Vec<String> { self.section_text(num).map(|t| id_rows(&t).into_iter().map(|r| r.0).collect()).unwrap_or_default() };
+        let refs = |cell: &str| -> Vec<String> {
+            cell.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').filter(|w| is_id(w)).map(String::from).collect()
+        };
+        if let Some((s, b)) = first("2")? {
+            let rows = table(&b.content);
+            let client = rows.iter().any(|r| r.get("party").is_some_and(|p| p.to_lowercase().contains("client")) && r.get("decision maker").is_some_and(|d| d.to_lowercase().starts_with('y')));
+            if !rows.is_empty() && !client {
+                add("error", &s, Some(&b), "decider", None, "No decision maker of the client".into());
+            }
+        }
+        if let Some((s, b)) = first("5.2")?
+            && table(&b.content).is_empty()
+        {
+            add("error", &s, Some(&b), "out", None, "Out of scope is empty".into());
+        }
+        let (goals, scope) = (ids_of("3"), ids_of("5.1"));
+        if let Some((s, b)) = first("6")? {
+            for r in table(&b.content) {
+                let id = r.get("id").cloned().unwrap_or_default();
+                let crit = r.get("acceptance criterion").map(|c| c.trim().trim_end_matches('.').to_lowercase()).unwrap_or_default();
+                if crit.is_empty() {
+                    add("error", &s, Some(&b), &format!("criterion-{id}"), None, format!("{id} has no acceptance criterion"));
+                } else if ["delivered", "done", "complete", "completed", "finished"].contains(&crit.as_str()) {
+                    add("warning", &s, Some(&b), &format!("criterion-{id}"), None, format!("{id}: say how to check it, not only that it is {crit}"));
+                }
+                for (col, known) in [("goal", &goals), ("scope", &scope)] {
+                    for x in refs(r.get(col).map_or("", String::as_str)).into_iter().filter(|x| !known.contains(x)) {
+                        add("error", &s, Some(&b), &format!("ref-{id}-{x}"), None, format!("{id} names {x}, which does not exist"));
+                    }
+                }
+            }
+        }
+        let deliverables = ids_of("6");
+        if let Some((s, b)) = first("7")? {
+            for r in table(&b.content) {
+                let id = r.get("id").cloned().unwrap_or_default();
+                for x in refs(r.get("deliverables").map_or("", String::as_str)).into_iter().filter(|x| !deliverables.contains(x)) {
+                    add("error", &s, Some(&b), &format!("ref-{id}-{x}"), None, format!("{id} names {x}, which does not exist"));
+                }
+            }
+        }
+        if let Some((s, b)) = first("4.2")? {
+            let rows = table(&b.content);
+            if !rows.is_empty() && rows.iter().all(|r| r.get("kind").is_some_and(|k| k.to_lowercase().contains("code") && !k.to_lowercase().contains("no-code") && !k.to_lowercase().contains("low-code"))) {
+                add("warning", &s, Some(&b), "minimal", None, "Every option is custom code. Consider one with less code.".into());
+            }
+        }
+        // Rows that go into the agreement stand alone.
+        for num in ["2", "5.1", "5.2", "6", "7", "9"] {
+            if let Some((s, b)) = first(num)? {
+                let low = b.content.to_lowercase();
+                if let Some(w) = ["tbd", "maybe", "i think", "see section"].iter().find(|w| low.contains(*w)) {
+                    add("warning", &s, Some(&b), "paste", None, format!("This goes into the agreement: remove \"{w}\""));
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        for s in &self.file.sections {
+            for b in self.blocks(s)? {
+                for (id, _) in id_rows(&b.content) {
+                    if !seen.insert(id.clone()) {
+                        add("error", s, Some(&b), &format!("dup-{id}"), None, format!("Another row has the ID {id}"));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The issue as one line of text.
@@ -797,11 +878,23 @@ pub fn is_case_id(w: &str) -> bool {
 }
 
 /// First cell of each row of the Markdown tables in `md`, without the header rows.
+/// An ID such as COND-001 or G-01: capitals and digits, a dash, then digits.
+pub fn is_id(c: &str) -> bool {
+    c.split_once('-').is_some_and(|(a, n)| {
+        a.starts_with(|x: char| x.is_ascii_uppercase()) && a.chars().all(|x| x.is_ascii_uppercase() || x.is_ascii_digit()) && !n.is_empty() && n.chars().all(|x| x.is_ascii_digit())
+    })
+}
+
+/// The body rows of the first table in `md`, each as its cells by lowercase column name.
+pub fn table(md: &str) -> Vec<HashMap<String, String>> {
+    let lines: Vec<&str> = md.lines().map(str::trim).skip_while(|l| !l.starts_with('|')).take_while(|l| l.starts_with('|')).collect();
+    let cells = |l: &str| -> Vec<String> { l.trim_matches('|').split('|').map(|c| c.trim().trim_matches('`').to_string()).collect() };
+    let Some(head) = lines.first().map(|l| cells(l)) else { return vec![] };
+    lines.iter().skip(2).map(|l| head.iter().map(|h| h.to_lowercase()).zip(cells(l)).collect()).filter(|r: &HashMap<String, String>| r.values().any(|v| !v.is_empty())).collect()
+}
+
 /// Rows of the tables in `md` that start with an ID such as COND-001: (ID, the text of the last cell).
 pub fn id_rows(md: &str) -> Vec<(String, String)> {
-    let is_id = |c: &str| c.split_once('-').is_some_and(|(a, n)| {
-        a.starts_with(|x: char| x.is_ascii_uppercase()) && a.chars().all(|x| x.is_ascii_uppercase() || x.is_ascii_digit()) && !n.is_empty() && n.chars().all(|x| x.is_ascii_digit())
-    });
     md.lines()
         .filter_map(|l| {
             let cells: Vec<&str> = l.trim().strip_prefix('|')?.strip_suffix('|')?.split('|').map(|c| c.trim().trim_matches('`')).collect();
@@ -1018,6 +1111,15 @@ mod tests {
         assert!(Doc::open(&p, None).is_err());
         assert!(Doc::open(&p, Some("../x")).is_err());
         assert!(Doc::create(&p, "test-spec", "", &["nope".into()], &[]).is_err());
+    }
+
+    #[test]
+    fn table_reads_rows_by_column() {
+        let t = table("Intro\n\n| ID | Decision maker |\n| --- | --- |\n| `SH-01` | Yes |\n|  |  |\n");
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0]["id"], "SH-01");
+        assert_eq!(t[0]["decision maker"], "Yes");
+        assert!(is_id("G-01") && !is_id("g-01") && !is_id("G-"));
     }
 
     #[test]
