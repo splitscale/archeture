@@ -486,14 +486,33 @@ async function show(id: string, home: boolean) {
   window.scrollTo(0, 0);
 }
 
+/** Scrolls `el` into view, smoothly unless the user asks for less motion. Resolves when the scroll ends. */
+export function glideTo(el: Element, block: ScrollLogicalPosition = 'start'): Promise<void> {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return new Promise((done) => {
+    const before = scrollY;
+    el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block });
+    if (still || Math.abs(scrollY - before) < 1 && !('onscrollend' in window)) return done();
+    let t: ReturnType<typeof setTimeout>;
+    const end = () => { clearTimeout(t); removeEventListener('scrollend', end); done(); };
+    addEventListener('scrollend', end, { once: true });
+    t = setTimeout(end, 1200); // no scroll happened, or no scrollend event
+  });
+}
+
 /** Shows a document of the project, at a section if one is given. */
 export async function openDoc(id: string, section?: string) {
-  if (S.home || id !== docId) {
+  const other = S.home || id !== docId;
+  if (other) {
     if (!S.home && !(await flush())) return;
     await show(id, false);
   }
-  // Rich blocks change height while they mount, so go again after that.
-  if (section) for (const ms of [0, 400]) setTimeout(() => document.getElementById('sec-' + section)?.scrollIntoView({ block: 'start' }), ms);
+  const at = () => document.getElementById('sec-' + section);
+  if (!section) return;
+  if (!other) { const el = at(); if (el) glideTo(el); return; } // the same document: glide there
+  // Another document: its rich blocks change height while they mount, so jump, then glide to the final place.
+  setTimeout(() => at()?.scrollIntoView({ block: 'start' }), 0);
+  setTimeout(() => { const el = at(); if (el) glideTo(el); }, 400);
 }
 
 /** Shows the table row that starts with `id`, for example COND-001, and marks it for a moment. */
@@ -504,8 +523,11 @@ function openRow(id: string) {
   const tr = [...document.querySelectorAll(`#${b.id} tr`)].find((r) => r.firstElementChild?.textContent?.trim() === id);
   const el = (tr ?? document.getElementById(b.id)) as HTMLElement | null;
   if (!el) return;
-  el.scrollIntoView({ block: 'center' });
-  // A mark over the row, in <body>: the editor owns the row's classes.
+  // Glide to the row, then mark it: the mark is in <body>, because the editor owns the row's classes.
+  glideTo(el, 'center').then(() => markRow(el));
+}
+
+function markRow(el: HTMLElement) {
   const r = el.getBoundingClientRect(), mark = document.createElement('div');
   mark.className = 'row-flash';
   Object.assign(mark.style, { left: `${r.left + scrollX}px`, top: `${r.top + scrollY}px`, width: `${r.width}px`, height: `${r.height}px` });
