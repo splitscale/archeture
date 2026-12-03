@@ -1,9 +1,9 @@
 <div align="center">
 
-<h1>archeture</h1>
+<h1>Archeture</h1>
 
-<p>Architecture docs, tied to the code they describe.<br>
-Rename a function, and the paragraph that cites it turns stale.</p>
+<p>A true living documentation.<br>
+Built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
 
 [![Release](https://img.shields.io/github/v/release/splitscale/archeture)](https://github.com/splitscale/archeture/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/splitscale/archeture/release.yml?label=build)](https://github.com/splitscale/archeture/actions/workflows/release.yml)
@@ -109,17 +109,17 @@ archeture starts the agent itself, one process for each chat run, connected to `
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `archeture init [--kind K] [--title T]` | Indexes the repo and creates `.archeture/` with one document (`sad` by default, or `test-spec`). Fills metadata from `Cargo.toml`, `package.json` or the git remote. |
-| `archeture new <kind> [--title T] [--link ID]` | Adds a document. `--link` names a document that it can cite. |
-| `archeture list` | Lists the documents: ID, kind and title. |
-| `archeture index` | Rebuilds the code graph. The app does this by itself when the code changes. |
-| `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one. |
-| `archeture mcp` | MCP server on stdio for an agent CLI. Without `--doc` in a project with several documents, it only reads. |
-| `archeture ask "<message>" [--block <id>]` | One headless agent run without the app. |
-| `archeture validate` | Finds stale cites, empty required sections, diagrams that do not render or have no discussion, views without a viewpoint, and test cases without an expected result or a trace. Checks every document, or the one that `--doc` names. Exits with code 1 when it finds issues. |
-| `archeture export --md \| --html \| --pdf [-o FILE]` | Writes the document. Markdown goes to standard output by default. HTML and PDF go to `.archeture/export/` by default. |
+| Command                                                   | What it does                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `archeture init [--kind K] [--title T]`                   | Indexes the repo and creates `.archeture/` with one document (`sad` by default, or `test-spec`). Fills metadata from `Cargo.toml`, `package.json` or the git remote.                                                                                                          |
+| `archeture new <kind> [--title T] [--link ID]`            | Adds a document. `--link` names a document that it can cite.                                                                                                                                                                                                                  |
+| `archeture list`                                          | Lists the documents: ID, kind and title.                                                                                                                                                                                                                                      |
+| `archeture index`                                         | Rebuilds the code graph. The app does this by itself when the code changes.                                                                                                                                                                                                   |
+| `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one.                                                                                                                    |
+| `archeture mcp`                                           | MCP server on stdio for an agent CLI. Without `--doc` in a project with several documents, it only reads.                                                                                                                                                                     |
+| `archeture ask "<message>" [--block <id>]`                | One headless agent run without the app.                                                                                                                                                                                                                                       |
+| `archeture validate`                                      | Finds stale cites, empty required sections, diagrams that do not render or have no discussion, views without a viewpoint, and test cases without an expected result or a trace. Checks every document, or the one that `--doc` names. Exits with code 1 when it finds issues. |
+| `archeture export --md \| --html \| --pdf [-o FILE]`      | Writes the document. Markdown goes to standard output by default. HTML and PDF go to `.archeture/export/` by default.                                                                                                                                                         |
 
 Use `-C DIR` with any command to run it in another folder. Use `--doc ID` to name the document when the project has more than one.
 
