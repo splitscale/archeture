@@ -2,9 +2,8 @@
 
 <h1>archeture</h1>
 
-<p>Architecture docs go out of date the week the code changes, and nobody notices.<br>
-archeture ties each block to the code graph: rename or delete a function, and the block that cites it turns stale.<br>
-The graph comes from the syntax tree, not from a model, so the same code always gives the same graph.</p>
+<p>Architecture docs, tied to the code they describe.<br>
+Rename a function, and the paragraph that cites it turns stale.</p>
 
 [![Release](https://img.shields.io/github/v/release/splitscale/archeture)](https://github.com/splitscale/archeture/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/splitscale/archeture/release.yml?label=build)](https://github.com/splitscale/archeture/actions/workflows/release.yml)
@@ -19,13 +18,9 @@ The graph comes from the syntax tree, not from a model, so the same code always 
 
 </div>
 
-archeture writes software engineering documents with an AI agent: the Software Architecture Document (SAD) and the Test Specification. It indexes your code into a graph, and while the app is open it rebuilds the graph 3 seconds after you save a file. The agent reads that graph through archeture's tools, writes the sections, and draws and checks the diagrams. Validate then lists every block whose cites no longer match the code. You read and edit the result in a local web app.
+archeture indexes your code from its syntax tree, so the same code always gives the same graph. An AI agent writes the Software Architecture Document and the Test Specification from that graph, to ISO/IEC/IEEE 42010 and 29119-3. When the code changes, validate shows which blocks no longer match. More kinds are planned: see [docs/kinds](docs/kinds/README.md).
 
-The documents are Markdown files in `.archeture/`, one file for each block, so they go into the same commit and pull request as the code they describe, and a reviewer sees which paragraph changed. Two people who edit the same block get a conflict, not a silent overwrite. If your team used CodeSee or a similar tool for code maps, archeture replaces it: the maps come from your own machine, and each one sits in a document with the decisions and the tests around it.
-
-The SAD follows ISO/IEC/IEEE 42010. The views follow the IEEE 1016 viewpoints, and the threat model uses STRIDE per element. The Test Specification follows ISO/IEC/IEEE 29119-3. Other kinds are planned: see [docs/kinds](docs/kinds/README.md).
-
-archeture is one Rust binary with a local web server, an MCP server, the code index (graphify-rs), a diagram renderer (merman) and a PDF engine (Typst). The only other program it needs is an agent CLI: Claude Code, which runs on the $20 Claude Pro plan, or Codex. Support for local models is planned.
+Each block is one Markdown file in `.archeture/`, so the docs change in the same pull request as the code. archeture replaces CodeSee and tools like it. It is one Rust binary and needs only an agent CLI: Claude Code on the $20 Pro plan, or Codex. Local models are planned.
 
 ## Install
 
