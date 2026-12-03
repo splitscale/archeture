@@ -75,6 +75,7 @@ function stepLabel(ev: ChatEvent, done: boolean): string {
     add_adr: ['Adding', 'Added', 'a decision record'],
     set_render_type: ['Changing', 'Changed', `the type of ${b}`],
     add_code_ref: ['Citing', 'Cited', `code in ${b}`],
+    remove_code_ref: ['Removing', 'Removed', `a stale cite in ${b}`],
     reply_comment: ['Answering', 'Answered', 'a comment'],
     validate: ['Checking', 'Checked', 'the document'],
   };
