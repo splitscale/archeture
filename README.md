@@ -14,7 +14,7 @@ Built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
 
 <p><a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#features">Features</a> · <a href="#commands">Commands</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="#license">License</a></p>
 
-<img alt="archeture: a function was renamed, so the 4.7 Interaction view paragraph that cites it has a warning squiggle, and its hover card offers Fix with agent" src="docs/cover.png" width="900">
+<img alt="archeture: the 4.7 Interaction view sequence diagram. A function was renamed, so the paragraph below it has a warning squiggle with its hover card. The Problems panel lists the warning, a comment sits beside the diagram, and the agent chat is fixing it." src="docs/cover.png" width="900">
 
 </div>
 
