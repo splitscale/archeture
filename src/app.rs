@@ -339,6 +339,17 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
                 .map(|p| json!(p.display().to_string()))
                 .map_err(e)
         }
+        // Opens an exported file, or its folder, with the desktop's own app. Only files in the export folder.
+        "open_export" => {
+            let doc = app.doc(a)?;
+            let dir = doc.root.join("export").canonicalize().map_err(e)?;
+            let path = std::path::PathBuf::from(s("path")?).canonicalize().map_err(e)?;
+            if !path.starts_with(&dir) {
+                return Err("Only an exported file can be opened.".into());
+            }
+            open_with_desktop(&path, a["folder"].as_bool().unwrap_or(false)).map_err(e)?;
+            Ok(Value::Null)
+        }
         // The HTML export, for the browser to print.
         "print_html" => crate::render::export_html(&app.doc(a)?).map(Value::from).map_err(e),
         "issues" => {
@@ -1136,4 +1147,31 @@ pub fn open(start: PathBuf, doc: Option<String>, port: u16, browser: bool, ui_ur
         });
     }
     Ok(())
+}
+
+/// Opens `path` with the desktop's default app, or shows it in the file manager when `folder` is set.
+fn open_with_desktop(path: &Path, folder: bool) -> std::io::Result<()> {
+    use std::process::{Command, Stdio};
+    let mut cmd = if cfg!(target_os = "macos") {
+        let mut c = Command::new("open");
+        if folder {
+            c.arg("-R");
+        }
+        c.arg(path);
+        c
+    } else if cfg!(windows) {
+        let mut c = Command::new("explorer");
+        if folder {
+            c.arg(format!("/select,{}", path.display()));
+        } else {
+            c.arg(path);
+        }
+        c
+    } else {
+        // xdg-open cannot select a file: open its folder instead.
+        let mut c = Command::new("xdg-open");
+        c.arg(if folder { path.parent().unwrap_or(path) } else { path });
+        c
+    };
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
 }

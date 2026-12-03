@@ -170,7 +170,8 @@ function Header() {
   const exportAs = async (kind: string) => {
     toast('Exporting…', 60000);
     const path = await call<string>('export', { kind });
-    toast(`Wrote ${path}`, 8000);
+    const open = (folder: boolean) => call('open_export', { path, folder }).catch(() => {});
+    toast(`Wrote ${path}`, 12000, [{ label: 'Open', run: () => open(false) }, { label: 'Show in folder', run: () => open(true) }]);
   };
   const writeWithAgent = () => openCompose(S.D!.doc!.write);
   return (
@@ -378,6 +379,14 @@ function Toast() {
   return (
     <div id="toast" role="status" className="fixed bottom-11 left-1/2 z-50 max-w-[70vw] -translate-x-1/2 rounded-xl bg-ink px-4 py-2.5 whitespace-pre-wrap text-page shadow-float animate-rise">
       {S.toast}
+      {S.toastActions.length > 0 && (
+        <span className="ml-3 inline-flex gap-1.5 align-middle">
+          {S.toastActions.map((a) => (
+            <button key={a.label} type="button" onClick={() => { a.run(); S.toast = null; update(); }}
+              className="h-7 rounded-lg border border-page/30 bg-transparent px-2.5 text-[13px] font-medium text-page hover:bg-page/15">{a.label}</button>
+          ))}
+        </span>
+      )}
     </div>
   );
 }
