@@ -14,7 +14,7 @@ Built with Rust, a deterministic code graph and ISO/IEC/IEEE standards.</p>
 
 <p><a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#features">Features</a> · <a href="#commands">Commands</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="#license">License</a></p>
 
-<img alt="archeture: the 4.2 Composition view written by the agent, a comment on a block, and the agent chat with its reply" src="docs/screenshot.png" width="900">
+<img alt="archeture: a function was renamed, so the 4.7 Interaction view paragraph that cites it has a warning squiggle, and its hover card offers Fix with agent" src="docs/cover.png" width="900">
 
 </div>
 
