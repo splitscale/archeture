@@ -129,6 +129,18 @@ fn arg_str(a: &Value, k: &str) -> R<String> {
 fn arg_u64(a: &Value, k: &str) -> R<u64> {
     a[k].as_u64().ok_or_else(|| format!("Argument {k} is missing."))
 }
+/// The notes to append: `lines` (a list) or `line`, one per line, with blank ones left out.
+fn note_lines(a: &Value) -> R<String> {
+    let list: Vec<String> = match a["lines"].as_array() {
+        Some(l) => l.iter().filter_map(|v| v.as_str()).map(String::from).collect(),
+        None => vec![arg_str(a, "line")?],
+    };
+    let lines: Vec<&str> = list.iter().flat_map(|l| l.lines()).map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() {
+        return Err("There is no note to add.".into());
+    }
+    Ok(lines.join("\n"))
+}
 fn arg_opt_usize(a: &Value, k: &str) -> Option<usize> {
     a[k].as_u64().map(|n| n as usize)
 }
@@ -143,11 +155,11 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             let doc = app.doc(a)?;
             app.block_json(&doc, &doc.block(&s("id")?).map_err(e)?)
         }
-        // Adds one line to the Meeting notes of the document (a Project Charter), with no rev check: notes
-        // come fast, and each one only adds a line.
+        // Adds lines to the Meeting notes of the document (a Project Charter), in one write, with no rev
+        // check: notes only add lines. `lines` is the notes the user committed together; `line` is one note.
         "append_note" => {
             let doc = app.doc(a)?;
-            let line = s("line")?;
+            let line = note_lines(a)?;
             let sec = doc.file.sections.iter().find(|x| x.title == "Meeting notes").ok_or("This document has no Meeting notes section.")?;
             let id = sec.blocks.first().cloned().ok_or("The Meeting notes section has no block.")?;
             let b = doc
@@ -1174,4 +1186,19 @@ fn open_with_desktop(path: &Path, folder: bool) -> std::io::Result<()> {
         c
     };
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::note_lines;
+    use serde_json::json;
+
+    #[test]
+    fn notes_commit_as_one_block_of_lines() {
+        let a = json!({ "lines": ["- 10:01 first", "", "- 10:02 second  "] });
+        assert_eq!(note_lines(&a).unwrap(), "- 10:01 first\n- 10:02 second");
+        assert_eq!(note_lines(&json!({ "line": "- 10:03 one" })).unwrap(), "- 10:03 one");
+        assert!(note_lines(&json!({ "lines": ["  "] })).is_err());
+        assert!(note_lines(&json!({})).is_err());
+    }
 }

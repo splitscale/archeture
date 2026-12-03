@@ -26,6 +26,7 @@ import type { Anchor, Block } from './types';
 import { TableExtendButton, TableHandle } from './TableHandle';
 import { fieldsExtension, isCase } from './fields';
 import { spellExtension } from './spell';
+import { issuesExtension } from './squiggles';
 import { S, invoke, isDark, setCaret, rich, update, scheduleRichSave, selectBlock, openMenu, showComposer, textRange, setTextContext, openCompose, openLink, sendMessage } from './state';
 
 // Slash items whose result Markdown can store. Colors, media and toggles have no Markdown form.
@@ -166,6 +167,8 @@ function codec(editor: BlockNote, definitions: boolean) {
 }
 
 interface EditorProps {
+  /** The archeture block: its issues are drawn as squiggles. */
+  id: string;
   markdown: string;
   /** Fields with options, in a test case. */
   fields: boolean;
@@ -198,9 +201,9 @@ function toMarkdown(md: string): string {
     .join('');
 }
 
-function Editor({ markdown, fields, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
+function Editor({ id, markdown, fields, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote({
-    extensions: fields ? [spellExtension(), fieldsExtension()] : [spellExtension()],
+    extensions: fields ? [spellExtension(), fieldsExtension(), issuesExtension({ id })] : [spellExtension(), issuesExtension({ id })],
     links: {
       isValidLink: (href) => /^(https?:|mailto:|code:|#)/i.test(href),
       onClick: (e) => {
@@ -334,6 +337,7 @@ export function RichBlock({ block }: { block: Block }) {
   return (
     <Editor
       key={block.render_as === 'deflist' ? 'deflist' : String(fields)} // another format: a new editor
+      id={id}
       markdown={block.content}
       fields={fields}
       definitions={block.render_as === 'deflist'}

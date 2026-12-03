@@ -1,7 +1,7 @@
 // Block actions with undo. Typing has its own undo in each editor; this history is for what happens to whole
 // blocks: insert, delete, duplicate, move, turn into, highlight and regenerate.
 import type { Block, RenderType } from './types';
-import { S, block, call, pushCtx, reload, sectionOf, setBlock, startEdit, toast, update } from './state';
+import { S, block, call, invoke, pushCtx, reload, sectionOf, setBlock, startEdit, toast, update } from './state';
 import { keysOf } from './shortcuts';
 
 interface Step { label: string; undo: () => Promise<void>; redo: () => Promise<void> }
@@ -113,6 +113,17 @@ async function change(id: string, label: string, cmd: string, args: Record<strin
   update();
   if (before) record({ label, undo: () => swap(id, after, before), redo: () => swap(id, before, after) });
 }
-export const turnInto = (id: string, t: RenderType) => change(id, 'turn into', 'turn_into', { rev: block(id)!.rev, render_as: t });
+/** Adds the committed meeting notes to the Meeting notes block: one write and one undo step. Errors are
+    thrown, not shown, so the caller can keep the notes and say why. */
+export async function appendNotes(id: string, lines: string[]) {
+  const before = await invoke<Block>('get_block', { id });
+  const after = await invoke<Block>('append_note', { lines });
+  setBlock(after);
+  await reload();
+  const label = lines.length > 1 ? `add ${lines.length} notes` : 'add note';
+  record({ label, undo: () => swap(id, after, before), redo: () => swap(id, before, after) });
+}
+
+export const turnInto =(id: string, t: RenderType) => change(id, 'turn into', 'turn_into', { rev: block(id)!.rev, render_as: t });
 export const highlight = (id: string, start: number, end: number) => change(id, 'highlight', 'highlight_range', { rev: block(id)!.rev, start, end });
 export const regenerate = (id: string) => change(id, 'regenerate', 'regenerate', {});

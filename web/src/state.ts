@@ -91,6 +91,10 @@ interface State {
   help: boolean;
   /** The bar that adds a line to the meeting notes is open. */
   jot: boolean;
+  /** The Problems panel (what validate found) is open. */
+  problems: boolean;
+  /** The hover card of a squiggle: the issues under it and where it is. `kbd`: opened from the keyboard. */
+  issueCard: { keys: string[]; rect: Anchor; kbd: boolean } | null;
   conflicts: Record<string, { fresh: Block; mine: string }>;
   focusOnMount: string | null;
   version: number;
@@ -116,6 +120,8 @@ export const S: State = {
   toastActions: [],
   help: false,
   jot: false,
+  problems: false,
+  issueCard: null,
   conflicts: {},
   focusOnMount: null,
   version: 0,
@@ -126,6 +132,8 @@ export function update() {
   S.version++;
   listeners.forEach((l) => l());
 }
+/** Calls `l` after every change of the store. Returns the function that stops it. */
+export function subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
 export function useStore() {
   return useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => S.version);
 }

@@ -6,7 +6,8 @@ import {
   S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
   resolveConflict, rich, selectBlock, setCaret, startEdit, tableFits, update,
 } from './state';
-import { BlockIssues } from './Issues';
+import { BlockIssues, IssueDescriptions, Squiggle, sectionIssues } from './Issues';
+import { NotesDock, TakeNotesButton } from './Jot';
 import { RichBlock, useLiveBlock } from './RichEditor';
 import { IconButton } from './IconButton';
 import { useMermaid } from './mermaid';
@@ -170,13 +171,19 @@ export function Doc() {
         {S.D!.sections.map((s) => {
           const vp = vps[`${s.num} ${s.title}`];
           const sub = s.num.includes('.');
+          const issues = sectionIssues(s.id);
           return (
             <div key={s.id}>
               {s.num && (
-                <div className="sec-head mt-7 mb-1.5 scroll-mt-[70px]" id={'sec-' + s.id}>
-                  {sub ? <h3 className="m-0 text-[17px] font-semibold">{s.num} {s.title}</h3> : <h2 className="m-0 text-[21px] font-semibold">{s.num} {s.title}</h2>}
+                <div className="sec-head mt-7 mb-1.5 flex scroll-mt-[70px] items-center gap-2" id={'sec-' + s.id}>
+                  {sub
+                    ? <h3 className="m-0 text-[17px] font-semibold">{s.num} <Squiggle issues={issues}>{s.title}</Squiggle></h3>
+                    : <h2 className="m-0 text-[21px] font-semibold">{s.num} <Squiggle issues={issues}>{s.title}</Squiggle></h2>}
+                  <IssueDescriptions issues={issues} />
+                  {s.title === 'Meeting notes' && <TakeNotesButton />}
                 </div>
               )}
+              {!s.num && issues.length > 0 && <><IssueDescriptions issues={issues} /><Squiggle issues={issues} className="text-[13px]">{s.title}: {issues.map((i) => i.text).join(' ')}</Squiggle></>}
               {vp && <Note>Viewpoint: {vp.vp} · concerns framed: {vp.concerns}</Note>}
               {sad && s.num === '4' && <Note>One view for each viewpoint (IEEE 1016 design viewpoints)</Note>}
               {sad && s.num === '7' && <Note>Viewpoint: Security · method: STRIDE per element</Note>}
@@ -185,6 +192,7 @@ export function Doc() {
           );
         })}
       </article>
+      <NotesDock />
     </main>
   );
 }

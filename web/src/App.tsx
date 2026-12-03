@@ -1,7 +1,7 @@
 // The archeture window.
 import { AgentMenu, noteModel } from './Agent';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Check, NotebookPen, Settings, Sparkles } from 'lucide-react';
+import { Check, Settings, Sparkles } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
 import {
   S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
@@ -10,7 +10,7 @@ import {
   docTablesFit, setDocTablesFit, setTableFit, setTheme, showComposer, tableFits, startEdit, themeSetting, toast, update, useStore, type Theme,
 } from './state';
 import { clearHistory, deleteBlocks, duplicateBlock, highlight, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
-import { keysOf, mod, type Shortcut } from './shortcuts';
+import { mod, type Shortcut } from './shortcuts';
 import { Keys, ShortcutsDialog } from './Keys';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,7 +21,8 @@ import {
 import { Doc, Outline } from './Doc';
 import { Comments } from './Comments';
 import { FieldMenu } from './FieldMenu';
-import { JotBar, hasNotes } from './Jot';
+import { hasNotes, toggleNotes } from './Jot';
+import { IssueCard, ProblemsPanel, toggleProblems } from './Issues';
 import { Chat, Tabs } from './Chat';
 import { DocDialogs, Start, Switcher, copyId, openDialog } from './Docs';
 
@@ -188,12 +189,6 @@ function Header() {
       {!none && (
         <>
           <AgentMenu running={running} />
-          {hasNotes() && (
-            <Button id="jot-open" variant="ghost" size="lg" className="rounded-full px-3" title={`Jot a meeting note (${keysOf('jot').join('+')})`}
-              aria-pressed={S.jot} onClick={() => { S.jot = !S.jot; update(); }}>
-              <NotebookPen data-icon="inline-start" /> Notes
-            </Button>
-          )}
           <Button id="write-with-agent" variant="outline" size="lg" className="rounded-full px-3.5" onClick={writeWithAgent}>
             <Sparkles data-icon="inline-start" /> Write with agent
           </Button>
@@ -280,7 +275,8 @@ function onShortcut(e: KeyboardEvent) {
   if (!S.D?.doc) return;
   if (m && !e.altKey && !e.shiftKey && key === 's') return take(saveNow);
   if (m && !e.altKey && !e.shiftKey && key === 'j') return take(() => openCompose());
-  if (m && e.altKey && key === 'j' && hasNotes()) return take(() => { S.jot = !S.jot; update(); });
+  if (m && e.altKey && key === 'j' && hasNotes()) return take(toggleNotes);
+  if (m && e.shiftKey && !e.altKey && key === 'm') return take(toggleProblems);
   if (m && e.altKey && key === 'm') {
     const text = S.ctx.text[0], id = text?.block ?? S.ctx.blocks[0] ?? S.ctx.caret?.block;
     if (id && block(id)) take(() => { S.selbar = null; showComposer(id, text ?? null); });
@@ -412,9 +408,10 @@ export function App() {
       </div>
       {S.selbar && <SelBar rect={S.selbar.rect} />}
       {S.menu?.kind === 'block' && <BlockMenu id={S.menu.id} rect={S.menu.rect} />}
-      {S.jot && hasNotes() && <JotBar />}
       {S.menu?.kind === 'field' && <FieldMenu key={S.menu.id + S.menu.field} menu={S.menu} />}
       {S.menu?.kind === 'turn' && <TurnMenu id={S.menu.id} rect={S.menu.rect} />}
+      <IssueCard />
+      <ProblemsPanel />
       <Chat />
       <Tabs />
       <DocDialogs />
