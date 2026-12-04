@@ -5,6 +5,10 @@ render_as = "adr"
 cites = ["src_app_rs_handle"]
 origin = "agent"
 rev = 2
+checked = "cd145b07b05535d8 4ecbba7e b57e18f8 effc7978 c96a85a8 e455263a 4e355cb7 94de39d2 33305c3e 8364b967 853e0d96 2101a7da 0e23a32a 4571e08e 8fdd16c5"
+
+[prints]
+src_app_rs_handle = "356d00e1f57d54c1 handle() src/app.rs"
 +++
 
 ### ADR-004: Token and Host check on the local HTTP server

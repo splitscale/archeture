@@ -105,7 +105,7 @@ impl App {
         Ok(json!({
             "id": b.id, "section": b.section, "render_as": b.render_as, "lang": b.lang, "content": b.content,
             "html": block_html(b), "rev": b.rev, "origin": b.origin, "generator": b.generator, "cites": b.cites,
-            "status": Doc::status(b, &ids),
+            "status": Doc::status(b, &ids), "indent": b.indent,
         }))
     }
 
@@ -204,7 +204,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         }
         "move_block" => app
             .doc(a)?
-            .move_block(&s("id")?, &s("section")?, a["before"].as_str())
+            .move_block(&s("id")?, &s("section")?, a["before"].as_str(), a["indent"].as_u64().map(|n| n.min(1) as u8))
             .map_err(e)
             .map(ok),
         "set_context" => app.local()?.set_context(&a["ctx"]).map_err(e).map(ok),
@@ -265,8 +265,31 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(Value::Null)
         }
         "agent_status" => Ok(agent_status(app)),
+        // Every agent archeture can run, installed or not, with its account. The project's agent first.
+        "agents_status" => {
+            let cur = app.agent();
+            let mut names = vec![cur.clone()];
+            names.extend(agent::KNOWN.iter().map(|n| n.to_string()).filter(|n| *n != cur));
+            let list: Vec<Value> = names
+                .iter()
+                .map(|n| if *n == cur { agent_status(app) } else { agent_entry(n) })
+                .collect();
+            Ok(json!(list))
+        }
+        // The agent of new chats in this project, kept in .archeture/config.toml.
+        "set_agent" => {
+            let name = arg_str(a, "agent")?;
+            if !agent::KNOWN.contains(&name.as_str()) {
+                return Err(format!("Agent {name} is not supported."));
+            }
+            let root = app.project()?;
+            set_config_agent(&root.join(".archeture"), &name).map_err(e)?;
+            *app.limits.lock().unwrap() = Value::Null;
+            app.emit("docs", Value::Null);
+            Ok(agent_status(app))
+        }
         "agent_login" => {
-            let name = app.agent();
+            let name = a["agent"].as_str().map(String::from).unwrap_or_else(|| app.agent());
             if let Some((h, _)) = app.login.lock().unwrap().take() {
                 agent::stop(&h);
             }
@@ -286,7 +309,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(Value::Null)
         }
         "agent_logout" => {
-            agent::logout(&app.agent()).map_err(e)?;
+            agent::logout(&a["agent"].as_str().map(String::from).unwrap_or_else(|| app.agent())).map_err(e)?;
             let st = agent_status(app);
             app.emit("agent", st.clone());
             Ok(st)
@@ -366,8 +389,27 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         "print_html" => crate::render::export_html(&app.doc(a)?).map(Value::from).map_err(e),
         "issues" => {
             let doc = app.doc(a)?;
-            let ids = app.graph(&doc)?.ids();
-            doc.validate(&ids).map(|v| json!(v)).map_err(e)
+            let g = app.graph(&doc)?;
+            let print = |c: &str| g.print(c);
+            doc.seed_prints(&print).map_err(e)?;
+            doc.validate_with(&g.ids(), &print).map(|v| json!(v)).map_err(e)
+        }
+        // After a text edit: the person checked the text against its cites.
+        "keep_text" => {
+            let doc = app.doc(a)?;
+            let g = app.graph(&doc)?;
+            doc.keep_text(&s("block")?, &|c| g.print(c)).map_err(e).map(|_| Value::Null)
+        }
+        // After a code change: "still true" keeps the code's print now, "detach" drops the cite.
+        "keep_cite" => {
+            let doc = app.doc(a)?;
+            let cite = s("cite")?;
+            let print = if a["detach"] == true {
+                None
+            } else {
+                Some(app.graph(&doc)?.print(&cite).ok_or("The code is not in the graph any more. Link the text to the code that took its place, or detach it.")?)
+            };
+            doc.keep_cite(&s("block")?, &cite, print).map_err(e).map(|_| Value::Null)
         }
         "ignore_issue" => app
             .doc(a)?
@@ -676,11 +718,18 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value, opts: &agent::Op
     Ok(())
 }
 
-/// The agent's account, its plan limits, and a login that waits, if any.
+/// One agent's account, with its id and its name.
+fn agent_entry(name: &str) -> Value {
+    let mut v = agent::account(name);
+    v["agent"] = json!(name);
+    v["name"] = json!(agent::display_name(name));
+    v
+}
+
+/// The project's agent: its account, its plan limits, and a login that waits, if any.
 fn agent_status(app: &Arc<App>) -> Value {
     let name = app.agent();
-    let mut v = agent::account(&name);
-    v["agent"] = json!(name);
+    let mut v = agent_entry(&name);
     v["limits"] = app.limits.lock().unwrap().clone();
     if let Some((_, url)) = app.login.lock().unwrap().as_ref() {
         v["login"] = json!({"url": url});
@@ -851,6 +900,30 @@ fn set_watch_code(archeture_dir: &Path, on: bool) -> io::Result<()> {
         .collect();
     if !on {
         lines.extend([WATCH_NOTE, "watch_code = false"]);
+    }
+    std::fs::write(&path, lines.join("\n") + "\n")
+}
+
+/// Writes `agent = "<name>"` as one line, so the other lines and their comments stay.
+fn set_config_agent(archeture_dir: &Path, name: &str) -> io::Result<()> {
+    let path = archeture_dir.join("config.toml");
+    let old = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut done = false;
+    let mut lines: Vec<String> = old
+        .lines()
+        .map(|l| {
+            let t = l.trim_start();
+            if !done && (t.starts_with("agent ") || t.starts_with("agent=")) {
+                done = true;
+                format!("agent = \"{name}\"")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    if !done {
+        // At the top: a key after a [table] header would belong to that table.
+        lines.insert(0, format!("agent = \"{name}\""));
     }
     std::fs::write(&path, lines.join("\n") + "\n")
 }

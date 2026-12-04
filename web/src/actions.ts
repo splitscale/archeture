@@ -80,13 +80,22 @@ export async function deleteBlocks(ids: string[]) {
   });
   toast(`Deleted ${ids.length > 1 ? `${ids.length} blocks` : 'the block'}. Press ${keysOf('undo').join('+')} to undo.`, 6000);
 }
-export async function moveBlock(id: string, section: string, before: string | null) {
+/** Moves a block before `before` (null: the end of the section). `indent`, when given, sets how far in it sits: 0 or 1. */
+export async function moveBlock(id: string, section: string, before: string | null, indent?: number) {
   const b = block(id);
   if (!b) return;
-  const from = { section: b.section, before: nextOf(id) };
-  const go = async (to: { section: string; before: string | null }) => { await call('move_block', { id, ...to }); await reload(); };
-  await go({ section, before });
-  record({ label: 'move block', undo: () => go(from), redo: () => go({ section, before }) });
+  const from = { section: b.section, before: nextOf(id), indent: b.indent ?? 0 };
+  const to = { section, before, indent: indent ?? b.indent ?? 0 };
+  const go = async (x: typeof from) => { await call('move_block', { id, ...x }); await reload(); };
+  await go(to);
+  const label = to.section === from.section && to.before === from.before ? (to.indent ? 'indent block' : 'outdent block') : 'move block';
+  record({ label, undo: () => go(from), redo: () => go(to) });
+}
+/** Moves a block one step in or out, in place. The first block of a section stays out. */
+export async function indentBlock(id: string, indent: 0 | 1) {
+  const b = block(id);
+  if (!b || (b.indent ?? 0) === indent) return;
+  await moveBlock(id, b.section, nextOf(id), indent);
 }
 /** Moves a block one place up or down in its section. */
 export async function nudgeBlock(id: string, dir: 1 | -1) {

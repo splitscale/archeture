@@ -15,12 +15,14 @@ import {
   UnnestBlockButton,
   getDefaultReactSlashMenuItems,
   useComponentsContext,
+  useBlockNoteEditor,
   useCreateBlockNote,
   useExtension,
   useExtensionState,
 } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/mantine';
 import { SideMenuExtension, filterSuggestionItems } from '@blocknote/core/extensions';
+import { Selection } from 'prosemirror-state';
 import { GripVertical, MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
 import { TableExtendButton, TableHandle } from './TableHandle';
@@ -59,15 +61,52 @@ function ActionButton({ editor, action }: { editor: BlockNote; action: Action })
   );
 }
 
-/** The handle beside a line: drag moves the line, a click opens archeture's block menu. */
+// Drag to indent, as in tree lists (dnd-kit's sortable tree, Notion): after a line is dropped, the pointer's sideways
+// distance from where the drag started decides its depth. INDENT to the right nests it under the line before it,
+// INDENT to the left takes it out. One level only: a line that is already in, or has lines under it, does not go in.
+const INDENT = 24;
+
+/** The depth the drag points at, from the line's depth and the sideways distance. */
+const depthFor = (now: 0 | 1, dx: number): 0 | 1 => (now + Math.round(dx / INDENT) >= 1 ? 1 : 0);
+
+/** The handle beside a line: drag moves the line (and sideways, in or out), a click opens archeture's block menu. */
 function HandleButton({ onBlockMenu }: { onBlockMenu: (rect?: Anchor) => void }) {
   const Components = useComponentsContext()!; // always set inside BlockNoteView
+  const editor = useBlockNoteEditor();
   const sideMenu = useExtension(SideMenuExtension);
   const line = useExtensionState(SideMenuExtension, { selector: (state) => state?.block });
   if (!line) return null;
+  const start = (e: React.DragEvent) => {
+    const id = line.id, x0 = e.clientX, root = document.documentElement;
+    const now: 0 | 1 = editor.getParentBlock(id) ? 1 : 0;
+    let x = x0, dropped = false;
+    // The drop line moves with the depth the drag points at.
+    const over = (ev: DragEvent) => { x = ev.clientX || x; root.style.setProperty('--drop-shift', `${(depthFor(now, x - x0) - now) * INDENT}px`); };
+    const drop = () => { dropped = true; };
+    const end = () => {
+      document.removeEventListener('dragover', over);
+      document.removeEventListener('drop', drop, true);
+      document.removeEventListener('dragend', end);
+      root.style.removeProperty('--drop-shift');
+      if (!dropped) return;
+      setTimeout(() => {
+        const b = editor.getBlock(id);
+        if (!b) return;
+        const depth = editor.getParentBlock(id) ? 1 : 0, want = depthFor(depth as 0 | 1, x - x0);
+        if (want === depth) return;
+        editor.setTextCursorPosition(b, 'end');
+        if (want === 1 && !b.children.length && editor.getPrevBlock(id) && editor.canNestBlock()) editor.nestBlock();
+        if (want === 0 && editor.canUnnestBlock()) editor.unnestBlock();
+      }, 0);
+    };
+    document.addEventListener('dragover', over);
+    document.addEventListener('drop', drop, true);
+    document.addEventListener('dragend', end);
+    sideMenu.blockDragStart(e, line);
+  };
   return (
-    <Components.SideMenu.Button label="Block actions, or drag to move the line" className="bn-button" draggable
-      onDragStart={(e) => sideMenu.blockDragStart(e, line)} onDragEnd={() => sideMenu.blockDragEnd()}
+    <Components.SideMenu.Button label="Block actions, drag to move the line, or drag sideways to indent it" className="bn-button" draggable
+      onDragStart={start} onDragEnd={() => sideMenu.blockDragEnd()}
       onClick={() => onBlockMenu(document.querySelector('.bn-side-menu')?.getBoundingClientRect())}
       icon={<GripVertical size={16} />} />
   );
@@ -220,6 +259,10 @@ function Editor({ id, markdown, fields, definitions, onChange, actions, onBlockM
   const load = (md: string) => {
     state.loading = true;
     editor.replaceBlocks(editor.document, format.load(md || ''));
+    // The load leaves the text cursor at the end. When the text ends with a link, the link toolbar would open on
+    // every start. Park the cursor at the start, without focus.
+    const view = editor.prosemirrorView;
+    if (view) view.dispatch(view.state.tr.setSelection(Selection.atStart(view.state.doc)));
     state.last = format.save();
     state.loading = false;
   };

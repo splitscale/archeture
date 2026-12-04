@@ -3,8 +3,8 @@ id = "blk_a1b3"
 section = "s4.4"
 render_as = "deflist"
 cites = []
-origin = "agent"
-rev = 2
+origin = "user"
+rev = 3
 +++
 
 The dependency graph shows which modules depend on the external Rust libraries in `Cargo.toml`. All libraries link into the one binary, so the binary has no runtime dependency other than an agent CLI.
@@ -22,7 +22,7 @@ render
 : The render module depends on comrak for Markdown to HTML and on Typst for PDF. It calls the graph module to render diagrams to SVG for the PDF.
 
 graph
-: The graph module depends on graphify-rs to index the code and on merman to render and check Mermaid. Both run inside the binary.
+: The graph module depends on graphify-rsv to index the code and on merman to render and check Mermaid. Both run inside the binary.
 
 clap
 : clap parses the command line and generates the help text.

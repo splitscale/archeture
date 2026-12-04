@@ -1,6 +1,8 @@
 # Shot list: archeture v0.3.0 release video
 
-The frames below come from the app at the take's window size, 1600x1000, on a copy of this repo. They show where each shot starts and where its zoom lands. The plan, the voiceover lines and the cue sheet are in [plan.md](plan.md).
+Superseded on 2026-12-03 by the shots table in [plan.md](plan.md). This is the first, screen-recorded version.
+
+The frames below come from the app at the take's window size, 1600x1000, on a copy of this repo. They show where each shot starts and where its zoom lands. The plan is in [plan.md](plan.md), and the voiceover script in [voiceover.md](voiceover.md).
 
 Format: 16:9, 1080p, no text on screen, voiceover added as separate audio.
 

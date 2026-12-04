@@ -5,6 +5,10 @@ render_as = "adr"
 cites = ["src_agent_rs_command"]
 origin = "agent"
 rev = 2
+checked = "9febc4581524cb53 1d7ce91e b57e18f8 bf6fcb96 04fe18b9 d83ce4f3 ffb90fe6 aa9998be 51c2bc70 bab1d0b3 f0f07b23 714e4654 ab5a9a69 417bee14"
+
+[prints]
+src_agent_rs_command = "b6668f4d019d67e8 command() src/agent.rs"
 +++
 
 ### ADR-002: The agent gets facts only from the graph tools

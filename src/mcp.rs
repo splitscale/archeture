@@ -156,7 +156,7 @@ fn tools(kind: &str) -> Value {
         ),
         tool(
             "ask_user",
-            "Shows questions with choices to the user in the chat. The answers are the user's next message, so end your turn after this call.",
+            "Shows questions with choices to the user in the chat. The answers are the user's next message, so end your turn after this call. Write each question as short plain sentences. Each option is a plain action, such as \"Change it to graph.json\", with no IDs.",
             json!({"questions": {"type": "array", "items": {"type": "object", "properties": {"question": s("string", ""), "options": {"type": "array", "items": {"type": "string"}}, "multiple": s("boolean", "More than one option can apply")}, "required": ["question", "options"]}}}),
             &["questions"]
         ),
@@ -168,13 +168,13 @@ fn tools(kind: &str) -> Value {
         ),
         tool(
             "add_code_ref",
-            "Records that a block cites a graph node, for stale-cite checks.",
+            "Links a block to the code it makes a claim about, so archeture warns when that code changes or goes. Link only a statement of what the code does (\"Doc::write refuses an old rev\"), never an explanation, a reason or a business statement. Call it again on a cite the block has after you checked the text against the code as it is now: that clears the warning.",
             json!({"block_id": id, "rev": rev, "node_id": s("string", "Node ID from query_graph")}),
             &["block_id", "rev", "node_id"]
         ),
         tool(
             "remove_code_ref",
-            "Removes a cite from a block. Use it for a stale cite, which is not in the graph any more: add the cite that takes its place with add_code_ref, check that the text still matches the code, then remove the old one.",
+            "Removes a cite from a block (detach). Use it when the code is not there any more: add the cite that takes its place with add_code_ref, check that the text still matches the code, then remove the old one. Also use it when the text is not about that code, such as an explanation or a business statement.",
             json!({"block_id": id, "rev": rev, "node_id": s("string", "The cite to remove, as get_block or validate gives it")}),
             &["block_id", "rev", "node_id"]
         ),
@@ -252,6 +252,8 @@ pub fn generate(
     };
     doc.write(id, None, &format!("generated:{tool}"), |b| {
         b.content = content;
+        b.prints = cites.iter().filter_map(|c| Some((c.clone(), g.print(c)?))).collect();
+        b.checked = (!cites.is_empty()).then(|| crate::doc::text_mark(&b.content));
         b.cites = cites;
         b.render_as = render.into();
         b.generator = Some(format!("{tool}:{kind}:{scope}"));
@@ -625,16 +627,25 @@ impl Server {
                 if self.graph.node(node).is_none() {
                     bail!("Node {node} is not in the graph.");
                 }
-                done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
+                // A link is not the text: the block keeps its author, and a block of the user its pin.
+                let origin = doc.block(str_("block_id")?)?.origin;
+                done(doc.write(str_("block_id")?, Some(rev()?), &origin, |b| {
                     if !b.cites.iter().any(|c| c == node) {
                         b.cites.push(node.into());
                     }
+                    // Again on a cite the block has: the text was checked against the code as it is now.
+                    if let Some(p) = self.graph.print(node) {
+                        b.prints.insert(node.into(), p);
+                    }
+                    b.checked = Some(crate::doc::text_mark(&b.content));
                     Ok(())
                 })?)
             }
             "remove_code_ref" => {
                 let node = str_("node_id")?;
-                done(doc.write(str_("block_id")?, Some(rev()?), "agent", |b| {
+                // A link is not the text: the block keeps its author, and a block of the user its pin.
+                let origin = doc.block(str_("block_id")?)?.origin;
+                done(doc.write(str_("block_id")?, Some(rev()?), &origin, |b| {
                     let n = b.cites.len();
                     b.cites.retain(|c| c != node);
                     if b.cites.len() == n {
@@ -644,8 +655,10 @@ impl Server {
                 })?)
             }
             "validate" => {
+                let print = |c: &str| self.graph.print(c);
+                doc.seed_prints(&print)?;
                 let issues: Vec<String> = doc
-                    .validate(&self.graph.ids())?
+                    .validate_with(&self.graph.ids(), &print)?
                     .iter()
                     .filter(|i| !i.ignored)
                     .map(|i| doc.issue_line(i))

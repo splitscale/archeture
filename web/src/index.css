@@ -19,6 +19,7 @@
   --color-panel: #f6f6f6;
   --color-mark: #e6e6e6;
   --color-stale: #b06000;
+  --color-hint: #0b62c4;
   --color-danger: #aa0000;
   /* shadcn/ui names for the same tokens (src/components/ui). */
   --color-background: var(--color-page);
@@ -70,6 +71,7 @@
   --color-panel: #232326;
   --color-mark: #45454a;
   --color-stale: #e0a050;
+  --color-hint: #6cb0ff;
   --color-danger: #ff7b72;
   --color-comment: #5c4d0f;
   --color-comment-active: #8a6d00;
@@ -137,7 +139,8 @@
   .md th, .md td { @apply border-r border-b border-divider px-1.5 py-0.5; }
 
   /* Set from drag events while an archeture block is dragged over another. */
-  .drop-before { box-shadow: 0 -3px 0 var(--color-ink); }
+  /* The drop line: before the block, from where the dropped block will start (drag to indent moves it). */
+  .drop-before::before { content: ''; position: absolute; top: -3px; right: 0; left: var(--drop-x, 0px); height: 3px; border-radius: 2px; background: var(--color-ink); pointer-events: none; }
 }
 
 /* BlockNote inside a block: no outer padding, the app's text size, a short add strip.
@@ -208,6 +211,8 @@
 /* A row handle keeps a gap from the cell, and the block handle moves left to make room for it. */
 .bn-container .bn-table-handle:not([style*="rotate"]) { position: relative; left: -15px; }
 .rt-keyvalue .bn-table-handle:not([style*="rotate"]) { left: -22px; }
+/* A column handle keeps the same gap from the header cells, above them, so both handles sit off the table alike. */
+.bn-container .bn-table-handle[style*="rotate"] { position: relative; top: -15px; }
 .bn-container:has(.bn-table-handle) .bn-side-menu { translate: -26px 0; }
 .bn-container .bn-editor :is(td, th) { border-color: var(--color-line) !important; }
 /* An open table menu goes over the app header. */
@@ -282,6 +287,7 @@
 }
 @keyframes swap-out { to { opacity: 0; transform: translateY(-5px); filter: blur(2px); } }
 
+:root { --side: 264px; } /* the open side bar; Sidebar.tsx sets it */
 /* Problems from validate (squiggles.ts, Issues.tsx): a wavy underline as in VS Code, red for an error and
    amber for a warning, under the exact text. Its card opens on hover and on focus. */
 .squiggle {
@@ -293,6 +299,8 @@
 }
 .squiggle-error { text-decoration-color: var(--color-danger); }
 .squiggle-warning { text-decoration-color: var(--color-stale); }
+/* A hint: a dotted blue line under the edited sentences. */
+.squiggle-hint { text-decoration-style: dotted; text-decoration-thickness: 2px; text-decoration-color: var(--color-hint); }
 span.squiggle[tabindex] { cursor: default; }
 span.squiggle[tabindex]:focus-visible { outline-offset: 3px; }
 /* A dropdown field keeps its pill, and the squiggle runs under its value. */
@@ -303,3 +311,25 @@ span.squiggle[tabindex]:focus-visible { outline-offset: 3px; }
 .notes-fab { transition-property: background-color, box-shadow, transform; transition-duration: 160ms; transition-timing-function: var(--ease-soft); }
 .notes-fab:active { transform: scale(0.97); }
 .jot { transform-origin: bottom right; }
+
+/* A light band that sweeps across text while the agent works (as shadcn's shimmer). */
+.shimmer {
+  --spread: 28px;
+  background-image: linear-gradient(110deg, var(--color-muted-foreground) calc(50% - var(--spread)), var(--color-ink) 50%, var(--color-muted-foreground) calc(50% + var(--spread)));
+  background-size: calc(200% + var(--spread) * 2) 100%;
+  background-repeat: no-repeat;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer 2s linear infinite;
+}
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer { animation: none; background-image: none; -webkit-text-fill-color: currentColor; color: var(--color-muted-foreground); }
+}
+
+/* While a line is dragged sideways to indent it, the editor's drop line moves to the depth it will get. */
+.prosemirror-dropcursor-block, .bn-drop-cursor { transform: translateX(var(--drop-shift, 0px)); }

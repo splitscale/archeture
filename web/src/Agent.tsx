@@ -1,19 +1,18 @@
-// The agent: its account and plan limits (the Agent pill in the header), and the model, effort and context
-// of a chat (in the message box).
-import { useState } from 'react';
-import { ChevronDown, ExternalLink } from 'lucide-react';
+// The agent: its account and plan limits, and the model, effort and context of a chat (in the message box).
+// The agents card at the foot of the side bar (AgentCard.tsx) shows the accounts.
+import { ChevronDown } from 'lucide-react';
 import type { ChatEvent } from './types';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { S, call, listen, prefKey, runOpts, toast, update } from './state';
 
 interface Window { used: number | null; resets_at: number | null }
 export interface AgentStatus {
   agent?: string;
+  name?: string;
   logged_in?: boolean;
   email?: string | null;
   org?: string | null;
@@ -24,12 +23,29 @@ export interface AgentStatus {
   login?: { url: string | null };
 }
 
-export const A: { status: AgentStatus | null; loading: boolean } = { status: null, loading: false };
+export const A: { status: AgentStatus | null; loading: boolean; list: AgentStatus[] | null } = { status: null, loading: false, list: null };
 
 let listening = false;
+let listing = false;
+/** Every agent archeture can run, the project's first. Asks each CLI, so only when the agents card needs it. */
+let pending: Promise<void> | null = null;
+export function refreshAgents(): Promise<void> {
+  if (listing && pending) return pending;
+  listing = true;
+  pending = call<AgentStatus[]>('agents_status').then((l) => { A.list = l; if (l[0]) A.status = { ...A.status, ...l[0] }; }).catch(() => {}).finally(() => { listing = false; update(); });
+  return pending;
+}
 export function refreshAgent() {
   // The server sends the account after a login or logout, and the limits after each run.
-  if (!listening) { listening = true; listen<AgentStatus>('agent', ({ payload }) => { A.status = { ...A.status, ...payload }; update(); }); }
+  if (!listening) {
+    listening = true;
+    listen<AgentStatus>('agent', ({ payload }) => {
+      A.status = { ...A.status, ...payload };
+      if (A.list?.[0]) A.list[0] = { ...A.list[0], ...payload };
+      if (!('limits' in payload && Object.keys(payload).length === 1)) refreshAgents(); // a login or logout: any agent
+      update();
+    });
+  }
   if (A.loading) return;
   A.loading = true;
   call<AgentStatus>('agent_status').then((s) => { A.status = s; }).catch(() => {}).finally(() => { A.loading = false; update(); });
@@ -37,11 +53,11 @@ export function refreshAgent() {
 
 // ---------- model and effort ----------
 
-const MODELS: Record<string, [string, string][]> = {
+export const MODELS: Record<string, [string, string][]> = {
   claude: [['', 'Default'], ['claude-fable-5-2', 'Fable 5.2'], ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']],
   codex: [['', 'Default']],
 };
-const EFFORTS: Record<string, string[]> = {
+export const EFFORTS: Record<string, string[]> = {
   claude: ['', 'low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['', 'minimal', 'low', 'medium', 'high'],
 };
@@ -52,10 +68,10 @@ export function modelName(id: string): string {
   const m = id.match(/^claude-([a-z]+)-(\d+)-(\d+)/);
   return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}.${m[3]}` : id;
 }
-const effortName = (e: string) => (e === '' ? 'Default' : e === 'xhigh' ? 'Extra high' : e[0].toUpperCase() + e.slice(1));
+export const effortName = (e: string) => (e === '' ? 'Default' : e === 'xhigh' ? 'Extra high' : e[0].toUpperCase() + e.slice(1));
 
 const agentId = () => S.D?.agent ?? 'claude';
-function setPref(k: 'model' | 'effort', v: string) {
+export function setPref(k: 'model' | 'effort', v: string) {
   if (v) localStorage.setItem(prefKey(k), v); else localStorage.removeItem(prefKey(k));
   update();
 }
@@ -156,96 +172,5 @@ export function ContextMeter({ chat, events, running }: { chat: string; events: 
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-// ---------- account ----------
-
-function Limit({ name, w }: { name: string; w: Window }) {
-  if (w.used == null) return null;
-  const pct = Math.round(w.used * 100);
-  const at = w.resets_at ? new Date(w.resets_at * 1000) : null;
-  const when = at && (at.toDateString() === new Date().toDateString()
-    ? at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : at.toLocaleDateString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }));
-  return (
-    <div className="px-1.5 py-1 text-sm">
-      <div className="flex justify-between gap-3"><span>{name}</span><span className="tabular-nums text-muted-foreground">{pct}% used</span></div>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-soft" role="meter" aria-label={name} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className={'h-full rounded-full ' + (pct >= 80 ? 'bg-danger' : 'bg-ink')} style={{ width: `${pct}%`, transition: 'width 300ms var(--ease-soft)' }} />
-      </div>
-      {when && <div className="mt-0.5 text-xs text-muted-foreground">Resets {when}</div>}
-    </div>
-  );
-}
-
-/** The Agent pill: who is logged in, the plan limits, log in and log out. */
-export function AgentMenu({ running }: { running: number }) {
-  const [confirm, setConfirm] = useState(false);
-  const st = A.status;
-  const name = S.D!.agent_name;
-  const login = () => call<{ url: string | null }>('agent_login')
-    .then((r) => { A.status = { ...A.status, login: r }; update(); toast('Finish the login in the browser.'); })
-    .catch((e) => toast(String(e)));
-  const logout = () => call<AgentStatus>('agent_logout').then((s) => { A.status = s; update(); }).catch((e) => toast(String(e)));
-  const lim = st?.limits ?? (S.D?.limits as AgentStatus['limits']);
-  return (
-    <>
-      <DropdownMenu modal={false} onOpenChange={(open) => { if (open) refreshAgent(); }}>
-        <DropdownMenuTrigger render={<button id="agent-pill" type="button" className="pill flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-transparent px-3 py-1 text-[13px] hover:bg-soft" />}>
-          <span className="text-muted-foreground">Agent</span> <b id="agent">{name}</b>{running ? <span id="running" className="-ml-1.5 text-muted-foreground">, {running} running</span> : null}
-          <ChevronDown size={14} aria-hidden="true" className="icon text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent id="agent-menu" className="menu w-72" align="end">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{name}</DropdownMenuLabel>
-            <div id="account" className="px-1.5 pb-1.5 text-sm">
-              {!st ? <span className="text-muted-foreground">Reading the account</span>
-                : st.logged_in ? (
-                  <>
-                    <div className="truncate">{st.email || st.method || 'Logged in'}</div>
-                    <div className="text-xs text-muted-foreground">{[st.plan && `${st.plan[0].toUpperCase()}${st.plan.slice(1)} plan`, st.org].filter(Boolean).join(', ') || st.method}</div>
-                  </>
-                )
-                : <span className="text-muted-foreground">{st.error || 'Not logged in. The agent can not run until you log in.'}</span>}
-            </div>
-          </DropdownMenuGroup>
-          {lim && (lim.five_hour?.used != null || lim.seven_day?.used != null) && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Plan usage</DropdownMenuLabel>
-                {lim.five_hour && <Limit name="Current session (5 hours)" w={lim.five_hour} />}
-                {lim.seven_day && <Limit name="This week" w={lim.seven_day} />}
-              </DropdownMenuGroup>
-            </>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            {st?.login ? (
-              <>
-                <p className="m-0 px-1.5 py-1 text-sm text-muted-foreground">Waiting for the login in the browser.</p>
-                {st.login.url && <DropdownMenuItem onClick={() => window.open(st.login!.url!, '_blank', 'noopener')}><ExternalLink aria-hidden="true" />Open the login page</DropdownMenuItem>}
-                <DropdownMenuItem onClick={() => call('agent_login_cancel').then(refreshAgent)}>Cancel the login</DropdownMenuItem>
-              </>
-            ) : st && !st.error && (st.logged_in
-              ? <DropdownMenuItem id="logout" onClick={() => setConfirm(true)}>Log out…</DropdownMenuItem>
-              : <DropdownMenuItem id="login" onClick={login}>Log in…</DropdownMenuItem>)}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent id="logout-dialog" className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Log out of {name}?</DialogTitle>
-            <DialogDescription>This logs out {name} on this computer, also in the terminal. The agent can not run until you log in again.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-            <Button id="logout-confirm" variant="destructive" onClick={() => { setConfirm(false); logout(); }}>Log out</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }

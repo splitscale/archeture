@@ -1,15 +1,16 @@
 // Outline and document column.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, Code, GripVertical, Maximize2, MessageSquareText, Minimize2, Plus, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowUp, ChevronRight, Code, GripVertical, Maximize2, MessageSquareText, Minimize2, Plus, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Block as BlockData, Section } from './types';
 import {
-  S, RICH_TYPES, block, call, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
+  S, RICH_TYPES, block, call, sectionOf, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
   resolveConflict, rich, selectBlock, setCaret, startEdit, tableFits, update,
 } from './state';
 import { BlockIssues, IssueDescriptions, Squiggle, sectionIssues } from './Issues';
 import { NotesDock, TakeNotesButton } from './Jot';
 import { RichBlock, useLiveBlock } from './RichEditor';
 import { IconButton } from './IconButton';
+import { treeRow } from './Sidebar';
 import { useMermaid } from './mermaid';
 import { insertBelow, moveBlock } from './actions';
 import { Keys } from './Keys';
@@ -31,8 +32,8 @@ const STATUS_COLOR = { empty: 'text-faint', stale: 'text-stale', draft: 'text-in
 
 /** Nested ordered list: "4.1" goes under "4". Numbers stay text, because "A" is not a CSS counter. */
 // A heading counts as the current section once its top passes this line (px from the window top):
-// the sticky header plus a little room.
-const SPY_LINE = 90;
+// a little room below the window top.
+const SPY_LINE = 40;
 // After a jump from the outline, the clicked section stays current while the smooth scroll runs.
 let spyPausedUntil = 0;
 
@@ -86,21 +87,14 @@ function useCurrentSection(): [string | null, (id: string) => void] {
   return [current, go];
 }
 
-export function Outline() {
-  const [current, go] = useCurrentSection();
-  const nav = useRef<HTMLElement>(null);
-  // Keep the current item in view. Scrolls only the outline, never the page.
-  useEffect(() => {
-    const n = nav.current;
-    const a = n?.querySelector<HTMLElement>('a[aria-current]');
-    if (!n || !a) return;
-    const top = a.getBoundingClientRect().top - n.getBoundingClientRect().top + n.scrollTop;
-    if (top < n.scrollTop + 8) n.scrollTop = top - 8;
-    else if (top + a.offsetHeight > n.scrollTop + n.clientHeight - 8) n.scrollTop = top + a.offsetHeight - n.clientHeight + 8;
-  }, [current]);
+/** The sections of a document as a tree under its row in the Explorer, indented one step. `current` marks the
+    section in view; `go` goes to a section. */
+export function SectionTree({ sections, current, go, shut, setShut, label }: {
+  sections: Section[]; current: string | null; go: (id: string) => void; shut: Set<string>; setShut: (s: Set<string>) => void; label: string;
+}) {
   const tree: OutlineNode[] = [];
   const stack: { depth: number; children: OutlineNode[] }[] = [{ depth: -1, children: tree }];
-  for (const s of S.D!.sections) {
+  for (const s of sections) {
     if (!s.num) continue;
     const depth = s.num.split('.').length - 1;
     while (stack[stack.length - 1].depth >= depth) stack.pop();
@@ -108,28 +102,58 @@ export function Outline() {
     stack[stack.length - 1].children.push(node);
     stack.push({ depth, children: node.children });
   }
-  const list = (nodes: OutlineNode[], nested: boolean) => (
-    <ol className={'m-0 list-none p-0' + (nested ? ' pl-4 text-[13px]' : '')}>
-      {nodes.map(({ s, children }) => {
+  const holds = (n: OutlineNode): boolean => current === 'sec-' + n.s.id || n.children.some(holds);
+  const list = (nodes: OutlineNode[], depth: number) => (
+    <ol className="m-0 list-none p-0">
+      {nodes.map((n) => {
+        const { s, children } = n;
         const st = sectionStatus(s);
-        const here = current === 'sec-' + s.id;
+        const isOpen = !shut.has(s.id);
+        // A folded section stands for the current one inside it.
+        const here = children.length && !isOpen ? holds(n) : current === 'sec-' + s.id;
         return (
           <li key={s.id}>
-            <a href={'#sec-' + s.id} title={st ? `Status: ${st}` : undefined} aria-current={here ? 'location' : undefined}
-              className={`-mx-2 block rounded-lg px-2 py-1 no-underline hover:bg-soft ${st ? `st-${st} ${STATUS_COLOR[st]}` : 'text-ink'}${here ? ' bg-soft font-semibold' : ''}`}
-              onClick={(e) => { e.preventDefault(); go('sec-' + s.id); }}>
-              {s.num} {s.title}
-            </a>
-            {children.length > 0 && list(children, true)}
+            <div className={treeRow(here)} style={{ paddingLeft: depth * 16 }}>
+              {children.length > 0
+                ? (
+                  <button aria-label={`${isOpen ? 'Fold' : 'Unfold'} ${s.num} ${s.title}`} aria-expanded={isOpen} className="grid h-6 w-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-muted-foreground"
+                    onClick={() => { const x = new Set(shut); if (isOpen) x.add(s.id); else x.delete(s.id); setShut(x); }}>
+                    <ChevronRight size={14} aria-hidden="true" className={'transition-transform duration-150 ' + (isOpen ? 'rotate-90' : '')} />
+                  </button>
+                )
+                : <span className="w-6 shrink-0" />}
+              <a href={'#sec-' + s.id} title={st ? `${s.num} ${s.title}. Status: ${st}` : undefined} aria-current={here ? 'location' : undefined}
+                className={`min-w-0 flex-1 truncate no-underline ${st ? `st-${st} ${STATUS_COLOR[st]}` : 'text-ink'}`}
+                onClick={(e) => { e.preventDefault(); go('sec-' + s.id); }}>
+                {s.num} {s.title}
+              </a>
+            </div>
+            {children.length > 0 && isOpen && list(children, depth + 1)}
           </li>
         );
       })}
     </ol>
   );
+  return <nav aria-label={label} className="pl-4">{list(tree, 0)}</nav>;
+}
+
+/** The open document's sections. Stays mounted while its row is folded: it keeps the address on the section in view. */
+export function Outline({ hidden, shut, setShut }: { hidden: boolean; shut: Set<string>; setShut: (s: Set<string>) => void }) {
+  const [current, go] = useCurrentSection();
+  const box = useRef<HTMLDivElement>(null);
+  // Keep the current item in view. Scrolls only the side bar, never the page.
+  useEffect(() => {
+    const n = box.current?.closest<HTMLElement>('#side-panel');
+    const a = box.current?.querySelector<HTMLElement>('a[aria-current]');
+    if (!n || !a || hidden) return;
+    const top = a.getBoundingClientRect().top - n.getBoundingClientRect().top + n.scrollTop;
+    if (top < n.scrollTop + 8) n.scrollTop = top - 8;
+    else if (top + a.offsetHeight > n.scrollTop + n.clientHeight - 8) n.scrollTop = top + a.offsetHeight - n.clientHeight + 8;
+  }, [current, hidden]);
   return (
-    <nav ref={nav} id="outline" aria-label="Outline" className="sticky top-[58px] max-h-[calc(100vh-90px)] w-60 self-start justify-self-start overflow-auto p-6">
-      {list(tree, false)}
-    </nav>
+    <div ref={box} id="outline" hidden={hidden}>
+      <SectionTree sections={S.D!.sections} current={current} go={go} shut={shut} setShut={setShut} label={`Contents of ${S.D!.doc!.title}`} />
+    </div>
   );
 }
 
@@ -199,6 +223,31 @@ export function Doc() {
 
 // A private data type, so drags from inside an editor (text, BlockNote blocks) never move archeture blocks.
 const DRAG = 'application/x-archeture-block';
+// Drag to indent, as in tree lists (dnd-kit's sortable tree, Notion): the pointer's sideways distance from where the
+// drag started, in steps of INDENT, moves the block in or out. One level only, and only under a block: the first
+// block of a section stays out. The drop line starts where the block will start.
+const INDENT = 24;
+let dragging: { id: string; x0: number; indent: number } | null = null;
+
+/** The block after `id` in its section, or null at the end. */
+function nextOfIn(section: string, id: string): string | null {
+  const bl = sectionOf(section)?.blocks ?? [];
+  return bl[bl.findIndex((x) => x.id === id) + 1]?.id ?? null;
+}
+
+/** Where a drop on `target` puts the dragged block: before it (or, on itself, where it is), and how far in. */
+function dropAt(target: BlockData, clientX: number): { before: string | null; indent: 0 | 1 } | null {
+  if (!dragging || !block(dragging.id)) return null;
+  const s = sectionOf(target.section);
+  if (!s) return null;
+  const self = target.id === dragging.id;
+  const order = s.blocks.filter((x) => x.id !== dragging!.id);
+  const at = self ? s.blocks.findIndex((x) => x.id === target.id) : order.findIndex((x) => x.id === target.id);
+  const before = self ? (order[at]?.id ?? null) : target.id;
+  const want = dragging.indent + Math.round((clientX - dragging.x0) / INDENT);
+  const indent = (at > 0 && want >= 1 ? 1 : 0) as 0 | 1;
+  return { before, indent };
+}
 
 /** Which columns of a fitted table may break inside a word: those with a word too long for a narrow column,
     such as a path. If that is not enough, all of them. Returned as CSS, because the editor owns the cells. */
@@ -236,15 +285,28 @@ function Block({ b }: { b: BlockData }) {
         ref={ref}
         id={b.id}
         className={'block group relative my-1 py-0.5' + (selected ? ' selected' : '')}
+        style={b.indent ? { marginLeft: INDENT } : undefined}
         onContextMenu={(e) => { e.preventDefault(); selectBlock(b.id, false); openMenu({ kind: 'block', id: b.id, rect: { left: e.clientX, top: e.clientY, bottom: e.clientY } }); }}
-        onDragOver={(e) => { if (!e.dataTransfer.types.includes(DRAG)) return; e.preventDefault(); ref.current?.classList.add('drop-before'); }}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(DRAG)) return;
+          const d = dropAt(b, e.clientX);
+          if (!d) return;
+          e.preventDefault();
+          // The line starts where the dropped block will start, relative to this block's own left edge.
+          ref.current?.style.setProperty('--drop-x', `${(d.indent - (b.indent ?? 0)) * INDENT}px`);
+          ref.current?.classList.add('drop-before');
+        }}
         onDragLeave={() => ref.current?.classList.remove('drop-before')}
         onDrop={async (e) => {
           if (!e.dataTransfer.types.includes(DRAG)) return;
           e.preventDefault();
           ref.current?.classList.remove('drop-before');
-          const id = e.dataTransfer.getData(DRAG);
-          if (id && id !== b.id && block(id)) await moveBlock(id, b.section, b.id);
+          const d = dropAt(b, e.clientX), id = dragging?.id;
+          dragging = null;
+          if (!d || !id) return;
+          const m = block(id)!;
+          if (id === b.id || d.before === id) { if ((m.indent ?? 0) !== d.indent) await moveBlock(id, b.section, nextOfIn(b.section, id), d.indent); return; }
+          await moveBlock(id, b.section, d.before, d.indent);
         }}
       >
         {!(isRich && rich.has(b.id)) && (
@@ -252,7 +314,8 @@ function Block({ b }: { b: BlockData }) {
             <IconButton icon={Plus} alt="Insert a block below" className="h-[22px] w-[22px] rounded-md"
               onClick={() => insertBelow(b.id)} />
             <IconButton icon={GripVertical} alt="Block menu: select, drag, or open" className="h-[22px] w-[22px] cursor-grab rounded-md" draggable
-              onDragStart={(e) => e.dataTransfer.setData(DRAG, b.id)}
+              onDragStart={(e) => { e.dataTransfer.setData(DRAG, b.id); dragging = { id: b.id, x0: e.clientX, indent: b.indent ?? 0 }; }}
+              onDragEnd={() => { dragging = null; document.querySelectorAll('.drop-before').forEach((n) => n.classList.remove('drop-before')); }}
               onClick={(e) => { e.stopPropagation(); selectBlock(b.id, e.shiftKey); openMenu({ kind: 'block', id: b.id, rect: e.currentTarget.getBoundingClientRect() }); }} />
           </div>
         )}

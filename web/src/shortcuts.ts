@@ -12,6 +12,7 @@ export const SHORTCUTS = {
   newDoc: { keys: ['Mod', 'Alt', 'N'], label: 'New document', group: 'Document' },
   help: { keys: ['Mod', '/'], label: 'Keyboard shortcuts', group: 'Document' },
   jot: { keys: ['Mod', 'Alt', 'J'], label: 'Take meeting notes (Project Charter)', group: 'Document' },
+  side: { keys: ['['], label: 'Close or open the side bar', group: 'Document' },
   problems: { keys: ['Mod', 'Shift', 'M'], label: 'Problems: what validate found', group: 'Document' },
   quickFix: { keys: ['Mod', '.'], label: 'Show the problem at the caret', group: 'Text' },
   select: { keys: ['Esc'], label: 'Select the block you are editing, then deselect it', group: 'Selected block' },

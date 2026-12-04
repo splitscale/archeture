@@ -10,8 +10,8 @@
     "semantic_hash": "b0ba88d29b8ae6310a304820f91138f6"
   },
   ".archeture/graph/graph.json": {
-    "mtime": 1796255855.2682886,
-    "ast_hash": "5c1ccc25bac9360f036727b25897a82a",
+    "mtime": 1796261048.295629,
+    "ast_hash": "8767db69cd9e0d96672f8475992601e1",
     "semantic_hash": ""
   },
   "build.rs": {
@@ -35,14 +35,14 @@
     "semantic_hash": "d5bf1a5bdcb87bb519602e1442fa7d2d"
   },
   "src/app.rs": {
-    "mtime": 1796255110.216868,
-    "ast_hash": "cbef89998d7277a6031210f595967506",
-    "semantic_hash": "cbef89998d7277a6031210f595967506"
+    "mtime": 1796261044.9931996,
+    "ast_hash": "4961dacb3d28cdd6d804f8c3377f2975",
+    "semantic_hash": ""
   },
   "src/doc.rs": {
-    "mtime": 1796250745.148349,
-    "ast_hash": "a06b825b7eae00e53066dffca3539a98",
-    "semantic_hash": "a06b825b7eae00e53066dffca3539a98"
+    "mtime": 1796260192.2745576,
+    "ast_hash": "d13d1fa2e052efd82e2c14d9e4313d59",
+    "semantic_hash": ""
   },
   "src/files.rs": {
     "mtime": 1796252021.3081946,
@@ -60,9 +60,9 @@
     "semantic_hash": "2e16e499da7f419c33cfb17fbfd21954"
   },
   "src/kinds.rs": {
-    "mtime": 1796244510.987777,
-    "ast_hash": "183a5a0b17bc680f2f16c489cb3a2909",
-    "semantic_hash": "183a5a0b17bc680f2f16c489cb3a2909"
+    "mtime": 1796260192.2745576,
+    "ast_hash": "1771b258b2faeac8dd15ea19d2af755c",
+    "semantic_hash": ""
   },
   "src/local.rs": {
     "mtime": 1796244510.9887807,
@@ -70,8 +70,8 @@
     "semantic_hash": "4a6adcd6f40393e7ce5453ddcdeb23d1"
   },
   "src/main.rs": {
-    "mtime": 1796257035.278306,
-    "ast_hash": "6fe40f27d853114b9ccc48dc501adfa8",
+    "mtime": 1796260192.2745576,
+    "ast_hash": "ef89053e024276dd1f2685083522058d",
     "semantic_hash": ""
   },
   "src/mcp.rs": {
@@ -100,8 +100,8 @@
     "semantic_hash": "873242fcd3deb33ad7090d7901c985a6"
   },
   "web/src/App.tsx": {
-    "mtime": 1796255849.73389,
-    "ast_hash": "dd097ac14e59c8765aa2e75b04d09f0a",
+    "mtime": 1796261044.9937353,
+    "ast_hash": "785b66f54688b8c99cfe9957cfc833a2",
     "semantic_hash": ""
   },
   "web/src/Chat.tsx": {
@@ -240,9 +240,9 @@
     "semantic_hash": "916a289eb0b2ed3c64636abb34d16c2f"
   },
   "web/src/shortcuts.ts": {
-    "mtime": 1796246743.7379963,
-    "ast_hash": "4313adc7d298d5f660512013c7d593c8",
-    "semantic_hash": "4313adc7d298d5f660512013c7d593c8"
+    "mtime": 1796260192.2751715,
+    "ast_hash": "727668dbf02093d652ff53cd7ea56805",
+    "semantic_hash": ""
   },
   "web/src/spell.ts": {
     "mtime": 1796249422.168439,
@@ -250,9 +250,9 @@
     "semantic_hash": "a23c9b67272ae79fbc3b9319121eb453"
   },
   "web/src/state.ts": {
-    "mtime": 1796250745.1493368,
-    "ast_hash": "2abe44cc7c812c133e255af3db1eed6e",
-    "semantic_hash": "2abe44cc7c812c133e255af3db1eed6e"
+    "mtime": 1796261044.9940264,
+    "ast_hash": "c936f46af57bd54f275ee27c8b302353",
+    "semantic_hash": ""
   },
   "web/src/types.ts": {
     "mtime": 1796252021.3094206,
@@ -770,14 +770,14 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796257035.278306,
-    "ast_hash": "1295f9e9c6edb73c17ed2e4fb7a89aa2",
+    "mtime": 1796260192.2734892,
+    "ast_hash": "a88119aa2a83f06d6a2c6e642c0e1f57",
     "semantic_hash": ""
   },
   "docs/kinds/README.md": {
-    "mtime": 1796244510.986777,
-    "ast_hash": "454398a0c10f2e2ae1c25f389a77406f",
-    "semantic_hash": "454398a0c10f2e2ae1c25f389a77406f"
+    "mtime": 1796260192.2734892,
+    "ast_hash": "20f172d86bb52bf4975e3f3c0671461c",
+    "semantic_hash": ""
   },
   "docs/kinds/brs.md": {
     "mtime": 1796244510.9870195,
@@ -842,6 +842,106 @@
   "src/docgraph.rs": {
     "mtime": 1796257035.278306,
     "ast_hash": "2b3f56b8ee011e6584c945d5f084b209",
+    "semantic_hash": ""
+  },
+  "web/src/Jot.tsx": {
+    "mtime": 1796260192.2751715,
+    "ast_hash": "fc621bdc036742a2ce773e60309b9051",
+    "semantic_hash": ""
+  },
+  "docs/kinds/charter.md": {
+    "mtime": 1796260192.2734892,
+    "ast_hash": "76b8802aba3fdd618bd5e32664ddb69f",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/doc.json": {
+    "mtime": 1796260386.9902883,
+    "ast_hash": "3f54d93c6f6359ea390cdf6f7775db10",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_1aef.md": {
+    "mtime": 1796260386.987748,
+    "ast_hash": "1c1e328488aa49c54441a9c72ff0f23b",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_3085.md": {
+    "mtime": 1796260386.986748,
+    "ast_hash": "384078e2285e5536968b63cf0397c236",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_32f8.md": {
+    "mtime": 1796260386.979192,
+    "ast_hash": "acc59cf0dff8738e65416db8589e28e5",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_40be.md": {
+    "mtime": 1796260682.1571527,
+    "ast_hash": "bfbe77eeb8ebe2bfd15a9a12145129c8",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_50ec.md": {
+    "mtime": 1796260664.1413102,
+    "ast_hash": "d51c82785af40f995daed173daadb417",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_5494.md": {
+    "mtime": 1796260780.70329,
+    "ast_hash": "8269c46204a4290106398dc05a8fc683",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_5825.md": {
+    "mtime": 1796260785.9932437,
+    "ast_hash": "991aa5ee3a65b215a1da2cdd3e7294a0",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_7bc1.md": {
+    "mtime": 1796260790.735202,
+    "ast_hash": "145d3e9f70e2120c8db6de79220ee656",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_7f0d.md": {
+    "mtime": 1796260784.6872551,
+    "ast_hash": "6fe8f7d3cfa620c1f7d27815c9600879",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_a981.md": {
+    "mtime": 1796260781.8712797,
+    "ast_hash": "750afa29d46c16d952ecd35e5f58ff51",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_ac2f.md": {
+    "mtime": 1796260386.988515,
+    "ast_hash": "65ab3977eb9f8f43dd279cf7d0b1df67",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_c103.md": {
+    "mtime": 1796260778.7783067,
+    "ast_hash": "866eaac8bab7f4d879a0042322d2dc73",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_c9e7.md": {
+    "mtime": 1796260792.2531888,
+    "ast_hash": "1b801a3887f3546d9b437529af8cbf0b",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_d9d2.md": {
+    "mtime": 1796260796.3231533,
+    "ast_hash": "853dbeb29fe6fd3c8862efa36f90c9ef",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_ded8.md": {
+    "mtime": 1796260483.4618988,
+    "ast_hash": "9e750d2590aa3a8a33283d230e02acfb",
+    "semantic_hash": ""
+  },
+  ".archeture/docs/project-charter/blocks/blk_eae5.md": {
+    "mtime": 1796260670.8412516,
+    "ast_hash": "2562be00e3fd61940ea6799a1c156466",
+    "semantic_hash": ""
+  },
+  ".archeture/export/project-charter.pdf": {
+    "mtime": 1796260884.9053779,
+    "ast_hash": "4a68f6c2d91b7759cffc62ed66faaefa",
     "semantic_hash": ""
   }
 }

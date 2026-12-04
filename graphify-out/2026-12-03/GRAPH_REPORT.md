@@ -1,16 +1,16 @@
 # Graph Report - archeture  (2026-12-03)
 
 ## Corpus Check
-- 165 files · ~463,588 words
+- 184 files · ~481,500 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 1782 nodes · 2824 edges · 634 communities (142 shown, 492 thin omitted)
+- 1819 nodes · 2885 edges · 651 communities (159 shown, 492 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 42 edges (avg confidence: 0.76)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `654588c0`
+- Built from commit: `1a516c7e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -599,16 +599,17 @@
 - sendMessage
 - bubble.tsx
 - @blocknote/mantine
+- finishEdit
 
 ## God Nodes (most connected - your core abstractions)
-1. `Doc` - 63 edges
-2. `update()` - 50 edges
+1. `Doc` - 64 edges
+2. `update()` - 53 edges
 3. `Graph` - 45 edges
 4. `App` - 39 edges
-5. `call()` - 32 edges
-6. `block()` - 29 edges
-7. `call()` - 27 edges
-8. `toast()` - 24 edges
+5. `call()` - 33 edges
+6. `call()` - 30 edges
+7. `block()` - 29 edges
+8. `toast()` - 26 edges
 9. `Local` - 21 edges
 10. `Node` - 20 edges
 
@@ -644,51 +645,51 @@
 - **Requirements traceability chain: BRS, SRS, Test Specification** — docs_kinds_brs, docs_kinds_srs, docs_kinds_test_spec [EXTRACTED 1.00]
 - **Agent writing and diagram guides applied by MCP write tools** — src_guide_writing, src_guide_diagrams, contributing_mcp_tools [INFERRED 0.85]
 
-## Communities (634 total, 492 thin omitted)
+## Communities (651 total, 492 thin omitted)
 
 ### Community 0 - "Document CLI Test Cases"
 Cohesion: 0.08
-Nodes (52): atomic_write(), Block, check_render_type(), check_title(), default_kind(), Doc, DocFile, documents_have_their_own_titles() (+44 more)
+Nodes (57): FnMut, atomic_write(), Block, check_render_type(), check_title(), default_kind(), Doc, DocFile (+49 more)
 
 ### Community 1 - "Server Security Test Cases"
-Cohesion: 0.12
-Nodes (57): Arc, Mutex, R, Receiver, RecommendedWatcher, Sender, activate(), agent_status() (+49 more)
+Cohesion: 0.11
+Nodes (58): Arc, Mutex, R, Receiver, RecommendedWatcher, Sender, activate(), agent_status() (+50 more)
 
 ### Community 2 - "Graph Module Internals"
 Cohesion: 0.09
 Nodes (36): BTreeMap, Formatter, GroupEdge, Iterator, check_mermaid(), class_diagram_has_uml_relations_and_renders(), code_files(), common_prefix() (+28 more)
 
 ### Community 3 - "Conflict Resolution Tests"
-Cohesion: 0.09
-Nodes (31): FieldMenu(), ICON, choose(), fieldOf(), FIELDS, fieldsExtension, isCase(), optionsOf() (+23 more)
+Cohesion: 0.07
+Nodes (45): css, ICON, choose(), fieldOf(), FIELDS, fieldsExtension, isCase(), optionsOf() (+37 more)
 
 ### Community 4 - "Chat Log UI"
-Cohesion: 0.10
-Nodes (27): ChatLog(), ContextList(), Done(), duration(), Elapsed(), esc(), goToBlock(), Item (+19 more)
+Cohesion: 0.11
+Nodes (24): ChatLog(), Done(), duration(), Elapsed(), esc(), Item, Live(), Markdown() (+16 more)
 
 ### Community 5 - "Agent Status UI"
-Cohesion: 0.14
-Nodes (16): DropdownMenu(), DropdownMenuCheckboxItem(), DropdownMenuContent(), DropdownMenuGroup(), DropdownMenuItem(), DropdownMenuLabel(), DropdownMenuRadioGroup(), DropdownMenuRadioItem() (+8 more)
+Cohesion: 0.11
+Nodes (25): ContextList(), goToBlock(), DropdownMenu(), DropdownMenuCheckboxItem(), DropdownMenuContent(), DropdownMenuGroup(), DropdownMenuItem(), DropdownMenuLabel() (+17 more)
 
 ### Community 6 - "Autosave and Settings Tests"
-Cohesion: 0.08
-Nodes (38): FloatingProps, OutlineNode, cache, draw(), load(), queue, useMermaid(), applyTheme() (+30 more)
+Cohesion: 0.12
+Nodes (28): FloatingProps, caretListeners, darkQuery, docTablesFit(), editArea, fitKey(), listeners, live (+20 more)
 
 ### Community 7 - "CLI Command Tests"
-Cohesion: 0.31
-Nodes (13): Cli, Cmd, export_to(), main(), metadata(), new_document(), Kind, Option (+5 more)
+Cohesion: 0.29
+Nodes (14): Cli, Cmd, export_to(), main(), metadata(), new_document(), Kind, Option (+6 more)
 
 ### Community 8 - "Shortcuts and Button Tests"
 Cohesion: 0.10
-Nodes (23): Dialog(), DialogClose(), DialogContent(), DialogDescription(), DialogFooter(), DialogHeader(), DialogTitle(), Kbd() (+15 more)
+Nodes (31): setWatchCode(), close(), Code(), DocDialogs(), NewDoc(), openDialog(), progress(), Rename() (+23 more)
 
 ### Community 9 - "Undo and Move Tests"
-Cohesion: 0.17
-Nodes (20): busy, change(), deleteBlocks(), deselect(), future, nextOf(), past, record() (+12 more)
+Cohesion: 0.20
+Nodes (20): busy, deleteBlocks(), deselect(), duplicateBlock(), future, insertBelow(), moveBlock(), nextOf() (+12 more)
 
 ### Community 10 - "Document Block UI"
 Cohesion: 0.13
-Nodes (32): insertBelow(), moveBlock(), nudgeBlock(), Block(), CodeBlock(), DiagramBar(), Doc(), FIT (+24 more)
+Nodes (28): Block(), CodeBlock(), DiagramBar(), Doc(), FIT, fitTextarea(), Outline(), OutlineNode (+20 more)
 
 ### Community 11 - "Local App Data"
 Cohesion: 0.16
@@ -699,8 +700,8 @@ Cohesion: 0.13
 Nodes (26): Fn, Send, account(), claude_stream_maps_to_events(), command(), configured(), find_exe(), login() (+18 more)
 
 ### Community 13 - "Header and Menus UI"
-Cohesion: 0.22
-Nodes (15): openDialog(), Start(), Switcher(), ago(), copyDoc(), flush(), goHome(), leaveDoc() (+7 more)
+Cohesion: 0.25
+Nodes (16): discuss(), generate(), linked(), Block, Option, PathBuf, Result, String (+8 more)
 
 ### Community 14 - "HTML and PDF Export"
 Cohesion: 0.17
@@ -708,19 +709,19 @@ Nodes (26): AstNode, Options, block_html(), esc(), export_html(), export_html_of
 
 ### Community 15 - "Comments UI"
 Cohesion: 0.23
-Nodes (14): Comments(), openThreads(), paint(), quoteRange(), ranges, Thread(), who(), where() (+6 more)
+Nodes (13): Comments(), openThreads(), paint(), quoteRange(), ranges, Thread(), who(), Composer() (+5 more)
 
 ### Community 18 - "Chat Input Tests"
-Cohesion: 0.19
-Nodes (19): AgentMenu(), refreshAgent(), rebuildGraph(), setWatchCode(), Composer(), ConflictBar(), ShortcutsDialog(), call() (+11 more)
+Cohesion: 0.15
+Nodes (23): change(), swap(), AgentMenu(), refreshAgent(), rebuildGraph(), Toast(), ConflictBar(), copyId() (+15 more)
 
 ### Community 19 - "TypeScript Build Config"
 Cohesion: 0.10
 Nodes (20): DOM, DOM.Iterable, ES2023, ./src/*, vite.config.ts, compilerOptions, isolatedModules, jsx (+12 more)
 
 ### Community 25 - "shadcn Config"
-Cohesion: 0.09
-Nodes (31): aliases, components, hooks, lib, ui, utils, iconLibrary, rsc (+23 more)
+Cohesion: 0.12
+Nodes (16): aliases, components, hooks, lib, ui, utils, iconLibrary, rsc (+8 more)
 
 ### Community 27 - "Writing Guide Checks"
 Cohesion: 0.24
@@ -743,7 +744,7 @@ Cohesion: 0.17
 Nodes (12): Build, Contributing to archeture, Dev mode, Document kinds, Language and diagram guide, Make tasks, MCP tools, Release (+4 more)
 
 ### Community 35 - "SAD Standards Basis"
-Cohesion: 0.20
+Cohesion: 0.22
 Nodes (9): §3 viewpoints (init content), Conforms to, Generators, Metadata, Outline, Purpose, Software Architecture Document (SAD), Validate rules (+1 more)
 
 ### Community 41 - "App Screenshot"
@@ -771,8 +772,8 @@ Cohesion: 0.17
 Nodes (12): Conforms to, Generators, Links to other kinds (planned), Mapping to 29119-3 documents, Metadata, Outline, Purpose, Test case fields (§5) (+4 more)
 
 ### Community 68 - "@base-ui/react"
-Cohesion: 0.11
-Nodes (34): clearHistory(), duplicateBlock(), highlight(), regenerate(), App(), at(), BlockMenu(), Header() (+26 more)
+Cohesion: 0.13
+Nodes (30): clearHistory(), highlight(), regenerate(), turnInto(), App(), at(), BlockMenu(), onShortcut() (+22 more)
 
 ### Community 69 - "@blocknote/mantine"
 Cohesion: 0.32
@@ -787,7 +788,7 @@ Cohesion: 0.22
 Nodes (8): Conforms to, Generators, Interface Specification, Metadata, Outline, Purpose, Validate rules, What the code graph supplies
 
 ### Community 116 - "Software Design Description (SDD)"
-Cohesion: 0.22
+Cohesion: 0.25
 Nodes (8): Conforms to, Generators, Metadata, Outline, Purpose, Software Design Description (SDD), Validate rules, What the code graph supplies
 
 ### Community 117 - "Software Requirements Specification (SRS)"
@@ -990,49 +991,53 @@ Nodes (4): Expected result, Inputs, Preconditions, Status
 Cohesion: 0.40
 Nodes (4): Expected result, Inputs, Preconditions, Status
 
+### Community 173 - "@mermaid-js/layout-elk"
+Cohesion: 0.15
+Nodes (12): Dialog(), DialogClose(), DialogContent(), DialogDescription(), DialogFooter(), DialogHeader(), DialogTitle(), Kbd() (+4 more)
+
 ### Community 627 - "mcp.rs"
-Cohesion: 0.25
-Nodes (16): discuss(), generate(), linked(), Block, Option, PathBuf, Result, String (+8 more)
+Cohesion: 0.23
+Nodes (11): Header(), SourceBody(), cache, draw(), load(), queue, useMermaid(), applyTheme() (+3 more)
 
 ### Community 628 - "Agent.tsx"
 Cohesion: 0.20
 Nodes (16): A, agentId(), AgentStatus, chatContext(), ContextMeter(), effortName(), EFFORTS, modelName() (+8 more)
 
 ### Community 629 - "Chat.tsx"
-Cohesion: 0.22
-Nodes (14): CaretInfo(), Chat(), CHIP_ICON, fit(), History(), Mention, mentionAt(), Tabs() (+6 more)
+Cohesion: 0.17
+Nodes (18): CaretInfo(), Chat(), CHIP_ICON, fit(), History(), Mention, mentionAt(), Tabs() (+10 more)
 
 ### Community 630 - "IconButton.tsx"
-Cohesion: 0.21
-Nodes (9): Tooltip(), TooltipContent(), TooltipProvider(), TooltipTrigger(), IconButtonProps, mac, MAC_KEYS, Shortcut (+1 more)
+Cohesion: 0.19
+Nodes (10): Button(), buttonVariants, Tooltip(), TooltipContent(), TooltipProvider(), TooltipTrigger(), FollowScroll(), IconButton() (+2 more)
 
 ### Community 631 - "sendMessage"
-Cohesion: 0.36
-Nodes (6): Button(), buttonVariants, Question, Questions(), fixAllWithAgent(), sendMessage()
+Cohesion: 0.29
+Nodes (7): Meeting notes, Outline, Project Charter, Purpose, Sources, Trace forward into the BRS, Validate rules
 
 ### Community 632 - "bubble.tsx"
 Cohesion: 0.38
 Nodes (5): Bubble(), BubbleContent(), BubbleReactions(), bubbleReactionsVariants, bubbleVariants
 
 ## Knowledge Gaps
-- **851 isolated node(s):** `install.sh script`, `$schema`, `style`, `rsc`, `tsx` (+846 more)
+- **858 isolated node(s):** `install.sh script`, `$schema`, `style`, `rsc`, `tsx` (+853 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **492 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Doc` connect `Document CLI Test Cases` to `Server Security Test Cases`, `CLI Command Tests`, `Agent CLI Adapter`, `HTML and PDF Export`, `mcp.rs`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
-- **Why does `Graph` connect `Graph Module Internals` to `Server Security Test Cases`, `mcp.rs`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
-- **Why does `Local` connect `Local App Data` to `Server Security Test Cases`, `mcp.rs`?**
-  _High betweenness centrality (0.006) - this node is a cross-community bridge._
+- **Why does `Doc` connect `Document CLI Test Cases` to `Server Security Test Cases`, `CLI Command Tests`, `Agent CLI Adapter`, `Header and Menus UI`, `HTML and PDF Export`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+- **Why does `Graph` connect `Graph Module Internals` to `Server Security Test Cases`, `Header and Menus UI`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
+- **Why does `Local` connect `Local App Data` to `Server Security Test Cases`, `Header and Menus UI`?**
+  _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **What connects `install.sh script`, `$schema`, `style` to the rest of the system?**
-  _864 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _871 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Document CLI Test Cases` be split into smaller, more focused modules?**
-  _Cohesion score 0.0822884012539185 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07687028140013727 - nodes in this community are weakly interconnected._
 - **Should `Server Security Test Cases` be split into smaller, more focused modules?**
-  _Cohesion score 0.11561771561771562 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11397557666214382 - nodes in this community are weakly interconnected._
 - **Should `Graph Module Internals` be split into smaller, more focused modules?**
   _Cohesion score 0.09014084507042254 - nodes in this community are weakly interconnected._

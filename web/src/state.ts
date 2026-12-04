@@ -66,6 +66,14 @@ export interface RichHandle {
   saveTimer: ReturnType<typeof setTimeout> | null;
 }
 
+export type Side = 'explorer';
+/** The tab of the last time. At first: Contents, or none on a narrow window. */
+function startSide(): Side | null {
+  const t = localStorage.getItem('side');
+  // "contents" is from before the contents tree moved into the Explorer.
+  return t === null ? (window.innerWidth < 768 ? null : 'explorer') : t === 'explorer' || t === 'contents' ? 'explorer' : null;
+}
+
 interface State {
   D: LoadResult | null;
   /** The start screen, while a project is open. */
@@ -92,7 +100,11 @@ interface State {
   /** The bar that adds a line to the meeting notes is open. */
   jot: boolean;
   /** The Problems panel (what validate found) is open. */
-  problems: boolean;
+  /** The open tab of the side bar in a document, and whether Explorer is open on the start screen. */
+  side: Side | null;
+  homeExplorer: boolean;
+  /** The level whose card is open over the footer. */
+  problems: Issue['level'] | null;
   /** The hover card of a squiggle: the issues under it and where it is. `kbd`: opened from the keyboard. */
   issueCard: { keys: string[]; rect: Anchor; kbd: boolean } | null;
   conflicts: Record<string, { fresh: Block; mine: string }>;
@@ -120,7 +132,9 @@ export const S: State = {
   toastActions: [],
   help: false,
   jot: false,
-  problems: false,
+  side: startSide(),
+  homeExplorer: true,
+  problems: null,
   issueCard: null,
   conflicts: {},
   focusOnMount: null,
@@ -276,6 +290,26 @@ export function scheduleIssues(ms = 800) {
     if (list && id === docId) { S.issues = list; update(); }
   }, ms);
 }
+/** Blocks the writer is typing in: from the first key until the caret leaves. Their hints wait, in the
+    text, the footer and the Problems list alike. Errors and warnings show as before. */
+const writing = new Set<string>();
+export function noteEdit(id: string) {
+  if (writing.has(id)) return;
+  writing.add(id);
+  redrawHints();
+}
+export const settled = (id: string) => !writing.has(id);
+/** A new list makes every editor draw its squiggles again, now with the hints that settled. */
+function redrawHints() {
+  if (S.issues.some((i) => i.level === 'hint')) { S.issues = [...S.issues]; update(); }
+}
+if (typeof document !== 'undefined') document.addEventListener('focusout', () => setTimeout(() => {
+  const at = document.activeElement?.closest('[contenteditable="true"], textarea')?.closest('[id^="blk_"]')?.id;
+  const left = [...writing].filter((id) => id !== at);
+  left.forEach((id) => writing.delete(id));
+  if (left.length) redrawHints();
+}, 50));
+
 export async function ignoreIssue(key: string, ignored: boolean) {
   await call('ignore_issue', { key, ignored });
   scheduleIssues(0);
@@ -283,12 +317,64 @@ export async function ignoreIssue(key: string, ignored: boolean) {
 export function fixWithAgent(i: Issue) {
   S.active = null;
   const ctx = { blocks: i.block ? [i.block] : [], text: [], caret: null };
-  sendMessage(`Fix this issue${i.field ? ` in the field ${i.field}` : ''}: ${i.text}. Change only what it needs.`, ctx).catch(() => {});
+  // A code warning: the agent reads the code, fixes the text, then records the check on the cite.
+  const cite = i.key.match(/:cite-([^@]+)@/)?.[1];
+  const after = cite ? ` Read the code first. Then call add_code_ref on ${cite} again, so the warning clears.` : '';
+  sendMessage(`Fix this issue${i.field ? ` in the field ${i.field}` : ''}: ${i.text} Change only what it needs.${after}`, ctx).catch(() => {});
 }
 
-export function fixAllWithAgent() {
+/** A hint: the agent checks the sentences the user edited against the code, first and above all. The
+    user wrote that text, so the agent asks before it changes it. archeture keeps only hashes of the
+    checked text, so the old sentences are not known. */
+export function checkWithAgent(i: Issue) {
   S.active = null;
-  sendMessage('Fix every issue that validate finds. Run validate first, change only what each issue needs, and run validate again at the end. Ask me with ask_user, once for all of them, about what only I can decide.', { blocks: [], text: [], caret: null }).catch(() => {});
+  sendMessage(checkPrompt(i), { blocks: i.block ? [i.block] : [], text: [], caret: null }).catch(() => {});
+}
+
+export function checkPrompt(i: Issue): string {
+  const cites = (i.block && block(i.block)?.cites) || [];
+  const said = i.sentences ?? [];
+  const links = cites.length ? ` (${cites.join(', ')})` : '';
+  return [
+    said.length
+      ? `I edited block ${i.block} after its last check. These are the sentences I changed:\n${said.map((t, n) => `${n + 1}. "${t}"`).join('\n')}`
+      : `I edited block ${i.block} after its last check. archeture does not know which sentences changed, so check every statement.`,
+    `Check ${said.length > 1 ? 'each of these sentences' : said.length ? 'this sentence' : 'them'} against the code first. Look up every file name, path, function name and number. The code can be outside the code the block links to${links}, so search for it.`,
+    'If a sentence is wrong, say so in one short line with the code line. Example: "The code reads config.toml, not config.yaml (src/agent.rs:37)."',
+    'Then ask me with ask_user what to do. Give options that fit what you found, such as "Change it to <the right text>", "Keep my text" or "Detach the link". Do not change the text before I answer.',
+    'After that, read the other sentences of the block. Tell me about one only if it is clearly wrong.',
+    `If my sentences are right, change nothing. Call add_code_ref again on each link${links}, and tell me in one line.`,
+    'Write in plain words: short sentences, common words, active voice, one idea in each sentence. Do not put IDs such as node IDs in your reply, questions or options.',
+  ].join('\n\n');
+}
+
+/** After a text edit: the person checked the text against all its cites. */
+export async function keepText(block: string) {
+  try {
+    await call('keep_text', { block });
+    toast('Marked as still true.');
+  } catch (e) {
+    toast(String(e), 7000);
+  }
+  scheduleIssues(0);
+}
+
+/** After a code warning: the text still matches the code (keep the code as it is now), or the text
+    is not about that code (detach: it is not checked again). */
+export async function keepCite(block: string, cite: string, detach: boolean) {
+  try {
+    await call('keep_cite', { block, cite, detach });
+    toast(detach ? 'Detached. archeture no longer checks this text against that code.' : 'Marked as still true.');
+  } catch (e) {
+    toast(String(e), 7000);
+  }
+  scheduleIssues(0);
+}
+
+/** One chat that fixes every issue of a level. */
+export function fixAllWithAgent(level: 'error' | 'warning') {
+  S.active = null;
+  sendMessage(`Fix every ${level} that validate finds, and nothing else. Run validate first, change only what each one needs, and run validate again at the end. Ask me with ask_user, once for all of them, about what only I can decide.`, { blocks: [], text: [], caret: null }).catch(() => {});
 }
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -345,6 +431,7 @@ export async function finishEdit(id: string, cancel = false) {
 export function scheduleRichSave(id: string, md: string) {
   const r = rich.get(id);
   if (!r) return;
+  noteEdit(id);
   if (r.saveTimer) clearTimeout(r.saveTimer);
   r.saveTimer = setTimeout(() => { r.saveTimer = null; saveRich(id, md); }, 900);
 }
@@ -559,6 +646,26 @@ export function openLink(href: string) {
   else openDoc(doc || docId, section);
 }
 
+/** Opens a tab of the side bar. A click on the open tab keeps it open: only the side bar button closes it. */
+export function setSide(t: Side) {
+  if (S.D?.doc) S.side = t;
+  else {
+    S.homeExplorer = t === 'explorer';
+    if (S.homeExplorer) S.side = 'explorer'; // a document opened from there keeps it
+  }
+  localStorage.setItem('side', S.side ?? '');
+  update();
+}
+
+/** The side bar button: closes the open panel, or opens the last one. */
+export function toggleSide() {
+  const open = S.D?.doc ? !!S.side : S.homeExplorer && !S.D?.no_project;
+  if (!open) { setSide('explorer'); return; }
+  if (S.D?.doc) S.side = null;
+  else S.homeExplorer = false;
+  localStorage.setItem('side', S.side ?? '');
+  update();
+}
 export async function goHome() {
   if (await flush()) await show(docId, true);
 }
@@ -719,5 +826,11 @@ export function nextInQueue(id: string) {
 export async function closeChat(id: string | null) {
   if (id && id !== 'new') { await call('chat_close', { chat: id }); S.chats.delete(id); }
   if (S.active === id) S.active = null;
+  update();
+}
+
+export async function setWatchCode(on: boolean) {
+  if (!(await call('set_watch_code', { on }).then(() => true, () => false))) return;
+  S.D!.watch_code = on;
   update();
 }

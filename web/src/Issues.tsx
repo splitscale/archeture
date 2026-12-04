@@ -1,25 +1,31 @@
 // What validate found, shown the way VS Code shows problems: a squiggle under the text (squiggles.ts in rich
-// blocks, plain spans elsewhere), a hover card with the actions, and a Problems panel from the footer counts.
+// blocks, plain spans elsewhere), a hover card with the actions, and a card for each level from the footer counts.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight, CircleX, Sparkles, TriangleAlert, X } from 'lucide-react';
+import { ChevronRight, CircleX, Info, Sparkles, TriangleAlert, X } from 'lucide-react';
 import type { Issue } from './types';
-import { S, RICH_TYPES, block, blockName, fixAllWithAgent, fixWithAgent, ignoreIssue, sectionOf, selectBlock, startEdit, update } from './state';
+import { S, RICH_TYPES, block, blockName, checkWithAgent, fixAllWithAgent, fixWithAgent, ignoreIssue, keepCite, keepText, sectionOf, settled, selectBlock, startEdit, update } from './state';
 import { goToBlock } from './ChatLog';
-import { descId, openIssues, ruleOf } from './squiggles';
+import { regenerate } from './actions';
+import { citeOf, descId, openIssues, ruleOf } from './squiggles';
 import { keysOf } from './shortcuts';
 import { Button } from '@/components/ui/button';
 import { IconButton } from './IconButton';
 
-const LEVEL = { error: 'Error', warning: 'Warning' } as const;
+const LEVEL = { error: 'Error', warning: 'Warning', hint: 'Hint' } as const;
 export const IssueIcon = ({ level, plain }: { level: Issue['level']; plain?: boolean }) => (level === 'error'
   ? <CircleX size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-danger')} />
+  : level === 'hint' ? <Info size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-hint')} />
   : <TriangleAlert size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-stale')} />);
 
 const message = (i: Issue) => `${i.field ? `${i.field}: ` : ''}${i.text}`;
-const open = () => S.issues.filter((i) => !i.ignored);
+/** The message with its `code` names set as code. */
+const Message = ({ i }: { i: Issue }) => <>{message(i).split('`').map((t, n) => (n % 2 ? <code key={n} className="font-mono text-[0.92em]">{t}</code> : t))}</>;
+const open = () => S.issues.filter((i) => !i.ignored && i.level !== 'hint');
+const hints = () => S.issues.filter((i) => !i.ignored && i.level === 'hint' && (!i.block || settled(i.block)));
 const byKey = (k: string) => S.issues.find((i) => i.key === k);
-/** Errors first, then warnings. */
-const levelOrder = (a: Issue, b: Issue) => a.level.localeCompare(b.level);
+/** Errors first, then warnings, then hints. */
+const RANK = { error: 0, warning: 1, hint: 2 } as const;
+const levelOrder = (a: Issue, b: Issue) => RANK[a.level] - RANK[b.level];
 
 /** Squiggles of an issue on the page, in rich blocks or plain spans. */
 const squigglesOf = (k: string) => [...document.querySelectorAll<HTMLElement>('[data-issue]')].filter((el) => el.dataset.issue!.split('|').includes(k));
@@ -165,15 +171,32 @@ export function IssueCard() {
           <div className="flex gap-2 px-3 pt-2.5 pb-1.5">
             <span className="mt-[3px]"><IssueIcon level={i.level} /></span>
             <p className="m-0 min-w-0 leading-5">
-              <span className="sr-only">{LEVEL[i.level]}: </span>{message(i)}
-              <span className="ml-2 font-mono text-xs whitespace-nowrap text-muted-foreground">validate({ruleOf(i)})</span>
+              <span className="sr-only">{LEVEL[i.level]}: </span><Message i={i} />
+              {i.level !== 'hint' && <span className="ml-2 font-mono text-xs whitespace-nowrap text-muted-foreground">validate({ruleOf(i)})</span>}
             </p>
           </div>
+          {ruleOf(i).startsWith('code@') && i.block ? (
+          <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
+            <Button variant="ghost" size="xs" onClick={() => { closeCard(true); regenerate(i.block!); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Regenerate</Button>
+            <Button variant="ghost" size="xs" title="It still matches the code" onClick={() => { closeCard(true); keepText(i.block!); }}>Still true</Button>
+            <Button variant="ghost" size="xs" onClick={() => { closeCard(true); ignoreIssue(i.key, true); }}>Ignore</Button>
+          </div>
+          ) : i.level === 'hint' && i.block ? (
+          <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
+            <Button variant="ghost" size="xs" title="The agent compares the text with the code, and asks before it changes anything" onClick={() => { closeCard(false); checkWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Check with agent</Button>
+            <Button variant="ghost" size="xs" title="The text still says what the code does" onClick={() => { closeCard(true); keepText(i.block!); }}>Still true</Button>
+            {block(i.block)?.cites?.length === 1 && <Button variant="ghost" size="xs" title="The text is not about this code: stop checking it" onClick={() => { closeCard(true); keepCite(i.block!, block(i.block!)!.cites[0], true); }}>Detach</Button>}
+            <Button variant="ghost" size="xs" title="Hide this hint until the next check" onClick={() => { closeCard(true); ignoreIssue(i.key, true); }}>Dismiss</Button>
+          </div>
+          ) : (
           <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
             <Button variant="ghost" size="xs" onClick={() => { closeCard(false); fixWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix with agent</Button>
             <Button variant="ghost" size="xs" onClick={() => fixManually(i)}>Fix manually</Button>
+            {citeOf(i)?.changed && i.block && <Button variant="ghost" size="xs" title="The text still says what the code does now" onClick={() => { closeCard(true); keepCite(i.block!, citeOf(i)!.cite, false); }}>Still true</Button>}
+            {citeOf(i) && i.block && <Button variant="ghost" size="xs" title="The text is not about this code: stop checking it" onClick={() => { closeCard(true); keepCite(i.block!, citeOf(i)!.cite, true); }}>Detach</Button>}
             <Button variant="ghost" size="xs" onClick={() => { closeCard(true); ignoreIssue(i.key, true); }}>Ignore</Button>
           </div>
+          )}
         </div>
       ))}
     </div>
@@ -184,7 +207,7 @@ export function IssueCard() {
     its card, as hover does. */
 export function Squiggle({ issues, children, className = '' }: { issues: Issue[]; children: ReactNode; className?: string }) {
   if (!issues.length) return <>{children}</>;
-  const level = issues.some((i) => i.level === 'error') ? 'error' : 'warning';
+  const level = issues.some((i) => i.level === 'error') ? 'error' : issues.some((i) => i.level === 'warning') ? 'warning' : 'hint';
   return (
     <span tabIndex={0} data-issue={issues.map((i) => i.key).join('|')} aria-describedby={issues.map((i) => descId(i.key)).join(' ')}
       className={`squiggle squiggle-${level} rounded-sm ${className}`}>{children}</span>
@@ -193,7 +216,7 @@ export function Squiggle({ issues, children, className = '' }: { issues: Issue[]
 
 /** Hidden descriptions that squiggles point to with aria-describedby. */
 export const IssueDescriptions = ({ issues }: { issues: Issue[] }) => (
-  <>{issues.map((i) => <span key={i.key} id={descId(i.key)} className="sr-only">{LEVEL[i.level]}: {message(i)}</span>)}</>
+  <>{issues.map((i) => <span key={i.key} id={descId(i.key)} className="sr-only">{LEVEL[i.level]}: {message(i).replaceAll('`', '')}</span>)}</>
 );
 
 /** Issues of a section that belong to no block: their squiggle is under the heading. */
@@ -214,7 +237,7 @@ export function BlockIssues({ id }: { id: string }) {
           {list.map((i) => (
             <li key={i.key} className="flex items-center gap-1.5">
               <IssueIcon level={i.level} />
-              <Squiggle issues={[i]}>{message(i)}</Squiggle>
+              <Squiggle issues={[i]}><Message i={i} /></Squiggle>
             </li>
           ))}
         </ul>
@@ -225,17 +248,31 @@ export function BlockIssues({ id }: { id: string }) {
 
 // ---------- footer counts and Problems panel ----------
 
-export function toggleProblems() { S.problems = !S.problems; update(); }
+const LEVELS = ['error', 'warning', 'hint'] as const;
+const TITLE = { error: 'Errors', warning: 'Warnings', hint: 'Hints' } as const;
+/** The issues of a level that the page shows. */
+const ofLevel = (level: Issue['level']) => (level === 'hint' ? hints() : open().filter((i) => i.level === level));
+
+/** Opens the card of a level, or closes it. From the keyboard: the first level with an issue. */
+export function toggleProblems(level?: Issue['level']) {
+  if (level) S.problems = S.problems === level ? null : level;
+  else S.problems = S.problems ? null : LEVELS.find((l) => ofLevel(l).length) ?? 'error';
+  update();
+}
 
 export function IssueCounts() {
-  const all = open();
-  const n = (level: Issue['level']) => all.filter((i) => i.level === level).length;
-  const label = `${n('error')} errors, ${n('warning')} warnings. Problems (${keysOf('problems').join('+')})`;
   return (
-    <button id="issue-counts" aria-label={label} title={label} aria-expanded={S.problems} aria-controls="problems" onClick={toggleProblems}
-      className={'mr-auto flex h-full items-center gap-1 rounded-lg border-0 px-2 text-xs text-muted-foreground ' + (S.problems ? 'bg-page shadow-soft hover:bg-page' : 'bg-transparent')}>
-      <IssueIcon level="error" plain />{n('error')}<span className="w-1" /><IssueIcon level="warning" plain />{n('warning')}
-    </button>
+    <div role="group" aria-label={`Problems (${keysOf('problems').join('+')})`} className="mr-auto flex h-full items-center gap-0.5">
+      {LEVELS.map((l) => {
+        const n = ofLevel(l).length, label = `${n} ${n === 1 ? LEVEL[l].toLowerCase() : TITLE[l].toLowerCase()}`;
+        return (
+          <button key={l} id={`count-${l}`} aria-label={label} title={label} aria-expanded={S.problems === l} aria-controls="problems" onClick={() => toggleProblems(l)}
+            className={'flex h-full items-center gap-1 rounded-lg border-0 px-2 text-xs text-muted-foreground tabular-nums ' + (S.problems === l ? 'bg-page shadow-soft hover:bg-page' : 'bg-transparent')}>
+            <IssueIcon level={l} plain />{n}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -248,28 +285,30 @@ function arrows(e: React.KeyboardEvent<HTMLElement>) {
   if (next) { e.preventDefault(); next.focus(); }
 }
 
-/** VS Code's Problems view: the issues grouped by section, errors first; a click goes to the issue. */
+/** The card of one level, over its count in the footer: the issues grouped by section. A click goes to the issue. */
 export function ProblemsPanel() {
   const [shut, setShut] = useState<Set<string>>(new Set());
-  if (!S.problems || !S.D?.doc) return null;
-  const all = open();
-  const ignored = S.issues.filter((i) => i.ignored);
-  const groups = S.D.sections.map((s) => ({ s, list: all.filter((i) => i.section === s.id).sort(levelOrder) })).filter((g) => g.list.length);
-  const close = () => { S.problems = false; update(); document.getElementById('issue-counts')?.focus(); };
+  const ref = useRef<HTMLElement>(null);
+  const level = S.problems;
+  useLayoutEffect(() => {
+    const el = ref.current, at = level && document.getElementById(`count-${level}`)?.getBoundingClientRect();
+    if (el && at) el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, at.left)) + 'px';
+  });
+  if (!level || !S.D?.doc) return null;
+  const all = ofLevel(level);
+  const ignored = S.issues.filter((i) => i.ignored && i.level === level);
+  const groups = S.D.sections.map((s) => ({ s, list: all.filter((i) => i.section === s.id) })).filter((g) => g.list.length);
+  const close = () => { S.problems = null; update(); document.getElementById(`count-${level}`)?.focus(); };
   const flip = (id: string) => setShut((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const n = (level: Issue['level']) => all.filter((i) => i.level === level).length;
   return (
-    <section id="problems" aria-label="Problems" className="problems fixed bottom-8 left-0 z-41 flex max-h-[45vh] w-[min(620px,100vw)] flex-col rounded-tr-2xl border border-b-0 border-l-0 border-line bg-page shadow-float animate-rise"
+    <section ref={ref} id="problems" aria-label={TITLE[level]} className="problems fixed bottom-10 left-2 z-41 flex max-h-[45vh] w-[min(520px,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-float animate-rise"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
-      <header className="flex items-center gap-2 border-b border-divider py-1.5 pr-1.5 pl-3.5">
-        <b>Problems</b>
-        <span className="flex items-center gap-1 text-xs text-muted-foreground"><IssueIcon level="error" plain />{n('error')}<span className="w-1" /><IssueIcon level="warning" plain />{n('warning')}</span>
+      <header className={"flex items-center gap-2 py-1.5" + (all.length || ignored.length ? " border-b border-divider" : "") + "  pr-1.5 pl-3.5"}>
+        <b>{TITLE[level]}</b>
         <span className="flex-1" />
-        {all.length > 0 && <Button id="fix-all" variant="ghost" size="xs" onClick={fixAllWithAgent}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix all with agent</Button>}
-        <IconButton icon={X} alt="Close Problems" shortcut="problems" size="icon-xs" onClick={close} />
+        <IconButton icon={X} alt={`Close ${TITLE[level]}`} shortcut="problems" size="icon-xs" onClick={close} />
       </header>
-      <div className="min-h-0 overflow-auto py-1" onKeyDown={arrows}>
-        {!all.length && <p className="m-0 px-3.5 py-2 text-[13px] text-muted-foreground">No problems. Validate finds none in this document.</p>}
+      {(all.length > 0 || ignored.length > 0) && <div className="min-h-0 overflow-auto py-1" onKeyDown={arrows}>
         {groups.map(({ s, list }) => {
           const isOpen = !shut.has(s.id);
           return (
@@ -283,8 +322,7 @@ export function ProblemsPanel() {
               {isOpen && list.map((i) => (
                 <button key={i.key} className="problem-row problem-item focus-visible:outline-offset-[-2px] flex min-h-7 w-full items-start gap-2 rounded-none border-0 bg-transparent py-1 pr-3 pl-7 text-left text-[13px] font-normal h-auto"
                   onClick={() => reveal(i)}>
-                  <span className="mt-[3px]"><IssueIcon level={i.level} /></span>
-                  <span className="min-w-0 flex-1 leading-5"><span className="sr-only">{LEVEL[i.level]}: </span>{message(i)}
+                  <span className="min-w-0 flex-1 leading-5"><Message i={i} />
                     <span className="ml-2 text-xs text-muted-foreground">{where(i)}</span></span>
                 </button>
               ))}
@@ -292,18 +330,23 @@ export function ProblemsPanel() {
           );
         })}
         {ignored.length > 0 && (
-          <div role="group" aria-label="Ignored" className="mt-1 border-t border-divider pt-1">
+          <div role="group" aria-label="Ignored" className={all.length ? 'mt-1 border-t border-divider pt-1' : ''}>
             <p className="m-0 flex h-7 items-center px-3.5 text-xs text-muted-foreground">Ignored, not in the counts</p>
             {ignored.map((i) => (
               <div key={i.key} className="flex items-center gap-2 py-0.5 pr-2 pl-7 text-[13px] text-muted-foreground">
-                <IssueIcon level={i.level} plain />
-                <s className="min-w-0 flex-1 truncate">{message(i)}</s>
+                <s className="min-w-0 flex-1 truncate"><Message i={i} /></s>
                 <Button className="problem-row" variant="ghost" size="xs" onClick={() => ignoreIssue(i.key, false)}>Restore</Button>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </div>}
+      {/* The card's one action, at its foot, under the list it acts on. */}
+      {level !== 'hint' && all.length > 0 && (
+        <footer className="flex shrink-0 justify-end border-t border-divider px-1.5 py-1.5">
+          <Button id="fix-all" variant="ghost" size="xs" onClick={() => fixAllWithAgent(level)}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix all</Button>
+        </footer>
+      )}
     </section>
   );
 }

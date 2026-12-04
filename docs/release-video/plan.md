@@ -1,98 +1,105 @@
-# OpenScreen demo plan: archeture v0.3.0 release video
+# Release video plan: archeture v0.3.0 (revised 2026-12-03)
 
-## Request
+## Direction
 
-Plan the release video for archeture v0.3.0 with the `openscreen-demo` skill. Plan only: nothing is recorded yet. Nothing is posted without the user's explicit yes.
-
-## Decided so far (2026-12-03)
-
-- Format: 16:9, 1920x1080, no mouse-follow, as the user asked for the last video. Ending: a launch demo for the GitHub release and X, 40 to 50 s.
-- No text overlay (decided 2026-12-03): no callouts, no title card, no burned-in captions. The picture and the zooms carry each beat. The explainers below are the voiceover.
-- Audio is separate (decided 2026-12-03): the take records no microphone and no system sound. The voiceover is its own recording, made after the cut and laid onto it. The video is delivered silent as well as mixed, and the voiceover as its own file.
-- OpenScreen 2.4.0 at `~/Applications/Openscreen.AppImage`, MCP server registered at user scope.
-- Demo data: a copy of this repo in the session scratchpad, so the rename in beat 2 never touches the real code. `.archeture/` is tracked in git now; the copy keeps the real one untouched as well.
-- The agent in beat 3 is the real Claude Code, not a stand-in. Its wait is fast-forwarded with `addSpeed`, never faked.
+Close shots of the real interface, in 4K, in the style of "Introducing Linear Releases" and "Introducing Linear Diffs". Wide shots that dolly out, and one flat wide of the whole app, give context. The film has no voiceover, no title cards and no text over the app. Music and effects come from ElevenLabs.
 
 ## Message
 
 Change the code, and archeture shows which docs no longer match, then helps you fix them.
 
-## Storyboard (about 46 s, 16:9)
+## Look
 
-| Time | On screen | Zoom on |
-|---|---|---|
-| 0 to 4 s | The SAD at the block that describes a chat run (cites `send()` in `src/app.rs`) | wide until 2.5 s |
-| 4 to 12 s | In a terminal beside the app, `send` is renamed. Three seconds later the graph rebuilds: the block turns stale and the footer count goes up | the block status, then the footer |
-| 12 to 21 s | Open the issue list, click **Fix with agent**; the agent rewrites the block (wait sped up) | the issue, then the new text |
-| 21 to 30 s | Test Specification: click the `COND-008` chip in TC-008, Section 4 flashes the row; back in the case, set Status to **Passed** | the chip, the row, the dropdown |
-| 30 to 38 s | Project Charter: Ctrl + Alt + J, type two meeting notes, Enter; they land in Meeting notes with the time | the notes bar and Section 0 |
-| 38 to 46 s | Claude Code in a terminal: "which test cases cover the conflict bar?" It calls `doc_graph` and answers TC-007 and TC-008 | the tool call and the answer |
-| 46 to 48 s | Hold on the answer | wide, hold |
+| Trait | Rule |
+| --- | --- |
+| Ground | The app's dark theme, `rgb(28, 28, 30)`, also past the edge of the page |
+| Falloff | Blur only (none in shot 5), no vignette: camera depth of field, plus a lens blur that grows toward the frame edges |
+| Camera | Every shot moves. Close shots push in or follow the action; wide shots dolly out from a detail to the whole window |
+| Cuts | Straight cuts on the bar (2.5 s), with dips to black after shots 5 to 9 |
+| Finish | Light grain over the whole film |
+| Format | 3840x2160, 60 fps, 72.5 s, H.264 |
 
-## Explainers (voiceover for each beat)
+## Shots
 
-Budget: about 2.3 spoken words a second, with half a second of air at each end. Each line states only what the screen shows and what the code really does.
-
-| Beat | Time | Words max | Explainer | What it rests on |
+| No. | Time (s) | Comp | What happens | Camera |
 | --- | --- | --- | --- | --- |
-| 1 | 0 to 4 s | 8 | archeture ties every doc block to your code. | Each block keeps `cites`, IDs of nodes in the code graph (`src/doc.rs`, `Block`). |
-| 2 | 4 to 12 s | 17 | Rename a function. The graph rebuilds from the syntax tree, and the citing block turns stale. | The code watcher rebuilds `graph.json` 3 s after a change, with no model (`src/app.rs`, `code_worker`). A cite missing from the graph makes the block stale (`src/doc.rs`, outline status). |
-| 3 | 12 to 21 s | 19 | Validate flags the stale block. Fix with agent sends it to Claude Code, which rewrites it from the graph. | `validate` reports cites not in the graph. The agent reads the graph through the MCP tools and writes with a rev check (`src/mcp.rs`). |
-| 4 | 21 to 30 s | 19 | Each test case mentions its condition by ID. One click finds the row. The status is a dropdown. | A Condition row holds `[COND-008](#id:COND-008)`; validate checks the ID exists in Section 4. Status options come from the defaults and the values in use (`web/src/fields.ts`). |
-| 5 | 30 to 38 s | 17 | In a meeting, Ctrl Alt J saves a note with the time. The agent drafts the charter. | `append_note` adds one line to Section 0 with no rev check (`src/app.rs`). The charter prompt drafts the other sections from those lines (`src/kinds/charter.toml`). |
-| 6 | 38 to 46 s | 17 | Your own agent reads the docs too. doc_graph gives it a map, not the whole text. | `doc_graph` returns one line per section, block, row and link, about a third of the text's size (`src/docgraph.rs`). |
-| 7 | 46 to 48 s | 4 | archeture 0.3, on GitHub. | |
+| 1 | 0 to 2.5 | `a1_start` | A fresh start screen; Choose folder | Title, then down to the button |
+| 2 | 2.5 to 5 | `a2_folder` | `~/dev/archeture` is open and has no documents; New document | Path, then down to the row |
+| 3 | 5 to 10 | `a3_newdoc` | The New document dialog: kind, title, outline, Create empty | Travels across the dialog |
+| 4 | 10 to 12.5 | `a4_created` | The new, empty document | Wide dolly out |
+| 5 | 12.5 to 17.5 | `w0_app` | The whole app, chat open: the agent writes 4.1 to 4.8 and the page follows its latest write | Wide, flat and sharp, no blur; a slow pull back on a near-black ground |
+| 6 | 17.5 to 22.5 | `01_code` | `fn send(` becomes `fn start_run(` | Close on the line |
+| 7 | 22.5 to 25 | `02_outline` | 4.7 turns orange in the outline | Close |
+| 8 | 25 to 30 | `03_para` | The squiggle, then its hover card | Close, low angle |
+| 9 | 30 to 32.5 | `04_fix` | Fix all with agent | Close on the button |
+| 10 | 32.5 to 37.5 | `05_chat` | Claude Code replaces the stale cite | Close on the chat |
+| 11 | 37.5 to 40 | `06_clear` | The squiggle clears at 38.4 s; the music lifts | Close |
+| 12 | 40 to 42.5 | `07_noproblems` | Problems shows 0 and 0 | Close |
+| 13 | 42.5 to 45 | `w1_sad` | The architecture document | Wide dolly out |
+| 14 | 45 to 47.5 | `08_chip` | The COND-008 chip | Close |
+| 15 | 47.5 to 50 | `09_row` | The condition row blinks | Close |
+| 16 | 50 to 52.5 | `10_status` | Status goes from Todo to Passed | Close |
+| 17 | 52.5 to 55 | `w2_test` | The test specification | Wide dolly out |
+| 18 | 55 to 60 | `11_notes` | A note is typed, lands in the list, Commit | Follows the caret, then swings to Commit |
+| 19 | 60 to 62.5 | `12_done` | The note is in Section 0 | Close |
+| 20 | 62.5 to 65 | `w3_charter` | The project charter | Wide dolly out |
+| 21 | 65 to 67.5 | `13_export` | Export, PDF | Close |
+| 22 | 67.5 to 72.5 | `14_agent` | The agent works while the page scrolls, then a person types section 2; fade out | Chat, then wide dolly out to the whole app |
 
-Spoken at a normal pace, each line ends at least half a second before its beat does. They are never shown on screen. Without a voiceover, they become the text of the X post and the release note, in the same order.
+`14_agent` replaces the wordmark close-up (`14_mark`).
 
-## Takes
+## Pointer (post-process)
 
-- Take A (beats 1 to 5): the app window, `chrome --app=http://127.0.0.1:4310 --window-size=1600,1000 --user-data-dir=<temp folder>`. The rename in beat 2 runs from a script while the app records, so the window stays clean; a second, small terminal take of the rename is optional, inserted with `insertClip`.
-- Take B (beat 6): a terminal window with Claude Code, connected to `archeture -C <copy> mcp`, large font, no prompt that shows the user name or path. Joined after take A with `insertClip`.
-- Drive take A with a Playwright script and hand its log to `setPointerTrack`, or the user drives the real mouse with `waitForRecording`.
+Screenshots do not include the mouse pointer, so one is added after the shots are rendered. It is a transparent overlay on its own FilmCraft track. Its position comes from each shot's camera path, so it sits on the page in perspective and moves with it. A press shrinks the pointer for about 0.1 s and lands on the same frame as its click sound.
 
-## Staging notes
+| Shot | Pointer |
+| --- | --- |
+| 1, 2, 3 | Moves to Choose folder, New document and Create empty; presses each |
+| 9 | Moves to Fix all with agent; presses |
+| 14 | Moves to the COND-008 chip; presses |
+| 16 | Opens the list, moves to Passed; presses |
+| 18 | Moves to Commit after the note lands; presses |
+| 21 | Moves to PDF; presses |
+| 8 | Rests on the squiggle for the hover card; no press |
+| Others | No pointer |
 
-- Copy the repo to the scratchpad without `target/` and `node_modules/`; start `archeture -C <copy> open --no-browser --port 4310`.
-- Before the take: the copy's graph is current, and validate shows no stale block, so beat 2 starts clean.
-- Do not open the **Agent** menu in the header: it shows the account e-mail and plan usage.
-- Hide the folder path in the header (it shows the scratchpad path) with a blur, or start the copy from a short path such as `~/demo/archeture`.
-- Beat 6 asks the real agent: run it once before the take so the answer is known, and keep the take's answer only if it matches the docs.
+## Sound
 
-## Edit notes
+| Track | Source |
+| --- | --- |
+| Music | ElevenLabs take 4, made longer with whole-bar loops (5 s twice and 7.5 s once in the intro, 10 s after the lift). No new generation |
+| Effects | Clicks: "mouse clicks" by chestnutjam, Freesound 399443, CC0 (https://freesound.org/people/chestnutjam/sounds/399443/). Key taps: ElevenLabs. All placed on the actions on screen. Each pointer press has a click |
+| Mix | Built in FilmCraft from separate clips: Music (5), Clicks (8) and Typing (57). Measured on a copy of the mix: see the levels in the project. The export can normalize to -14 LUFS |
 
-- `setAspectRatio` `16:9`, `setEditorSettings` with `formatFollowCursor: false`.
-- Cut the setup, the agent wait (or `addSpeed` it), and the gap between the rename and the rebuild down to about one second.
-- Zooms: `addAutoZooms` after the cuts, then `depth: 2` on the stale status, the chip and the dropdown; `depth: 1` where the action and the result are apart (the footer count, the notes bar and Section 0).
-- No `addAnnotation` text and no captions. A blur annotation only if something private shows.
-- Export 1080p MP4. Review with `getContactSheet` and `getFrames` at each beat before handing it over: with no text, each beat must read from the picture alone, so each zoom has to land on the thing that changes.
+## How it is made
 
-## Audio (separate from the picture)
+1. Capture: the release build runs on copies of this repo, and Chromium takes stills at 3 to 8 times the page size. Shot 5 is a sequence of 102 frames and shot 22 one of 152.
+2. Compose: EffectCraft places each capture on a plane under a 3D camera with depth of field and renders each shot. The GPU runs out of memory on many shots, so the CPU renders them.
+3. Assemble: FilmCraft puts the shots, the grain and the two audio tracks on one sequence and exports the film.
 
-1. Cut the picture first, silent, to the beat times above. Lock it: after this, no trim moves a beat.
-2. Record the voiceover as one WAV file, 48 kHz, one take per beat or the whole script in one go. Read each line to the cue sheet below, while the silent cut plays.
-3. `importMedia` with the WAV, then `addAudio` per beat at its cue, so each line can move on its own. Duck nothing: there is no other sound.
-4. Level: about -14 LUFS integrated, true peak at -1 dBTP or lower (`getAudioReport`).
-5. Export twice: `archeture-0.3-silent.mp4` and `archeture-0.3.mp4` with the voiceover. `exportAudio` writes the voiceover alone, `archeture-0.3-voiceover.wav`, for re-use and for other languages.
+## What is real
 
-Cue sheet (ruler seconds of the locked cut):
+- Every interface frame is from the running app, and shots 5, 10 and 22 use real Claude Code runs. Shot 5 plays about 13 times faster than it ran, and shot 22 about 5 times.
+- The folder dialog belongs to the desktop, not the app, and is not filmed. The capture script answers it with the folder.
+- The person who scrolls and types in shot 22 is a script. A script also scrolls shot 5 to the latest write; the app does not do that by itself. The agent writes whole blocks, so no agent text is shown as typed.
+- The header path in shots 5 and 22 was replaced with `~/dev/archeture`, because those runs needed the real home folder. Shots 1 to 4 and the other wide shots show a real `~/dev/archeture`.
+- Camera moves, blur, grain and the mouse pointer are added.
 
-| Cue | Starts at | Ends by | Line |
-| --- | --- | --- | --- |
-| 1 | 0.5 s | 3.5 s | archeture ties every doc block to your code. |
-| 2 | 4.5 s | 11.5 s | Rename a function. The graph rebuilds from the syntax tree, and the citing block turns stale. |
-| 3 | 12.5 s | 20.5 s | Validate flags the stale block. Fix with agent sends it to Claude Code, which rewrites it from the graph. |
-| 4 | 21.5 s | 29.5 s | Each test case mentions its condition by ID. One click finds the row. The status is a dropdown. |
-| 5 | 30.5 s | 37.5 s | In a meeting, Ctrl Alt J saves a note with the time. The agent drafts the charter. |
-| 6 | 38.5 s | 45.5 s | Your own agent reads the docs too. doc_graph gives it a map, not the whole text. |
-| 7 | 46.2 s | 47.8 s | archeture 0.3, on GitHub. |
+## Rules
 
-Each line starts half a second after its beat and ends half a second before the next one, so the voice never runs over a cut. Say "doc graph" for `doc_graph`.
+- No user name or private path on screen, and the Agent menu stays closed: it shows the account e-mail and plan usage.
+- The film stays out of the repository.
+- Nothing is posted without the user's explicit yes for that post.
 
-## Deliver
+## Status
 
-- Three files: the silent MP4, the MP4 with the voiceover, and the voiceover WAV. Plus one frame and drafts for the GitHub release note line and an X post. Attach or post nothing without the user's yes for each one.
+- [x] Captures, comps and previews of all 22 shots
+- [x] 4K render of all 22 shots
+- [x] Pointer overlay, with each press on its click sound
+- [x] FilmCraft assembly of the 72.5 s film, checked on stills
+- [ ] Final export and review. Waits for the user's go-ahead
+- [ ] Release of a build with `remove_code_ref`. In the published 0.3.0, Fix with agent cannot clear a stale cite, so shots 10 to 12 show behavior that release does not have
 
-## Previous video (2026-12-02)
+## Superseded
 
-The v0.2 demo: `~/Videos/archeture-demo/archeture-demo-16x9.mp4` (16:9, 59 s, no callouts) and `archeture-reels.mp4` (9:16, older cut).
+The voiceover (`voiceover.md`), the title cards, the Claude Code terminal shot, the CSS stage and the screen-recording [shot list](shot-list.md).

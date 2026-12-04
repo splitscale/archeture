@@ -160,6 +160,102 @@ fn q(s: &str) -> String {
     s.replace('"', "'")
 }
 
+/// The code of the symbol declared on line `ln`: up to the brace that closes its body, or for Python
+/// the lines indented under it. A declaration without a body ends at its semicolon.
+fn body(src: &str, ln: usize, ext: &str) -> String {
+    let lines: Vec<&str> = src.lines().skip(ln.saturating_sub(1)).take(5000).collect();
+    let Some(first) = lines.first() else { return String::new() };
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let mut out = vec![*first];
+    if ext == "py" {
+        let base = indent(first);
+        out.extend(lines[1..].iter().take_while(|l| l.trim().is_empty() || indent(l) > base));
+        return out.join("\n");
+    }
+    out.clear();
+    let (mut depth, mut opened, mut quote) = (0i32, false, None::<char>);
+    for l in &lines {
+        out.push(*l);
+        let mut chars = l.chars().peekable();
+        while let Some(c) = chars.next() {
+            match (quote, c) {
+                (Some(_), '\\') => {
+                    chars.next();
+                }
+                (Some(q), c) if c == q => quote = None,
+                (Some(_), _) => {}
+                (None, '"' | '`') => quote = Some(c),
+                (None, '/') if chars.peek() == Some(&'/') => break,
+                (None, '{') => {
+                    depth += 1;
+                    opened = true;
+                }
+                (None, '}') => depth -= 1,
+                _ => {}
+            }
+        }
+        if quote == Some('"') {
+            quote = None; // a string does not run past its line, except a template literal
+        }
+        if opened && depth <= 0 || !opened && l.trim_end().ends_with(';') {
+            break;
+        }
+    }
+    out.join("\n")
+}
+
+/// The line that declares `label`: `ln` when it does, else the nearest declaration of that name. A graph
+/// that is older than the code has old line numbers; a print of the wrong lines would raise a false
+/// alarm, and a print of nothing is no alarm at all. None when no line declares it.
+fn declaration_line(src: &str, ln: usize, label: &str) -> Option<usize> {
+    let name = label.trim_start_matches('.').trim_end_matches("()");
+    let words = |l: &str| l.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
+    const KEYWORDS: &[&str] = &["fn", "struct", "enum", "trait", "impl", "class", "def", "function", "interface", "type", "const", "let", "var", "func", "record", "mod"];
+    let declares = |l: &str| {
+        let w = words(l);
+        w.iter().any(|x| x == name) && w.iter().any(|x| KEYWORDS.contains(&x.as_str()))
+    };
+    let lines: Vec<&str> = src.lines().collect();
+    if lines.get(ln.checked_sub(1)?).is_some_and(|l| declares(l)) {
+        return Some(ln);
+    }
+    (0..lines.len()).filter(|&i| declares(lines[i])).min_by_key(|&i| i.abs_diff(ln - 1)).map(|i| i + 1)
+}
+
+/// A line without the comment at its end. Quotes are followed, so "http://x" stays.
+fn uncomment<'a>(l: &'a str, ext: &str) -> &'a str {
+    let mut quote = None;
+    let b = l.as_bytes();
+    for (i, &c) in b.iter().enumerate() {
+        match (quote, c) {
+            (Some(q), c) if c == q && (i == 0 || b[i - 1] != b'\\') => quote = None,
+            (Some(_), _) => {}
+            (None, b'"' | b'`') => quote = Some(c),
+            (None, b'\'') if ext == "py" => quote = Some(c),
+            (None, b'/') if b.get(i + 1) == Some(&b'/') && ext != "py" => return &l[..i],
+            (None, b'#') if ext == "py" => return &l[..i],
+            _ => {}
+        }
+    }
+    l
+}
+
+/// Code lines without blank lines, comments and runs of spaces.
+fn normalize(code: &str, ext: &str) -> String {
+    code.lines()
+        .map(|l| uncomment(l, ext).trim())
+        // A block comment's lines; `*x` without a space is a dereference.
+        .filter(|l| !l.is_empty() && *l != "*" && !["/*", "* ", "*/", "<!--"].iter().any(|p| l.starts_with(p)))
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// FNV-1a: the same hash on every computer and Rust version, unlike std's hasher.
+pub fn fnv(s: &str) -> u64 {
+    s.bytes().fold(0xcbf29ce484222325, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
 impl Graph {
     /// Loads graph.json. A missing file gives an empty graph.
     pub fn load(path: &Path, root: &Path) -> Result<Graph> {
@@ -190,6 +286,23 @@ impl Graph {
 
     pub fn node(&self, id: &str) -> Option<&Node> {
         self.idx.get(id).map(|&i| &self.nodes[i])
+    }
+
+    /// What a symlink keeps of the code it points at: "<hash> <name> <file>". The hash covers the
+    /// symbol's code (the whole file for a file node) without comments, blank lines and indentation,
+    /// so a move or a reformat keeps it and a change of what the code does changes it. None for a
+    /// node with no code of its own, such as an import.
+    pub fn print(&self, id: &str) -> Option<String> {
+        let n = self.node(id)?;
+        let src = fs::read_to_string(self.root.join(&n.source_file)).ok()?;
+        let ext = n.source_file.rsplit('.').next().unwrap_or("");
+        let code = match n.source_location.as_deref() {
+            _ if n.node_type == "file" => src,
+            Some(l) => body(&src, declaration_line(&src, l.trim_start_matches('L').parse().ok()?, &n.label)?, ext),
+            None => return None,
+        };
+        let name = if n.node_type == "file" { n.source_file.rsplit('/').next().unwrap_or(&n.label) } else { n.label.trim_start_matches('.') };
+        Some(format!("{:016x} {} {}", fnv(&normalize(&code, ext)), name.replace(' ', ""), n.source_file))
     }
 
     fn degree(&self, id: &str) -> usize {
@@ -1411,4 +1524,100 @@ mod tests {
         assert!(!is_code_path("web/node_modules/a/index.js"));
         assert!(!is_code_path(".git/hooks/pre-commit.py"));
     }
+
+    /// A graph of one file, with a symbol at each (id, line), for symlink prints.
+    fn print_graph(name: &str, file: &str, src: &str, syms: &[(&str, u32)]) -> (PathBuf, Graph) {
+        let root = std::env::temp_dir().join(format!("archeture-print-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join(file), src).unwrap();
+        let mut nodes: Vec<Value> = syms.iter().map(|(id, l)| json!({"id": id, "label": format!("{id}()"), "node_type": "function", "source_file": file, "source_location": format!("L{l}")})).collect();
+        nodes.push(json!({"id": "file", "label": "a", "node_type": "file", "source_file": file}));
+        nodes.push(json!({"id": "import", "label": "std", "node_type": "module", "source_file": file}));
+        fs::write(root.join("graph.json"), json!({"nodes": nodes, "links": []}).to_string()).unwrap();
+        let g = Graph::load(&root.join("graph.json"), &root).unwrap();
+        (root, g)
+    }
+    fn hash(g: &Graph, id: &str) -> String {
+        g.print(id).unwrap().split(' ').next().unwrap().to_string()
+    }
+
+    const WRITE: &str = "pub fn write(rev: u64) -> bool {\n    if rev != 3 {\n        return false;\n    }\n    true\n}\n\nfn other() {\n    let x = 1;\n}\n";
+
+    #[test]
+    fn print_names_the_code_and_ignores_moves_comments_and_layout() {
+        let (_, g) = print_graph("same", "src/a.rs", WRITE, &[("write", 1), ("other", 8)]);
+        let p = g.print("write").unwrap();
+        assert!(p.ends_with(" write() src/a.rs"), "{p}");
+        let before = hash(&g, "write");
+        // Moved down by a refactor above it: the line changes, the code does not.
+        let moved = format!("use std::fs;\n\n/// Docs.\n{WRITE}");
+        let (_, g2) = print_graph("moved", "src/a.rs", &moved, &[("write", 4)]);
+        assert_eq!(hash(&g2, "write"), before);
+        // Reindented, comments added and changed, blank lines: still the same code.
+        let tidy = "pub fn write(rev: u64) -> bool {   // checks the rev\n\n        if rev != 3 {\n  /* old */\n            return false; // refuse\n        }\n        true\n}\n";
+        let (_, g3) = print_graph("tidy", "src/a.rs", tidy, &[("write", 1)]);
+        assert_eq!(hash(&g3, "write"), before);
+    }
+
+    #[test]
+    fn print_changes_when_what_the_code_does_changes() {
+        let (_, g) = print_graph("base", "src/a.rs", WRITE, &[("write", 1), ("other", 8)]);
+        let (w, o) = (hash(&g, "write"), hash(&g, "other"));
+        // The rev check is gone: same name, other behavior.
+        let lax = WRITE.replace("    if rev != 3 {\n        return false;\n    }\n", "    let _ = rev;\n");
+        let (_, g2) = print_graph("lax", "src/a.rs", &lax, &[("write", 1), ("other", 6)]);
+        assert_ne!(hash(&g2, "write"), w);
+        // The function next to it did not change, so its print stays.
+        assert_eq!(hash(&g2, "other"), o);
+        // A changed signature is a change too.
+        let (_, g3) = print_graph("sig", "src/a.rs", &WRITE.replace("rev: u64", "rev: u32"), &[("write", 1)]);
+        assert_ne!(hash(&g3, "write"), w);
+    }
+
+    #[test]
+    fn print_follows_strings_python_and_bodyless_declarations() {
+        // Braces and // in strings do not end the body early.
+        let src = "fn url() -> String {\n    let u = \"http://x/{id}\";\n    format!(\"{u}}\")\n}\nfn next() {}\n";
+        let (_, g) = print_graph("str", "src/a.rs", src, &[("url", 1)]);
+        let (_, g2) = print_graph("str2", "src/a.rs", &src.replace("fn next() {}", "fn next() { 1 }"), &[("url", 1)]);
+        assert_eq!(hash(&g, "url"), hash(&g2, "url"));
+        // Python: the indented lines; # comments do not count.
+        let py = "def a(x):\n    # doubles\n    return x * 2\n\ndef b():\n    pass\n";
+        let (_, g) = print_graph("py", "src/a.py", py, &[("a", 1)]);
+        let (_, g2) = print_graph("py2", "src/a.py", &py.replace("# doubles", "# twice"), &[("a", 1)]);
+        let (_, g3) = print_graph("py3", "src/a.py", &py.replace("x * 2", "x * 3"), &[("a", 1)]);
+        assert_eq!(hash(&g, "a"), hash(&g2, "a"));
+        assert_ne!(hash(&g, "a"), hash(&g3, "a"));
+        // A declaration without a body ends at its semicolon.
+        let decl = "pub trait T {\n    fn go(&self) -> u8;\n    fn stop(&self);\n}\n";
+        let (_, g) = print_graph("decl", "src/a.rs", decl, &[("go", 2)]);
+        let (_, g2) = print_graph("decl2", "src/a.rs", &decl.replace("fn stop(&self);", "fn stop(&self, n: u8);"), &[("go", 2)]);
+        assert_eq!(hash(&g, "go"), hash(&g2, "go"));
+    }
+
+    #[test]
+    fn print_of_files_imports_and_missing_code() {
+        let (root, g) = print_graph("kinds", "src/a.rs", WRITE, &[("write", 1)]);
+        assert!(g.print("file").unwrap().ends_with(" a.rs src/a.rs"));
+        assert_eq!(g.print("import"), None, "an import has no code of its own");
+        assert_eq!(g.print("nope"), None);
+        fs::remove_file(root.join("src/a.rs")).unwrap();
+        assert_eq!(g.print("write"), None, "the file is gone");
+    }
+
+
+    #[test]
+    fn print_survives_a_graph_older_than_the_code() {
+        let (_, fresh) = print_graph("fresh", "src/a.rs", WRITE, &[("write", 1), ("other", 8)]);
+        // 30 lines were added above; the graph still says line 1 and line 8.
+        let moved = format!("{}{WRITE}", "// spacer\n".repeat(30));
+        let (_, stale) = print_graph("stale", "src/a.rs", &moved, &[("write", 1), ("other", 8)]);
+        assert_eq!(hash(&stale, "write"), hash(&fresh, "write"));
+        assert_eq!(hash(&stale, "other"), hash(&fresh, "other"));
+        // The symbol is not in the file any more: no print, so no alarm from the wrong lines.
+        let (_, gone) = print_graph("gone", "src/a.rs", &moved.replace("fn other()", "fn renamed()"), &[("other", 8)]);
+        assert_eq!(gone.print("other"), None);
+    }
+
 }
