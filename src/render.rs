@@ -402,6 +402,9 @@ mod tests {
             origin: "agent".into(),
             rev: 1,
             generator: None,
+            prints: Default::default(),
+            checked: None,
+            indent: 0,
             content: "<script>alert(1)</script>\n\nSay ==hi==".into(),
         };
         let h = block_html(&b);

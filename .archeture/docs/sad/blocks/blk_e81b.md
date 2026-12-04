@@ -5,6 +5,10 @@ render_as = "deflist"
 cites = ["src_app_rs_chat"]
 origin = "agent"
 rev = 3
+checked = "a2564b07bf8658f2 eb443aea cd8bc954 2571b731 cbb97a1c b806963f 978909db fa4a8e0c 631ae088 62d96f93 a9da95d0 aee11037 3da47e3e 9e16d810 e56c8cef b5fdf8b3 a90ff8bd fddae15e 8c452971 705911d8 15bcc92a ab4d1ae6 5f57e6eb caeecf8c 7a09bc5f c4293df1 2e70a259"
+
+[prints]
+src_app_rs_chat = "24ecbe372eff3e07 Chat src/app.rs"
 +++
 
 The state machine diagram shows the states of one chat in the app module. The states come from the `running` flag and the `agent_session` field of the Chat struct.

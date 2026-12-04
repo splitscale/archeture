@@ -16,6 +16,8 @@ export interface Block {
   generator: string | null;
   cites: string[];
   status: 'empty' | 'draft' | 'stale';
+  /** 1 when the block sits one step in, under the block before it. */
+  indent?: number;
 }
 
 export interface Section {
@@ -74,7 +76,12 @@ export interface RecentDoc {
 /** Something that validate found. */
 export interface Issue {
   key: string;
-  level: 'error' | 'warning';
+  /** A hint is soft: not in the counts, and shown only once the writer is done with the block. */
+  level: 'error' | 'warning' | 'hint';
+  /** For a hint: the edited sentences, as lower case words. */
+  quotes?: string[];
+  /** For a hint: the edited sentences, as written. */
+  sentences?: string[];
   section: string;
   block: string | null;
   field: string | null;
@@ -178,5 +185,4 @@ export interface Anchor {
 export type Menu =
   | { kind: 'block'; id: string; rect: Anchor }
   | { kind: 'turn'; id: string; rect: Anchor }
-  | { kind: 'field'; id: string; field: string; value: string; rect: Anchor; pick: (value: string) => void }
-  | { kind: 'settings' };
+  | { kind: 'field'; id: string; field: string; value: string; rect: Anchor; pick: (value: string) => void };

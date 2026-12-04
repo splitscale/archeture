@@ -5,6 +5,10 @@ render_as = "deflist"
 cites = ["src_main_rs_main"]
 origin = "agent"
 rev = 3
+checked = "f7a9744fd244622a 2de7d7b2 b1f87a71 beb096e6 492ab0ec 9e719dfb ce9803c8 5ff2d8fc 0cfe6071 056a838c d68d4620 3bd5a5d5 b5e3d961 17732a43 8fee650a 52ca2dc9 245c25f8 c0f8e1e6 ff260932 198b26da f3a680e8 ddd70005 f4747fb5 c2df335d 8d8abc76 77fe5287 94e702bf 9a7c5c18 7d35d08d fb4f0e39 308af5a5 29dd37eb 6cde5052 2f299bc6 1812a5f0 59868ef5 7f2c5f18"
+
+[prints]
+src_main_rs_main = "c9a3517aa50f0db0 main() src/main.rs"
 +++
 
 The component diagram shows the modules of the archeture binary and the two front ends that use the shared core.

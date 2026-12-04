@@ -201,7 +201,7 @@ function CaretInfo() {
   const c = S.ctx.caret;
   return (
     <span id="caret" className="flex items-center px-3 font-mono text-xs text-muted-foreground">
-      {c ? `Ln ${c.line}, Col ${c.col}` : ''}
+      Ln {c?.line ?? 0}, Col {c?.col ?? 0}
     </span>
   );
 }

@@ -3,8 +3,13 @@ id = "blk_e63f"
 section = "s4.3"
 render_as = "deflist"
 cites = ["src_doc_rs_doc", "src_doc_rs_block"]
-origin = "agent"
-rev = 4
+origin = "user"
+rev = 15
+checked = "e811aa3442d29d07 07e4a1bf f4747fb5 fe5b9b09 e9722e9b b6af45f2 07e122f3 690da338 543b7e4a 563fe6ec 202e8007 821e2610 9ce0e362 b08bccf0 214b4d19 12d086b1 77fe5287 edd9e9a0 b2985e12 d18642ad 9d037988 33aaa41e 2db8ce12"
+
+[prints]
+src_doc_rs_block = "d92d52111da6ead2 Block src/doc.rs"
+src_doc_rs_doc = "99611845441615ca Doc src/doc.rs"
 +++
 
 The class diagram shows the document model and its link to the code graph through cites.

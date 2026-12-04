@@ -1,30 +1,30 @@
 // The archeture window.
-import { AgentMenu, noteModel } from './Agent';
+import { noteModel } from './Agent';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Check, Settings, Sparkles } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { Anchor, Block, ChatEvent } from './types';
 import {
-  S, LABEL, RICH_TYPES, TEXT_TYPES, block, call, clearSelection, closeMenus, finishEdit, invoke, listen,
+  S, LABEL, RICH_TYPES, TEXT_TYPES, block, sectionOf, toggleSide, clearSelection, closeMenus, finishEdit, invoke, listen,
   nextInQueue, setLive,
-  goHome, openCompose, openMenu, pickFolder, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
-  docTablesFit, setDocTablesFit, setTableFit, setTheme, showComposer, tableFits, startEdit, themeSetting, toast, update, useStore, type Theme,
+  openCompose, openMenu, pickFolder, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
+  setTableFit, showComposer, tableFits, startEdit, toast, update, useStore,
 } from './state';
-import { clearHistory, deleteBlocks, duplicateBlock, highlight, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
+import { clearHistory, deleteBlocks, duplicateBlock, highlight, indentBlock, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
 import { mod, type Shortcut } from './shortcuts';
 import { Keys, ShortcutsDialog } from './Keys';
-import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent,
-  DropdownMenuSubTrigger, DropdownMenuTrigger,
+  DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Doc, Outline } from './Doc';
+import { Doc } from './Doc';
+import { Sidebar } from './Sidebar';
 import { Comments } from './Comments';
 import { FieldMenu } from './FieldMenu';
 import { hasNotes, toggleNotes } from './Jot';
 import { IssueCard, ProblemsPanel, toggleProblems } from './Issues';
 import { Chat, Tabs } from './Chat';
-import { DocDialogs, Start, Switcher, copyId, openDialog } from './Docs';
+import { DocDialogs, Start, copyId, openDialog } from './Docs';
 
 interface FloatingProps {
   rect: Anchor;
@@ -44,7 +44,7 @@ function Floating({ rect, above, className, id, label, role, children, onMouseDo
     const el = ref.current;
     if (!el) return;
     const top = above ? rect.top + window.scrollY - el.offsetHeight - 6 : (rect.bottom ?? rect.top) + window.scrollY + 4;
-    el.style.top = Math.max(window.scrollY + 60, top) + 'px';
+    el.style.top = Math.max(window.scrollY + 8, top) + 'px';
     el.style.left = Math.min(window.innerWidth - el.offsetWidth - 10, Math.max(10, rect.left + window.scrollX)) + 'px';
   });
   return <div ref={ref} className={className} id={id} role={role} aria-label={label} onMouseDown={onMouseDown}>{children}</div>;
@@ -80,6 +80,9 @@ function BlockMenu({ id, rect }: { id: string; rect: Anchor }) {
           <DropdownMenuLabel>Block · {id} · {b.render_as}</DropdownMenuLabel>
           <DropdownMenuItem onClick={() => { S.ctx.blocks = [id]; S.ctx.text = []; pushCtx(); openCompose(); }}>Ask agent<Shortcuts id="chat" /></DropdownMenuItem>
           <DropdownMenuItem onClick={() => insertBelow(id)}>Insert block below</DropdownMenuItem>
+          {(b.indent ?? 0) > 0
+            ? <DropdownMenuItem onClick={() => indentBlock(id, 0)}>Outdent</DropdownMenuItem>
+            : <DropdownMenuItem disabled={sectionOf(b.section)?.blocks[0]?.id === id} onClick={() => indentBlock(id, 1)}>Indent</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => showComposer(id, null)}>Comment<Shortcuts id="comment" /></DropdownMenuItem>
           <DropdownMenuItem disabled={!TEXT_TYPES.includes(b.render_as) || RICH_TYPES.includes(b.render_as) || !b.content}
             onClick={() => highlight(id, 0, b.content.length)}>Highlight</DropdownMenuItem>
@@ -149,108 +152,6 @@ function SelBar({ rect }: { rect: Anchor }) {
   );
 }
 
-function Header() {
-  const none = !S.D?.doc;
-  const running = [...S.chats.values()].filter((c) => c.running).length;
-  const theme = themeSetting();
-  // Prints the HTML export from a hidden frame, so the page shows the document only.
-  const printDoc = async () => {
-    const html = await call<string>('print_html').catch((err) => { toast(String(err)); return null; });
-    if (html == null) return;
-    const f = document.createElement('iframe');
-    f.setAttribute('aria-hidden', 'true');
-    f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
-    f.onload = () => {
-      const w = f.contentWindow!;
-      w.addEventListener('afterprint', () => f.remove());
-      setTimeout(() => w.print(), 50);
-    };
-    f.srcdoc = html;
-    document.body.appendChild(f);
-  };
-  const exportAs = async (kind: string) => {
-    toast('Exporting…', 60000);
-    const path = await call<string>('export', { kind });
-    const open = (folder: boolean) => call('open_export', { path, folder }).catch(() => {});
-    toast(`Wrote ${path}`, 12000, [{ label: 'Open', run: () => open(false) }, { label: 'Show in folder', run: () => open(true) }]);
-  };
-  const writeWithAgent = () => openCompose(S.D!.doc!.write);
-  return (
-    <header className="top sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page px-6 py-3">
-      {S.D && !S.D.no_project && S.D.doc
-        ? <button id="home" onClick={goHome} title="Documents" className="h-auto border-0 bg-transparent p-0 font-bold hover:bg-transparent">archeture</button>
-        : <b>archeture</b>}
-      <span id="docname" className="min-w-0 truncate text-muted-foreground">
-        {!none && <span id="path" title={S.D!.path} className="font-mono text-xs">{S.D!.path_display}</span>}
-      </span>
-      {!none && <span aria-hidden="true" className="text-faint">/</span>}
-      {!none && <Switcher />}
-      <div className="flex-1" />
-      {!none && (
-        <>
-          <AgentMenu running={running} />
-          <Button id="write-with-agent" variant="outline" size="lg" className="rounded-full px-3.5" onClick={writeWithAgent}>
-            <Sparkles data-icon="inline-start" /> Write with agent
-          </Button>
-        </>
-      )}
-      <DropdownMenu modal={false} open={S.menu?.kind === 'settings'} onOpenChange={(open) => openMenu(open ? { kind: 'settings' } : null)}>
-        <DropdownMenuTrigger render={<Button id="settings" variant="outline" size="icon-lg" className="rounded-full" aria-label="Settings" />}>
-          <Settings aria-hidden="true" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent id="settings-menu" className="menu min-w-56" align="end">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Theme</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={theme} onValueChange={(t) => setTheme(t as Theme)}>
-              <DropdownMenuRadioItem value="light" closeOnClick>Light</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="dark" closeOnClick>Dark</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="system" closeOnClick>Same as system</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-          {!none && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Document</DropdownMenuLabel>
-                <DropdownMenuCheckboxItem checked={docTablesFit()} onCheckedChange={setDocTablesFit}>Wrap all tables to fit</DropdownMenuCheckboxItem>
-                <DropdownMenuCheckboxItem checked={S.D!.watch_code} onCheckedChange={setWatchCode}>Rebuild the graph when code changes</DropdownMenuCheckboxItem>
-                <DropdownMenuItem id="rebuild-graph" onClick={rebuildGraph}>Rebuild the graph now</DropdownMenuItem>
-              </DropdownMenuGroup>
-            </>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={pickFolder}>Open folder…<Shortcuts id="open" /></DropdownMenuItem>
-            <DropdownMenuItem onClick={() => { S.help = true; update(); }}>Keyboard shortcuts<Shortcuts id="help" /></DropdownMenuItem>
-          </DropdownMenuGroup>
-          {!none && <DropdownMenuSeparator />}
-          {!none && (
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Export</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => exportAs('pdf')}>PDF</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => exportAs('md')}>Markdown</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => exportAs('html')}>HTML</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem id="print" onClick={printDoc}>Print…</DropdownMenuItem>
-            </DropdownMenuGroup>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </header>
-  );
-}
-
-async function rebuildGraph() {
-  toast('Rebuilding the code graph…');
-  await call<string>('rebuild_graph').then(toast, (e) => toast(`The graph could not be rebuilt. ${e}`, 7000));
-}
-
-async function setWatchCode(on: boolean) {
-  if (!(await call('set_watch_code', { on }).then(() => true, () => false))) return;
-  S.D!.watch_code = on;
-  update();
-}
-
 /** Selects one block as an object. */
 function pick(id: string) {
   S.ctx.blocks = [id];
@@ -271,12 +172,14 @@ function onShortcut(e: KeyboardEvent) {
   if (m && !e.altKey && key === '/') return take(() => { S.help = !S.help; update(); });
   if (S.help || S.menu || S.dialog || t.closest('[role="menu"], [role="dialog"]')) return;
   if (m && !e.altKey && !e.shiftKey && key === 'o') return take(pickFolder);
+  // [ closes or opens the side bar, outside text fields only: it is a character there.
+  if (e.key === '[' && !m && !e.altKey && !t.closest('input, textarea, [contenteditable="true"]')) return take(toggleSide);
   if (S.D && !S.D.no_project && m && e.altKey && key === 'n') return take(() => openDialog({ kind: 'new' }));
   if (!S.D?.doc) return;
   if (m && !e.altKey && !e.shiftKey && key === 's') return take(saveNow);
   if (m && !e.altKey && !e.shiftKey && key === 'j') return take(() => openCompose());
   if (m && e.altKey && key === 'j' && hasNotes()) return take(toggleNotes);
-  if (m && e.shiftKey && !e.altKey && key === 'm') return take(toggleProblems);
+  if (m && e.shiftKey && !e.altKey && key === 'm') return take(() => toggleProblems());
   if (m && e.altKey && key === 'm') {
     const text = S.ctx.text[0], id = text?.block ?? S.ctx.blocks[0] ?? S.ctx.caret?.block;
     if (id && block(id)) take(() => { S.selbar = null; showComposer(id, text ?? null); });
@@ -392,15 +295,14 @@ export function App() {
   useListeners();
   useEffect(() => { document.title = S.D?.project ? `${S.D.doc ? S.D.doc.title + ', ' : ''}${S.D.project} · archeture` : 'archeture'; });
   useEffect(clearHistory, [S.D?.path, S.D?.doc?.id]); // another project: its undo steps do not apply
-  if (!S.D) return <><Header /><ShortcutsDialog /><Toast /></>;
-  if (!S.D.doc) return <><Header /><Start /><DocDialogs /><ShortcutsDialog /><Toast /></>;
+  if (!S.D) return <><ShortcutsDialog /><Toast /></>;
+  if (!S.D.doc) return <><div className="grid grid-cols-[auto_minmax(0,1fr)]"><Sidebar /><Start /></div><DocDialogs /><ShortcutsDialog /><Toast /></>;
   return (
     <>
-      <Header />
-      {/* The outline floats on the left. The document and its comments are one group, centered in the window;
-          the group moves right only when the window is too narrow to keep it clear of the outline. */}
-      <div id="layout" className="grid grid-cols-[minmax(240px,1fr)_auto_minmax(0,1fr)] pb-20">
-        <Outline />
+      {/* The side bar is on the left. The document and its comments are one group, centered in the window;
+          the group moves right only when the window is too narrow to keep it clear of the side bar. */}
+      <div id="layout" className={'grid pb-20 ' + (S.side ? 'grid-cols-[minmax(var(--side),1fr)_auto_minmax(0,1fr)]' : 'grid-cols-[minmax(48px,1fr)_auto_minmax(0,1fr)]')}>
+        <Sidebar key={S.D.doc.id} />
         <div className="flex min-w-0 justify-center">
           <Doc key={S.D.doc.id} />
           <Comments />

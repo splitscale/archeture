@@ -1,55 +1,19 @@
-// The documents of a project: the list, the switcher in the header, and the dialogs that add and rename them.
+// The documents of a project: the start screen, and the dialogs that add and rename them.
 import type { ThemedToken } from 'shiki/core';
 import { tokens } from './highlight';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, Copy, FolderOpen, Pencil, Plus } from 'lucide-react';
-import type { DocInfo, Kind, RecentDoc } from './types';
-import { S, ago, call, copyDoc, newDoc, openDoc, openProject, pickFolder, isDark, renameDoc, toast, update } from './state';
+import type { Kind } from './types';
+import { S, call, newDoc, pickFolder, isDark, renameDoc, toast, update } from './state';
 import { Keys } from './Keys';
+import type { Shortcut } from './shortcuts';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
-  DropdownMenuShortcut, DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 
 const Tag = ({ children }: { children: ReactNode }) => (
   <span className="w-11 shrink-0 rounded-sm bg-soft py-px text-center text-xs font-medium text-muted-foreground">{children}</span>
 );
 
 const field = 'h-9 w-full rounded-lg border border-line px-2.5';
-
-// ---------- header ----------
-
-export function Switcher() {
-  const d = S.D!.doc!;
-  const tag = S.D!.docs.find((x) => x.id === d.id)?.tag;
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger render={<Button id="doc-switcher" variant="outline" className="max-w-80 shrink-0" />}>
-        <span className="rounded-sm bg-soft px-1.5 text-xs font-medium text-muted-foreground">{tag}</span>
-        <span className="truncate">{d.title}</span>
-        <ChevronDown data-icon="inline-end" aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent id="doc-menu" className="menu w-96" align="start">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Documents in this project</DropdownMenuLabel>
-          {S.D!.docs.map((x) => (
-            <DropdownMenuItem key={x.id} onClick={() => openDoc(x.id)} aria-current={x.id === d.id ? 'true' : undefined}>
-              <Tag>{x.tag}</Tag><span className="min-w-0 flex-1 truncate font-medium">{x.title}</span>{x.id === d.id && <Check />}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => openDialog({ kind: 'new' })}><Plus />New document…<DropdownMenuShortcut className="pl-4"><Keys id="newDoc" /></DropdownMenuShortcut></DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openDialog({ kind: 'rename', id: d.id })}><Pencil />Rename…</DropdownMenuItem>
-          <DropdownMenuItem onClick={async () => { const id = await copyDoc(d.id); openDialog({ kind: 'rename', id }); }}><Copy />Duplicate</DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 // ---------- dialogs ----------
 
@@ -218,68 +182,36 @@ function NewDoc() {
 
 // ---------- start screen ----------
 
-function Row({ tag, title, folder, note, onClick }: { tag: string; title: string; folder: string; note: string; onClick: () => void }) {
-  return (
-    <li className="border-b border-divider last:border-b-0">
-      <button onClick={onClick} className="doc-row flex h-auto min-h-12 w-full items-center gap-3 rounded-none border-0 px-3.5 py-2 text-left">
-        <Tag>{tag}</Tag>
-        <span className="max-w-[60%] shrink-0 truncate font-medium">{title}</span>
-        <span title={folder} className="min-w-0 flex-1 truncate text-right font-mono text-xs text-muted-foreground max-sm:invisible">{folder}</span>
-        <span className="w-28 shrink-0 text-right text-xs text-muted-foreground">{note}</span>
-      </button>
-    </li>
-  );
-}
+/** The mark of archeture: the flag on the h. */
+const Mark = () => (
+  <svg viewBox="0 0 420 420" aria-hidden="true" className="h-56 w-auto text-soft">
+    <path fill="currentColor" d="M164.451 202.327 L164.451 67.2 L189.072 67.2 L201.383 67.2 L201.383 67.2 C215.281 67.2 225.646 92.806 239.545 92.806 C253.443 92.806 263.808 67.2 277.707 67.2 C291.606 67.2 301.97 92.806 315.869 92.806 L315.869 158.789 C301.97 158.789 291.606 133.183 277.707 133.183 C263.808 133.183 253.443 158.789 239.545 158.789 C225.646 158.789 215.281 133.183 201.383 133.183 L201.383 133.183 L201.383 202.327 C235.986 210.638 261.704 241.785 261.704 278.938 L261.704 352.8 L224.772 352.8 L224.772 278.938 C224.772 255.822 206.033 237.083 182.917 237.083 C159.801 237.083 141.063 255.822 141.063 278.938 L141.063 352.8 L104.131 352.8 L104.131 278.938 C104.131 241.785 129.848 210.638 164.451 202.327 Z" />
+  </svg>
+);
 
-const List = ({ children }: { children: ReactNode }) => <ul className="m-0 list-none overflow-hidden rounded-xl border border-line p-0">{children}</ul>;
-
-const progress = (d: DocInfo) => `${d.done} of ${d.total} sections`;
-
+/** No document is open: the mark, and what to do next with its keys. The documents are in Explorer, the
+    recent ones in the menu (File, Open recent). */
 export function Start() {
-  const [busy, setBusy] = useState('');
-  const [recent, setRecent] = useState<RecentDoc[]>([]);
-  useEffect(() => { call<RecentDoc[]>('recent_docs').then(setRecent).catch(() => {}); }, [S.D]);
-  const D = S.D!;
-  const run = async (msg: string, f: () => Promise<unknown>) => {
-    setBusy(msg);
-    await f().catch(() => {});
-    setBusy('');
-  };
+  const [busy, setBusy] = useState(false);
+  const actions: [string, string, Shortcut, () => unknown][] = [
+    ['choose-folder', 'Open folder', 'open', async () => { setBusy(true); await pickFolder().catch(() => {}); setBusy(false); }],
+    ...(S.D!.no_project ? [] : [['new-document', 'New document', 'newDoc', () => openDialog({ kind: 'new' })] as [string, string, Shortcut, () => unknown]]),
+    ['show-shortcuts', 'Keyboard shortcuts', 'help', () => { S.help = true; update(); }],
+  ];
   return (
-    <main id="start" className="mx-auto flex max-w-[860px] flex-col gap-8 px-6 py-16">
-      <div>
-        <h1 className="m-0 mb-2 text-[30px] font-bold">Open a project</h1>
-        <p className="m-0 text-muted-foreground">Choose a folder. A project can hold any number of documents, of any kind. The agent writes each one from your code.</p>
-      </div>
-      <section aria-labelledby="folder-label">
-        <h2 id="folder-label" className="m-0 mb-2 text-[13px] font-semibold text-muted-foreground">Project folder</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {!D.no_project && <code className="flex h-10 min-w-0 flex-1 items-center truncate rounded-xl border border-line px-3.5 font-mono text-[13px]">{D.path_display}</code>}
-          <button id="choose-folder" disabled={!!busy} onClick={() => run('Choose a folder in the dialog.', pickFolder)} className="flex h-10 items-center gap-2 rounded-xl px-4 font-semibold"><FolderOpen size={16} className="icon" /> Choose folder…</button>
-          <span id="start-status" role="status" className="text-muted-foreground">{busy}</span>
-        </div>
-      </section>
-      {!D.no_project && (
-        <section aria-labelledby="docs-label">
-          <h2 id="docs-label" className="m-0 mb-2 text-[13px] font-semibold text-muted-foreground">Documents in this folder{D.docs.length ? ` (${D.docs.length})` : ''}</h2>
-          <List>
-            {D.docs.map((d) => <Row key={d.id} tag={d.tag} title={d.title} folder={`.archeture/docs/${d.id}/`} note={progress(d)} onClick={() => openDoc(d.id)} />)}
-            <li>
-              <button id="new-document" onClick={() => openDialog({ kind: 'new' })} className="flex h-auto min-h-12 w-full items-center gap-3 rounded-none border-0 px-3.5 py-2 text-left">
-                <span className="flex w-11 justify-center"><Plus size={16} aria-hidden="true" /></span>
-                <span className="font-medium">New document…</span>
-                <span className="text-xs text-muted-foreground">{D.docs.length ? 'Any kind, as many as you need' : 'This folder has no documents yet'}</span>
-              </button>
-            </li>
-          </List>
-        </section>
-      )}
-      <section id="recent" aria-labelledby="recent-label">
-        <h2 id="recent-label" className="m-0 mb-2 text-[13px] font-semibold text-muted-foreground">Recent documents</h2>
-        {recent.length === 0
-          ? <p className="m-0 rounded-xl border border-dashed border-line px-3.5 py-3 text-muted-foreground">No recent documents yet. Documents that you open show here.</p>
-          : <List>{recent.map((r) => <Row key={r.path + r.id} tag={r.tag} title={r.title} folder={r.folder} note={ago(r.at)} onClick={() => run(`Opening ${r.title}.`, () => openProject(r.path, r.id))} />)}</List>}
-      </section>
+    <main id="start" aria-label="Start" className="flex min-h-screen flex-col items-center justify-center gap-8 px-6 pb-16">
+      <h1 className="sr-only">archeture</h1>
+      <Mark />
+      <ul className="m-0 flex w-full max-w-80 list-none flex-col gap-0.5 p-0">
+        {actions.map(([id, label, keys, run]) => (
+          <li key={id}>
+            <button id={id} disabled={busy && id === 'choose-folder'} onClick={() => { run(); }} className="flex h-9 w-full items-center justify-between gap-4 rounded-lg border-0 bg-transparent px-3 text-left text-muted-foreground hover:bg-soft hover:text-ink">
+              {label}<Keys id={keys} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <span id="start-status" role="status" className="h-5 text-muted-foreground">{busy ? 'Choose a folder in the dialog.' : ''}</span>
     </main>
   );
 }

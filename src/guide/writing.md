@@ -36,6 +36,8 @@ The text describes software architecture for engineers. It uses Simplified Techn
 
 ## Facts
 
-- Say only what the code, the graph or the document shows. Cite the code with add_code_ref.
+- Say only what the code, the graph or the document shows.
+- Link a statement of what the code does to that code with add_code_ref, such as "Doc::write refuses a write with an old rev". archeture then warns when the code changes. Do not link an explanation, a reason or a business statement, such as "One file for each block keeps diffs small": it stays true when the code changes, and a link only makes noise.
+- When a warning says the code changed, read the code, then either change the text to match it or keep the text. Then call add_code_ref again on the same cite: that records the check and clears the warning.
 - Give numbers with units. If a fact is not known, say that it is not known.
 - Give the reason for a decision with the decision (design rationale): the options, the trade-off and the choice.

@@ -3,7 +3,7 @@
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::{Path, PathBuf};
@@ -51,13 +51,19 @@ fn default_kind() -> String {
 pub struct Issue {
     /// Stays the same while the issue exists: "<block or section>:<rule>".
     pub key: String,
-    pub level: &'static str, // "error" or "warning"
+    pub level: &'static str, // "error", "warning" or "hint"
     /// Section ID, and the block when the issue is about one block.
     pub section: String,
     pub block: Option<String>,
     /// The field of the block, for a test case.
     pub field: Option<&'static str>,
     pub text: String,
+    /// For a hint: the edited sentences, as lower case words.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quotes: Vec<String>,
+    /// For a hint: the edited sentences, as written.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sentences: Vec<String>,
     pub ignored: bool,
 }
 
@@ -76,8 +82,122 @@ pub struct Block {
     /// How "Regenerate from graph" rebuilds the block: "<tool>:<kind>:<scope>".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generator: Option<String>,
+    /// For each cite, the code it pointed at when the text was last checked: "<hash> <name> <file>"
+    /// from `Graph::print`. A cite without one is checked only for being in the graph.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prints: BTreeMap<String, String>,
+    /// The text when it was last checked against its cites (`text_mark`). A text that
+    /// differs gets a hint, never a warning: the writer may still be working on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<String>,
+    /// 1 when the block sits one step in, under the block before it (dragged right). One level only.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub indent: u8,
     #[serde(skip)]
     pub content: String,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// What a code check reports about one cite of a block.
+#[derive(Debug, PartialEq)]
+pub enum Drift {
+    /// The cited code is not in the graph any more: renamed, moved to another file, or deleted.
+    Gone,
+    /// The cited code is still there, and its code is different from the kept print.
+    Changed(String),
+}
+
+/// The words of a text in lower case, without punctuation.
+fn plain_words(s: &str) -> String {
+    s.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<Vec<_>>().join(" ")
+}
+
+/// The words of a text, hashed: a change of case, spacing or punctuation does not count.
+pub fn text_hash(s: &str) -> String {
+    format!("{:016x}", crate::graph::fnv(&plain_words(s)))
+}
+
+/// The sentences of a Markdown text, as their words. Link targets and list numbers are not words of a sentence.
+fn sentences(md: &str) -> Vec<String> {
+    sentence_parts(md).into_iter().map(|(_, w)| w).collect()
+}
+
+/// The sentences of a Markdown text: each as written, and as its words.
+fn sentence_parts(md: &str) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for line in md.lines() {
+        let mut text = String::new();
+        let mut rest = line.trim_start().trim_start_matches(|c: char| c.is_ascii_digit());
+        while let Some(i) = rest.find("](") {
+            text.push_str(&rest[..i + 1]);
+            rest = rest[i..].find(')').map_or("", |e| &rest[i + e + 1..]);
+        }
+        text.push_str(rest);
+        let mut push = |raw: &str| {
+            let mut raw = raw.trim();
+            while let Some(r) = [": ", "- ", "* ", "> "].iter().find_map(|p| raw.strip_prefix(p)) {
+                raw = r.trim_start();
+            }
+            out.push((raw.to_string(), plain_words(raw)));
+        };
+        let mut from = 0;
+        for (i, c) in text.char_indices() {
+            if matches!(c, '.' | '!' | '?') && text[i + 1..].starts_with(char::is_whitespace) {
+                push(&text[from..=i]);
+                from = i + 1;
+            }
+        }
+        push(&text[from..]);
+    }
+    out.retain(|(_, w)| !w.is_empty());
+    out
+}
+
+fn short_hash(words: &str) -> String {
+    format!("{:08x}", crate::graph::fnv(words) as u32)
+}
+
+/// What a check keeps of a text: its `text_hash`, then a short hash of each sentence.
+pub fn text_mark(s: &str) -> String {
+    std::iter::once(text_hash(s)).chain(sentences(s).iter().map(|w| short_hash(w))).collect::<Vec<_>>().join(" ")
+}
+
+/// The sentences of `s` that the checked text did not have: each as written, and as its words. None
+/// are known for a mark without sentences.
+fn edited(mark: &str, s: &str) -> Vec<(String, String)> {
+    let kept: HashSet<&str> = mark.split(' ').skip(1).collect();
+    if kept.is_empty() {
+        return vec![];
+    }
+    sentence_parts(s).into_iter().filter(|(_, w)| !kept.contains(short_hash(w).as_str())).collect()
+}
+
+/// Name and file of a cite, from its print, else the cite ID.
+pub fn cite_name(b: &Block, cite: &str) -> String {
+    match b.prints.get(cite).map(|p| p.splitn(3, ' ').collect::<Vec<_>>()) {
+        Some(p) if p.len() == 3 => format!("`{}` in `{}`", p[1], p[2]),
+        _ => format!("`{cite}`"),
+    }
+}
+
+impl Block {
+    /// The cites whose code is gone or changed. `print` gives the code's print now.
+    pub fn drift(&self, graph_ids: &HashSet<String>, print: &dyn Fn(&str) -> Option<String>) -> Vec<(String, Drift)> {
+        let hash = |p: &str| p.split(' ').next().unwrap_or("").to_string();
+        self.cites
+            .iter()
+            .filter_map(|c| {
+                if !graph_ids.contains(c) {
+                    return Some((c.clone(), Drift::Gone));
+                }
+                let (kept, now) = (self.prints.get(c)?, print(c)?);
+                (hash(kept) != hash(&now)).then(|| (c.clone(), Drift::Changed(hash(&now))))
+            })
+            .collect()
+    }
 }
 
 pub struct Doc {
@@ -318,6 +438,61 @@ impl Doc {
     }
 
     /// Ignores an issue, or shows it again.
+    /// Keeps the code's print for every cite that has none yet, so that a later change of that code
+    /// shows. Blocks written before prints existed get one the first time a graph checks them. The
+    /// rev stays: the text did not change. Returns how many blocks it changed.
+    pub fn seed_prints(&self, print: &dyn Fn(&str) -> Option<String>) -> Result<usize> {
+        let mut n = 0;
+        for s in &self.file.sections {
+            for mut b in self.blocks(s)? {
+                let new: Vec<(String, String)> = b.cites.iter().filter(|c| !b.prints.contains_key(*c)).filter_map(|c| Some((c.clone(), print(c)?))).collect();
+                // Also adds the sentences to a mark that has none, when the text is still the checked one.
+                let text = (!b.cites.is_empty() && b.checked.as_deref().is_none_or(|m| m == text_hash(&b.content))).then(|| text_mark(&b.content));
+                if !new.is_empty() || text.is_some() {
+                    b.prints.extend(new);
+                    b.checked = text.or(b.checked.take());
+                    self.save_block(&b)?;
+                    n += 1;
+                }
+            }
+        }
+        Ok(n)
+    }
+
+    /// After a person checked that the text still matches the code: keeps the code's print now.
+    /// Without a print, detaches the cite: the text is not about that code, and is not checked again.
+    pub fn keep_cite(&self, id: &str, cite: &str, print: Option<String>) -> Result<Block> {
+        let b = self.block(id)?;
+        if !b.cites.iter().any(|c| c == cite) {
+            bail!("The block does not cite {cite}. It cites: {}.", b.cites.join(", "));
+        }
+        self.write(id, None, &b.origin, |b| {
+            match print {
+                Some(p) => {
+                    b.prints.insert(cite.into(), p);
+                    b.checked = Some(text_mark(&b.content));
+                }
+                None => b.cites.retain(|c| c != cite),
+            }
+            Ok(())
+        })
+    }
+
+    /// After a person checked an edited text against all its cites: keeps the text and the code as
+    /// they are now. `print` gives the code's print; a cite that has none keeps its old print.
+    pub fn keep_text(&self, id: &str, print: &dyn Fn(&str) -> Option<String>) -> Result<Block> {
+        let b = self.block(id)?;
+        self.write(id, None, &b.origin, |b| {
+            for c in b.cites.clone() {
+                if let Some(p) = print(&c) {
+                    b.prints.insert(c, p);
+                }
+            }
+            b.checked = Some(text_mark(&b.content));
+            Ok(())
+        })
+    }
+
     pub fn ignore(&mut self, key: &str, ignored: bool) -> Result<()> {
         self.file.ignored.retain(|k| k != key);
         if ignored {
@@ -396,6 +571,9 @@ impl Doc {
             origin: origin.into(),
             rev: 1,
             generator: None,
+            prints: Default::default(),
+            checked: None,
+            indent: 0,
             content,
         };
         self.save_block(&b)?;
@@ -429,6 +607,11 @@ impl Doc {
             );
         }
         f(&mut b)?;
+        let cites = b.cites.clone();
+        b.prints.retain(|c, _| cites.contains(c));
+        if cites.is_empty() {
+            b.checked = None;
+        }
         b.rev += 1;
         b.origin = origin.into();
         self.save_block(&b)?;
@@ -490,7 +673,9 @@ impl Doc {
     }
 
     /// Moves a block into `section`, before `before`, or to the end of the section.
-    pub fn move_block(&mut self, id: &str, section: &str, before: Option<&str>) -> Result<()> {
+    /// Moves a block before `before` (or to the end of the section). `indent`, when given, sets how far in it
+    /// sits: 0 or 1. The first block of a section has nothing to sit under, so it is never in.
+    pub fn move_block(&mut self, id: &str, section: &str, before: Option<&str>, indent: Option<u8>) -> Result<()> {
         let (si, bi) = self.locate(id)?;
         let sid = self.section(section)?.id.clone();
         self.file.sections[si].blocks.remove(bi);
@@ -501,8 +686,10 @@ impl Doc {
         s.blocks.insert(at, id.into());
         self.save()?;
         let mut b = self.block(id)?;
-        if b.section != sid {
+        let want = if at == 0 { 0 } else { indent.unwrap_or(b.indent).min(1) };
+        if b.section != sid || b.indent != want {
             b.section = sid;
+            b.indent = want;
             b.rev += 1;
             self.save_block(&b)?;
         }
@@ -515,7 +702,7 @@ impl Doc {
         let sid = self.file.sections[si].id.clone();
         let b = self.new_block(&sid, render_as, String::new(), "user")?;
         let next = self.file.sections[si].blocks.get(bi + 1).cloned();
-        self.move_block(&b.id, &sid, next.as_deref())?;
+        self.move_block(&b.id, &sid, next.as_deref(), None)?;
         Ok(b)
     }
 
@@ -526,6 +713,7 @@ impl Doc {
             b.content = src.content.clone();
             b.lang = src.lang.clone();
             b.cites = src.cites.clone();
+            b.prints = src.prints.clone();
             Ok(())
         })
     }
@@ -637,9 +825,18 @@ impl Doc {
 
     /// Finds stale cites, empty required sections, broken diagrams, and what the kind's own rules say.
     pub fn validate(&self, graph_ids: &HashSet<String>) -> Result<Vec<Issue>> {
+        self.validate_with(graph_ids, &|_| None)
+    }
+
+    /// As validate, and with `print` (`Graph::print`) it also finds cited code that changed.
+    pub fn validate_with(&self, graph_ids: &HashSet<String>, print: &dyn Fn(&str) -> Option<String>) -> Result<Vec<Issue>> {
         let mut out = vec![];
         let mut add = |level, s: &Section, b: Option<&Block>, rule: &str, field, text: String| {
             let key = format!("{}:{rule}", b.map_or(&s.id, |b| &b.id));
+            let edits = match b {
+                Some(b) if level == "hint" => edited(b.checked.as_deref().unwrap_or(""), &b.content),
+                _ => vec![],
+            };
             out.push(Issue {
                 ignored: self.file.ignored.contains(&key),
                 key,
@@ -648,6 +845,8 @@ impl Doc {
                 block: b.map(|b| b.id.clone()),
                 field,
                 text,
+                quotes: edits.iter().map(|(_, w)| w.clone()).collect(),
+                sentences: edits.into_iter().map(|(r, _)| r).collect(),
             });
         };
         let sad = self.file.kind == "sad";
@@ -661,8 +860,54 @@ impl Doc {
                 add("warning", s, None, "empty", None, "The required section is empty.".into());
             }
             for b in &blocks {
-                for c in b.cites.iter().filter(|c| !graph_ids.contains(*c)) {
-                    add("warning", s, Some(b), &format!("cite-{c}"), None, format!("The cite {c} is not in the graph."));
+                let drift = b.drift(graph_ids, print);
+                // The text changed since its last check, and its code did not: a hint, for after the writer is done.
+                // The key holds the checked hash, so a dismissed hint stays away until the next check.
+                if let Some(h) = b.checked.as_deref().filter(|h| drift.is_empty() && h.split(' ').next() != Some(text_hash(&b.content).as_str())) {
+                    let names: Vec<(String, String)> = b.cites.iter().map(|c| (c.clone(), cite_name(b, c))).collect();
+                    let word = |n: &str| {
+                        let n = n.trim_matches('`').split('`').next().unwrap_or("").trim_end_matches("()").rsplit(['.', ':']).next().unwrap_or("").to_string();
+                        n.len() > 2 && b.content.split(|ch: char| !(ch.is_alphanumeric() || ch == '_')).any(|w| w == n)
+                    };
+                    let lost: Vec<&str> = names.iter().filter(|(c, _)| b.prints.contains_key(c) && !word(&cite_name(b, c))).map(|(_, n)| n.as_str()).collect();
+                    // Short enough for one line: the first names, then how many more.
+                    let few = |v: &[&str]| match v.len() {
+                        0..=2 => v.join(" and "),
+                        n => format!("{}, {} and {} more", v[0], v[1], n - 2),
+                    };
+                    let all: Vec<&str> = names.iter().map(|(_, n)| n.as_str()).collect();
+                    let text = if !lost.is_empty() && lost.len() == names.len() {
+                        format!("This text no longer names {}, which it links to. Detach the link if it is not about that code.", few(&lost))
+                    } else {
+                        format!("Edited since it was checked against {}. Does it still say what the code does?", few(&all))
+                    };
+                    add("hint", s, Some(b), &format!("text-{}", &h[..8.min(h.len())]), None, text);
+                }
+                // A block made from the graph: one warning for the whole block, and regenerating it is the fix.
+                if b.generator.is_some() && !drift.is_empty() {
+                    let names: Vec<String> = drift.iter().map(|(c, d)| {
+                        let n = cite_name(b, c);
+                        let n = n.split(" in ").next().unwrap_or(&n).to_string();
+                        if *d == Drift::Gone { format!("{n} (gone)") } else { n }
+                    }).collect();
+                    let key: String = drift.iter().map(|(c, d)| match d { Drift::Changed(h) => format!("{c}{h}"), Drift::Gone => c.clone() }).collect();
+                    let what = if matches!(b.render_as.as_str(), "diagram" | "sequence") { "diagram" } else { "table" };
+                    add("warning", s, Some(b), &format!("code@{:08x}", crate::graph::fnv(&key) as u32), None, format!(
+                        "The code in this {what} changed: {}. Regenerate it from the graph.", names.join(", ")
+                    ));
+                    continue;
+                }
+                for (c, d) in drift {
+                    let name = cite_name(b, &c);
+                    match d {
+                        Drift::Gone => add("warning", s, Some(b), &format!("cite-{c}"), None, format!(
+                            "The code changed: {name} is not there any more. Update the text, link it to the code that took its place, or detach it if the text is not about that code."
+                        )),
+                        // The key holds the new hash: an ignored change shows again when the code changes again.
+                        Drift::Changed(h) => add("warning", s, Some(b), &format!("cite-{c}@{}", &h[..8.min(h.len())]), None, format!(
+                            "The code changed: {name} is different from when this text was checked. Check that the text still says what the code does."
+                        )),
+                    }
                 }
                 if !matches!(b.render_as.as_str(), "diagram" | "sequence") || b.content.trim().is_empty() {
                     continue;
@@ -1159,4 +1404,193 @@ mod tests {
         assert_eq!(keys(&t), ["location", "case-COND-002", "procedure-TC-009"]);
         assert!(t.export_md().is_ok());
     }
+
+    /// A block of 1.1 with text and cites, and prints that `now` gives.
+    fn cited(name: &str, cites: &[&str]) -> (Doc, String) {
+        let doc = tmp_doc(name);
+        let id = doc.section("1.1").unwrap().blocks[0].clone();
+        doc.write(&id, None, "agent", |b| {
+            b.content = "`Doc::write` refuses a write with an old rev.".into();
+            b.cites = cites.iter().map(|c| c.to_string()).collect();
+            Ok(())
+        })
+        .unwrap();
+        (doc, id)
+    }
+    fn ids(v: &[&str]) -> HashSet<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+    fn warnings(doc: &Doc, graph: &HashSet<String>, now: &dyn Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+        doc.validate_with(graph, now).unwrap().into_iter().filter(|i| !i.ignored && i.key.contains(":cite-")).map(|i| (i.key.split(':').nth(1).unwrap().into(), i.text)).collect()
+    }
+
+    #[test]
+    fn symlink_happy_path_check_change_still_true() {
+        let (doc, id) = cited("sym-happy", &["write"]);
+        let graph = ids(&["write"]);
+        let v1 = |_: &str| Some("aaaaaaaaaaaaaaaa write() src/doc.rs".to_string());
+        // The first check keeps the print and changes no text or rev.
+        let rev = doc.block(&id).unwrap().rev;
+        assert_eq!(doc.seed_prints(&v1).unwrap(), 1);
+        assert_eq!(doc.seed_prints(&v1).unwrap(), 0, "only once");
+        let b = doc.block(&id).unwrap();
+        assert_eq!((b.rev, b.prints["write"].as_str()), (rev, "aaaaaaaaaaaaaaaa write() src/doc.rs"));
+        assert!(warnings(&doc, &graph, &v1).is_empty());
+        // Same name, other code: a warning that names the code.
+        let v2 = |_: &str| Some("bbbbbbbbbbbbbbbb write() src/doc.rs".to_string());
+        let w = warnings(&doc, &graph, &v2);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].0, "cite-write@bbbbbbbb");
+        assert_eq!(w[0].1, "The code changed: `write()` in `src/doc.rs` is different from when this text was checked. Check that the text still says what the code does.");
+        // Seeding does not take the new code as checked.
+        assert_eq!(doc.seed_prints(&v2).unwrap(), 0);
+        assert_eq!(warnings(&doc, &graph, &v2).len(), 1);
+        // Still true: the warning goes, and the text is unchanged.
+        doc.keep_cite(&id, "write", v2("write")).unwrap();
+        assert!(warnings(&doc, &graph, &v2).is_empty());
+        assert_eq!(doc.block(&id).unwrap().content, b.content);
+    }
+
+    #[test]
+    fn symlink_detach_stops_checks_for_good() {
+        let (doc, id) = cited("sym-detach", &["write", "keep"]);
+        let graph = ids(&["write", "keep"]);
+        doc.seed_prints(&|c| Some(format!("1111111111111111 {c}() src/a.rs"))).unwrap();
+        let changed = |c: &str| Some(format!("2222222222222222 {c}() src/a.rs"));
+        assert_eq!(warnings(&doc, &graph, &changed).len(), 2);
+        doc.keep_cite(&id, "write", None).unwrap();
+        let b = doc.block(&id).unwrap();
+        assert_eq!(b.cites, ["keep"]);
+        assert!(!b.prints.contains_key("write"), "the print goes with the cite");
+        assert_eq!(warnings(&doc, &graph, &changed).iter().map(|w| w.0.as_str()).collect::<Vec<_>>(), ["cite-keep@22222222"]);
+        // Even when the code is gone later, the detached text says nothing.
+        assert_eq!(warnings(&doc, &ids(&["keep"]), &changed).len(), 1);
+        assert!(doc.keep_cite(&id, "write", None).unwrap_err().to_string().contains("does not cite write"));
+    }
+
+    #[test]
+    fn symlink_sad_paths() {
+        let (mut doc, id) = cited("sym-sad", &["start_run"]);
+        doc.seed_prints(&|_| Some("1111111111111111 start_run() src/app.rs".into())).unwrap();
+        // Renamed or deleted: gone, with a name a person knows.
+        let w = warnings(&doc, &ids(&[]), &|_| None);
+        assert_eq!(w, [("cite-start_run".to_string(), "The code changed: `start_run()` in `src/app.rs` is not there any more. Update the text, link it to the code that took its place, or detach it if the text is not about that code.".to_string())]);
+        // Ignoring one change does not hide the next one.
+        let v2 = |_: &str| Some("2222222222222222 start_run() src/app.rs".to_string());
+        let v3 = |_: &str| Some("3333333333333333 start_run() src/app.rs".to_string());
+        let g = ids(&["start_run"]);
+        doc.ignore(&format!("{id}:cite-start_run@22222222"), true).unwrap();
+        assert!(warnings(&doc, &g, &v2).is_empty());
+        assert_eq!(warnings(&doc, &g, &v3).len(), 1);
+        // The code can no longer be read (no print now): only the graph check, no false alarm.
+        assert!(warnings(&doc, &g, &|_| None).is_empty());
+        // A block written before prints existed: no print, so no change can show until it has one.
+        let (old, oid) = cited("sym-old", &["x"]);
+        assert!(warnings(&old, &ids(&["x"]), &v2).is_empty());
+        assert!(old.block(&oid).unwrap().prints.is_empty());
+        // A print without name and file still gives a warning, with the cite ID.
+        old.keep_cite(&oid, "x", Some("ffff".into())).unwrap();
+        assert!(warnings(&old, &ids(&["x"]), &v2)[0].1.starts_with("The code changed: `x` is different"));
+    }
+
+    #[test]
+    fn symlink_prints_follow_the_cites_and_round_trip() {
+        let (doc, id) = cited("sym-store", &["a", "b"]);
+        doc.seed_prints(&|c| Some(format!("1234567890abcdef {c}() src/x y.rs"))).unwrap();
+        // Text without cites, such as a business statement, is never checked.
+        let plain = doc.section("1.2").unwrap().blocks[0].clone();
+        doc.write(&plain, None, "user", |b| { b.content = "The client wants invoices paid in 2 days.".into(); Ok(()) }).unwrap();
+        assert_eq!(doc.seed_prints(&|_| Some("x".into())).unwrap(), 0);
+        // Front matter keeps the prints, and a file name with a space.
+        let raw = fs::read_to_string(doc.block_path(&id)).unwrap();
+        assert!(raw.contains("[prints]"), "{raw}");
+        let b = doc.block(&id).unwrap();
+        assert_eq!(cite_name(&b, "a"), "`a()` in `src/x y.rs`");
+        // A writer that drops a cite drops its print.
+        doc.write(&id, None, "agent", |b| { b.cites.retain(|c| c == "b"); Ok(()) }).unwrap();
+        assert_eq!(doc.block(&id).unwrap().prints.keys().collect::<Vec<_>>(), ["b"]);
+        // A block without prints writes no [prints] table.
+        assert!(!fs::read_to_string(doc.block_path(&plain)).unwrap().contains("prints"));
+    }
+
+
+    #[test]
+    fn symlink_hints_after_text_edits() {
+        let (mut doc, id) = cited("sym-hint", &["write"]);
+        let graph = ids(&["write"]);
+        let v1 = |_: &str| Some("aaaaaaaaaaaaaaaa write() src/doc.rs".to_string());
+        doc.seed_prints(&v1).unwrap();
+        let hints = |doc: &Doc| -> Vec<(String, String)> {
+            doc.validate_with(&graph, &v1).unwrap().into_iter().filter(|i| i.level == "hint" && !i.ignored).map(|i| (i.key.split(':').nth(1).unwrap().into(), i.text)).collect()
+        };
+        let put = |doc: &Doc, t: &str| doc.write(&id, None, "user", |b| { b.content = t.into(); Ok(()) }).unwrap();
+        assert!(hints(&doc).is_empty());
+        // Case, spacing and punctuation are not a change.
+        put(&doc, "`Doc::write`  refuses a write, with an old REV");
+        assert!(hints(&doc).is_empty());
+        // A changed claim: a hint, never a warning.
+        put(&doc, "`Doc::write` accepts every write.");
+        let h = hints(&doc);
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].1, "Edited since it was checked against `write()` in `src/doc.rs`. Does it still say what the code does?");
+        assert!(doc.validate_with(&graph, &v1).unwrap().iter().filter(|i| i.block.as_deref() == Some(&id)).all(|i| i.level == "hint"));
+        // Dismissed: it stays away while the writer goes on editing.
+        doc.ignore(&format!("{id}:{}", h[0].0), true).unwrap();
+        put(&doc, "`Doc::write` accepts every write, always.");
+        assert!(hints(&doc).is_empty());
+        // Still true records the text; the next edit hints again.
+        doc.keep_text(&id, &v1).unwrap();
+        put(&doc, "Writes are accepted.");
+        assert_eq!(hints(&doc)[0].1, "This text no longer names `write()` in `src/doc.rs`, which it links to. Detach the link if it is not about that code.");
+        // The code changed too: the warning says it, and no hint repeats it.
+        let v2 = |_: &str| Some("bbbbbbbbbbbbbbbb write() src/doc.rs".to_string());
+        let all = doc.validate_with(&graph, &v2).unwrap();
+        assert_eq!(all.iter().filter(|i| !i.ignored && i.block.as_deref() == Some(&id)).map(|i| i.level).collect::<Vec<_>>(), ["warning"]);
+        // Detach the last link: no more checks, no hint.
+        doc.keep_cite(&id, "write", None).unwrap();
+        assert!(doc.block(&id).unwrap().checked.is_none());
+        put(&doc, "Anything at all.");
+        assert!(hints(&doc).is_empty());
+    }
+
+
+    #[test]
+    fn symlink_generated_blocks_get_one_warning() {
+        let (doc, id) = cited("sym-gen", &["doc", "block", "dfd"]);
+        doc.write(&id, None, "generated:generate_diagram", |b| { b.render_as = "diagram".into(); b.generator = Some("generate_diagram:class:".into()); Ok(()) }).unwrap();
+        doc.seed_prints(&|c| Some(format!("1111111111111111 {c} src/x.rs"))).unwrap();
+        let now = |c: &str| Some(format!("{} {c} src/x.rs", if c == "dfd" { "1111111111111111" } else { "2222222222222222" }));
+        let w: Vec<_> = doc.validate_with(&ids(&["doc", "block", "dfd"]), &now).unwrap().into_iter().filter(|i| i.block.as_deref() == Some(&id)).collect();
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].text, "The code in this diagram changed: `doc`, `block`. Regenerate it from the graph.");
+        assert!(w[0].key.contains(":code@"));
+    }
+
+
+    #[test]
+    fn hints_name_the_edited_sentences() {
+        let old = "**Decision:** Store it. `Doc::write` refuses an old rev, see [doc](code:src/doc.rs:3:1).\n\n1. One thing. Two things.\n";
+        let mark = text_mark(old);
+        assert!(edited(&mark, old).is_empty());
+        assert!(edited(&mark, &old.replace("Store it.", "store  IT!")).is_empty());
+        let words = |m: &str, s: &str| edited(m, s).into_iter().map(|(_, w)| w).collect::<Vec<_>>();
+        assert_eq!(edited(&mark, &old.replace("refuses an old", "accepts any")), [("`Doc::write` accepts any rev, see [doc].".to_string(), "doc write accepts any rev see doc".to_string())]);
+        assert_eq!(words(&mark, &old.replace("Two things.", "Two things. Three things.")), ["three things"]);
+        // A definition list entry: the sentence as written, without the colon.
+        let dl = "Graph\n: Graph is the graph. It reloads when `graph.json` changes.\n";
+        assert_eq!(edited(&text_mark(dl), &dl.replace("graph.json", "graphy.json"))[0].0, "It reloads when `graphy.json` changes.");
+        assert!(edited(&mark, &old.replace(" Two things.", "")).is_empty(), "a removed sentence leaves nothing to mark");
+        // A mark from before sentences were kept, and a one-sentence text.
+        assert!(edited(&text_hash(old), "Other.").is_empty());
+        assert_eq!(words(&text_mark("One"), "Two"), ["two"]);
+        // Seeding adds the sentences only while the text is the checked one.
+        let (doc, id) = cited("sym-mark", &["w"]);
+        let set = |m: String| { let mut b = doc.block(&id).unwrap(); b.checked = Some(m); doc.save_block(&b).unwrap() };
+        set(text_hash(&doc.block(&id).unwrap().content));
+        assert_eq!(doc.seed_prints(&|_| None).unwrap(), 1);
+        assert!(doc.block(&id).unwrap().checked.unwrap().contains(' '));
+        set(text_hash("Something else."));
+        assert_eq!(doc.seed_prints(&|_| None).unwrap(), 0);
+    }
+
 }

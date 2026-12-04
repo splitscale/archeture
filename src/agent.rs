@@ -26,7 +26,9 @@ Use standard terms as the standards define them (define_term). \
 Diagrams: one message each, at most 15 elements and 20 lines, no crossing lines, parents above children, no styling. Split a larger diagram. \
 Read get_guide (writing, diagrams) before your first write in a chat. A write tool returns style notes: fix them. They apply only to text that you write, not to the user's own text. \
 When only the user can decide something, ask with ask_user, then end your turn: the answers are the next message. \
-Answer comments with reply_comment. Keep chat replies short.";
+When the user asks you to check an edit, check the edited sentences against the code first, also code that the block does not link to. \
+Answer comments with reply_comment. Keep chat replies short. \
+Write chat replies and ask_user questions in plain words: short sentences, common words, active voice, one idea in each sentence. Option labels name the action, with no IDs.";
 
 pub fn system_prompt(kind: &crate::kinds::Kind) -> String {
     format!("{} {RULES}", kind.prompt.trim())
@@ -40,6 +42,9 @@ pub fn configured(archeture_dir: &Path) -> String {
         .and_then(|t| t.get("agent").and_then(|v| v.as_str()).map(String::from))
         .unwrap_or_else(|| "claude".into())
 }
+
+/// The agent CLIs archeture can run.
+pub const KNOWN: [&str; 2] = ["claude", "codex"];
 
 pub fn display_name(agent: &str) -> &str {
     match agent {
@@ -62,6 +67,8 @@ fn find_exe(name: &str) -> std::path::PathBuf {
             home.join(".claude/local"),
             home.join(".npm-global/bin"),
             home.join(".bun/bin"),
+            // npm -g under nvm installs next to the node that ran it.
+            std::env::var_os("NVM_BIN").map(std::path::PathBuf::from).unwrap_or_default(),
             "/usr/local/bin".into(),
             "/opt/homebrew/bin".into(),
         ])
@@ -86,7 +93,12 @@ impl Opts {
 }
 
 pub fn command(agent: &str, doc: &crate::doc::Doc, prompt: &str, resume: Option<&str>, opts: &Opts) -> Result<Command> {
-    let exe = std::env::current_exe()?;
+    // After a rebuild the running binary's file is replaced, and Linux names the old one "<path> (deleted)".
+    // The new file at the same path is the one to start.
+    let mut exe = std::env::current_exe()?;
+    if let Some(p) = exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")) {
+        exe = p.into();
+    }
     let project = doc.project_root();
     let (exe, dir) = (
         exe.to_string_lossy().into_owned(),
@@ -389,12 +401,8 @@ pub fn account(agent: &str) -> Value {
                 "method": v["authMethod"],
             })
         }
-        "codex" => {
-            let out = Command::new(find_exe("codex")).args(["login", "status"]).stdin(Stdio::null()).output();
-            let Ok(out) = out else { return json!({"logged_in": false, "error": "Codex is not installed."}) };
-            let text = String::from_utf8_lossy(&out.stdout).trim().to_string() + String::from_utf8_lossy(&out.stderr).trim();
-            json!({"logged_in": out.status.success(), "method": text.lines().next().unwrap_or("")})
-        }
+        // No status check for Codex: it is always listed as ready. A run that needs a login says so in the chat.
+        "codex" => json!({"logged_in": true, "method": "Ready"}),
         _ => json!({"logged_in": false}),
     }
 }
