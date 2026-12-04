@@ -4,6 +4,37 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-05
+
+### Added
+
+- Business Requirements Document (BRD), the BRS of ISO/IEC/IEEE 29148 under its common name. Its outline follows 29148 §9.3, with the stakeholder needs and transition requirements of the BABOK Guide. Write with agent drafts it from the project charter, and validate checks the scope, the goals and each business requirement.
+- Stakeholder Requirements Document (StRD), the StRS of ISO/IEC/IEEE 29148 §9.4: stakeholders, user requirements, operational scenarios and life-cycle concepts. The stakeholder list is yours: the agent does not ask how many there are, and validate does not count them.
+- Software Requirements Specification (ISO/IEC/IEEE 29148 §9.6), Software Design Document (IEEE 1016, all twelve design viewpoints) and Interface Specification can now be created. The SRS checks that each requirement says shall and has a priority and a verification method; the Interface Specification checks that each interface in its inventory has a section.
+- Linked code as chips: each code link of a block shows its name and file:line under the line of text that names it, or under the block. A hover shows the code at that line with syntax colors, and a click opens it. A file or folder written as inline code gets a chip too. Settings, Documents, turns the chips off.
+- Document guide (Help, Document guide): each kind of document in plain words, in the order of the life cycle: what it is, when it is the right choice and when to skip it, who writes and reads it, the steps, and when it is done.
+- Explain on each error, warning and hint: the agent says what is wrong, why archeture shows it and how to fix it, and changes nothing. A problem's icon in the Problems card opens it with Fix with agent, Explain and Go to problem.
+- Meeting notes have a type: note, question, risk, out of scope or budget, picked with Ctrl+Left and Ctrl+Right. Ctrl+Up and Ctrl+Down edit the pending notes in place. After a commit, the page goes to Meeting notes and the block lights up.
+- While the agent writes a block, the block shows that it is about to change; a block it adds shows as a skeleton.
+- The document title is edited in place, at the top of the page.
+
+### Changed
+
+- Document kinds and documents are listed in the order of the software life cycle: charter, BRD, StRD, SRS, SAD, Software Design Document, Interface Specification, Test Specification.
+- The New document dialog is a list of the kinds with what each is and when it fits. The new document takes the kind's name; rename it from its title.
+- Errors, warnings and hints are in one Problems card, opened from one counts button in the footer.
+- The meeting notes bar opens from Take notes, under the document, as wide as the text.
+- The agent writes chat replies in Simplified Technical English: the answer first, then short parts with headings only when needed. It links the code that a statement is about; the text describes the code and needs no line for each link.
+- Table handles are BlockNote's own, centered on the table's border; their menu opens on the left. Rows and columns are inserted and removed with BlockNote's table commands, and the header row has the secondary fill.
+- Dialogs, cards and menus use shadcn components and the app's panel style.
+
+### Fixed
+
+- The agents card lists every agent at start, and looks again when the window comes back.
+- The agent badge shows the agent's own error, and names the agent and the limit that is nearly used.
+- The side bar's foot stays at the bottom of the window, and the Explorer's title row stays at the top while its list scrolls.
+- The Explorer highlights one row at a time.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
@@ -83,7 +114,8 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 - First release.
 
-[Unreleased]: https://github.com/splitscale/archeture/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/splitscale/archeture/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/splitscale/archeture/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/splitscale/archeture/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/splitscale/archeture/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/splitscale/archeture/compare/v0.1.0...v0.2.0

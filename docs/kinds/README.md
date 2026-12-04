@@ -24,25 +24,26 @@ Some parts do not change from kind to kind: the block store, the editor, comment
 
 | Kind | File | Status | Conforms to |
 | --- | --- | --- | --- |
-| Software Architecture Document (SAD) | [sad.md](sad.md) | Shipped | ISO/IEC/IEEE 42010:2022, IEEE 1016-2009 viewpoints, STRIDE |
-| Test Specification | [test-spec.md](test-spec.md) | Available | ISO/IEC/IEEE 29119-3:2021 |
 | Project Charter | [charter.md](charter.md) | Available | Informative: PMBOK Guide project charter, PRINCE2 project brief |
-| Interface Specification | [interface-spec.md](interface-spec.md) | Later | ISO/IEC/IEEE 29148:2018 interface requirements, IEEE 1016-2009 interface viewpoint |
-| Software Design Description (SDD) | [sdd.md](sdd.md) | Later | IEEE 1016-2009 |
-| Software Requirements Specification (SRS) | [srs.md](srs.md) | Later | ISO/IEC/IEEE 29148:2018 §8.5, §9.6 (replaced IEEE 830-1998) |
-| Business Requirements Specification (BRS), often called a BRD | [brs.md](brs.md) | Later | ISO/IEC/IEEE 29148:2018 §8.2, §9.3 |
+| Business Requirements Document (BRD), the BRS of 29148 | [brd.md](brd.md) | Available | ISO/IEC/IEEE 29148:2018 §8.2, §9.3, IIBA BABOK Guide v3 requirement types |
+| Stakeholder Requirements Document (StRD), the StRS of 29148 | [strd.md](strd.md) | Available | ISO/IEC/IEEE 29148:2018 §8.3, §9.4, IIBA BABOK Guide v3 stakeholder requirements |
+| Software Requirements Specification (SRS) | [srs.md](srs.md) | Available | ISO/IEC/IEEE 29148:2018 §8.5, §9.6 (replaced IEEE 830-1998) |
+| Software Architecture Document (SAD) | [sad.md](sad.md) | Shipped | ISO/IEC/IEEE 42010:2022, IEEE 1016-2009 viewpoints, STRIDE |
+| Software Design Document (SDD), the Software Design Description of IEEE 1016 | [sdd.md](sdd.md) | Available | IEEE 1016-2009 |
+| Interface Specification | [interface-spec.md](interface-spec.md) | Available | ISO/IEC/IEEE 29148:2018 interface requirements, IEEE 1016-2009 interface viewpoint |
+| Test Specification | [test-spec.md](test-spec.md) | Available | ISO/IEC/IEEE 29119-3:2021 |
 
-The order follows how much the code graph can supply. The graph gives strong facts for tests and interfaces. It gives weak facts for requirements, because code shows what the system does and not what it is meant to do.
+The order is the order of the software life cycle, the same order the app lists document kinds and documents in: the project is agreed, the business and its people say what they need, the software is specified, designed and tested. The code graph gives strong facts for the later kinds (architecture, design, interfaces, tests) and weak facts for requirements, because code shows what the system does and not what it is meant to do.
 
 The Test Plan is not a separate kind. A test plan holds mostly people, schedule and risk, and the graph gives little for these. The test approach and the completion criteria go in §3 of the Test Specification.
 
 ## Sources for requirements documents
 
-The SRS and the BRS use ISO/IEC/IEEE 29148:2018. It defines four requirements documents: BRS, StRS, SyRS and SRS. archeture makes the BRS and the SRS. The StRS user requirements go into these two, and the SyRS covers hardware and people, which archeture does not document.
+The SRS and the BRD use ISO/IEC/IEEE 29148:2018. It defines four requirements documents: BRS, StRS, SyRS and SRS. archeture makes the BRS and the StRS, as the BRD and the StRD, and the SRS. The SyRS covers hardware and people, which archeture does not document.
 
-29148 replaced IEEE 830-1998 (SRS) and IEEE 1362-1998 (Concept of Operations). "BRD" is the common industry name, used for example by the IIBA BABOK Guide. BABOK is not an IEEE or ISO standard, so the kind follows 29148 and uses the name BRS.
+29148 replaced IEEE 830-1998 (SRS) and IEEE 1362-1998 (Concept of Operations). "BRD" is the common industry name, used for example by the IIBA BABOK Guide, so the kind uses it. Its outline follows 29148 §9.3. BABOK is not an IEEE or ISO standard; from it the BRD takes the requirement types that 29148 does not name: stakeholder needs and transition requirements.
 
-The traceability chain across kinds is: BRS requirement, SRS requirement, Test Specification case, code.
+The traceability chain across kinds is: charter goal, BRD requirement, StRD user requirement, SRS requirement, Test Specification case, code.
 
 ## Sources for test documentation
 

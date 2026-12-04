@@ -3,6 +3,14 @@
 export type RenderType =
   | 'prose' | 'table' | 'diagram' | 'sequence' | 'code' | 'adr' | 'rows' | 'cards' | 'matrix' | 'deflist' | 'keyvalue';
 
+/** Where a code link of a block points (code_refs). `line` is null when the code left the graph: then
+    `gone` is set, and `file` is the last file it was seen in. */
+export interface CodeRef {
+  id: string; label: string; file: string; line: number | null; gone?: boolean;
+  /** A path written in the text: a file or a folder (with how many files it holds), not a symbol. */
+  kind?: 'file' | 'folder'; count?: number;
+}
+
 export interface Block {
   id: string;
   section: string;
@@ -62,6 +70,8 @@ export interface Kind {
   summary: string;
   planned: boolean;
   sections: { num: string; title: string; blocks: RenderType[]; source: 'graph' | 'agent' | 'you' }[];
+  /** How to write it, in plain words. Missing from a server older than the guides. */
+  guide?: { gist?: string; best?: string; skip?: string; phase: string; what: string; when: string; who: string; steps: string[]; done: string };
 }
 
 export interface RecentDoc {
@@ -136,7 +146,10 @@ export interface Context {
 
 /** One event of an agent run, as the backend streams it. */
 export interface ChatEvent {
-  kind: 'meta' | 'user' | 'session' | 'delta' | 'text' | 'tool' | 'tool_result' | 'done' | 'context' | 'compact' | 'compacted' | 'cleared';
+  kind: 'meta' | 'user' | 'session' | 'delta' | 'text' | 'tool' | 'tool_result' | 'done' | 'context' | 'compact' | 'compacted' | 'cleared' | 'writing';
+  /** writing: the block that a tool call is about to change, or to add a block after (add). Not kept. */
+  block?: string;
+  add?: boolean;
   /** context: tokens in the agent's context, and the model's context window. compacted: before and after. */
   used?: number;
   /** session: the model of the run. */

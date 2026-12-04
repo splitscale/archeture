@@ -11,6 +11,21 @@ const MAX_FILES: usize = 50_000;
 const MAX_READ_BYTES: u64 = 512 << 10;
 const MAX_READ_LINES: usize = 2000;
 
+/// What a path written in a document is in `files` (from `list`): a file, a folder with how many files it
+/// holds, or nothing. A folder may be written with or without its last slash.
+pub fn path_kind(files: &[String], path: &str) -> Option<(&'static str, usize)> {
+    let p = path.trim_start_matches("./").trim_end_matches('/');
+    if p.is_empty() {
+        return None;
+    }
+    if files.iter().any(|f| f == p) {
+        return Some(("file", 1));
+    }
+    let prefix = format!("{p}/");
+    let n = files.iter().filter(|f| f.starts_with(&prefix)).count();
+    (n > 0).then_some(("folder", n))
+}
+
 /// All files in the project. Uses `git ls-files`, so .gitignore applies; walks the folder when git
 /// is missing or the folder is not a repository.
 pub fn list(root: &Path) -> Vec<String> {

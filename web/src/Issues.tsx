@@ -7,7 +7,11 @@ import { S, RICH_TYPES, block, blockName, checkWithAgent, explainWithAgent, fixA
 import { goToBlock } from './ChatLog';
 import { regenerate } from './actions';
 import { citeOf, descId, openIssues, ruleOf } from './squiggles';
-import { Popover } from '@base-ui/react/popover';
+import { CodePeek, refState, useCodeRefs } from '@/components/code/CodeRef';
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { keysOf } from './shortcuts';
 import { Button } from '@/components/ui/button';
 import { IconButton } from './IconButton';
@@ -17,6 +21,16 @@ export const IssueIcon = ({ level, plain }: { level: Issue['level']; plain?: boo
   ? <CircleX size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-danger')} />
   : level === 'hint' ? <Info size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-hint')} />
   : <TriangleAlert size={14} aria-hidden="true" className={'shrink-0 ' + (plain ? '' : 'text-stale')} />);
+
+/** The code a cite problem is about, as a chip with a peek, where the cite ID used to be. Nothing for other
+    problems. */
+function IssueCode({ i, className }: { i: Issue; className?: string }) {
+  const cite = citeOf(i);
+  const refs = useCodeRefs((cite && i.block && block(i.block)) || undefined);
+  const r = cite && refs.find((x) => x.id === cite.cite);
+  if (!r || !i.block) return null;
+  return <div className={className}><CodePeek codeRef={r} state={refState(i.block, r)} block={i.block} /></div>;
+}
 
 const message = (i: Issue) => `${i.field ? `${i.field}: ` : ''}${i.text}`;
 /** The message with its `code` names set as code. */
@@ -173,7 +187,8 @@ export function IssueCard() {
             <span className="mt-[3px]"><IssueIcon level={i.level} /></span>
             <p className="m-0 min-w-0 leading-5">
               <span className="sr-only">{LEVEL[i.level]}: </span><Message i={i} />
-              {i.level !== 'hint' && <span className="ml-2 font-mono text-xs whitespace-nowrap text-muted-foreground">validate({ruleOf(i)})</span>}
+              {i.level !== 'hint' && !citeOf(i) && <span className="ml-2 font-mono text-xs whitespace-nowrap text-muted-foreground">validate({ruleOf(i)})</span>}
+              <IssueCode i={i} className="mt-1.5" />
             </p>
           </div>
           {ruleOf(i).startsWith('code@') && i.block ? (
@@ -252,30 +267,25 @@ export function BlockIssues({ id }: { id: string }) {
 // ---------- footer counts and Problems panel ----------
 
 const LEVELS = ['error', 'warning', 'hint'] as const;
-const TITLE = { error: 'Errors', warning: 'Warnings', hint: 'Hints' } as const;
 /** The issues of a level that the page shows. */
 const ofLevel = (level: Issue['level']) => (level === 'hint' ? hints() : open().filter((i) => i.level === level));
+/** Every issue the page shows, the worst first. */
+const shown = () => [...open(), ...hints()].sort(levelOrder);
 
-/** Opens the card of a level, or closes it. From the keyboard: the first level with an issue. */
-export function toggleProblems(level?: Issue['level']) {
-  if (level) S.problems = S.problems === level ? null : level;
-  else S.problems = S.problems ? null : LEVELS.find((l) => ofLevel(l).length) ?? 'error';
+/** Opens the Problems card, or closes it. */
+export function toggleProblems() {
+  S.problems = !S.problems;
   update();
 }
 
+/** The counts of each level, as one button: the icons say which level is which. */
 export function IssueCounts() {
+  const label = LEVELS.map((l) => `${ofLevel(l).length} ${LEVEL[l].toLowerCase()}${ofLevel(l).length === 1 ? '' : 's'}`).join(', ');
   return (
-    <div role="group" aria-label={`Problems (${keysOf('problems').join('+')})`} className="mr-auto flex h-full items-center gap-0.5">
-      {LEVELS.map((l) => {
-        const n = ofLevel(l).length, label = `${n} ${n === 1 ? LEVEL[l].toLowerCase() : TITLE[l].toLowerCase()}`;
-        return (
-          <button key={l} id={`count-${l}`} aria-label={label} title={label} aria-expanded={S.problems === l} aria-controls="problems" onClick={() => toggleProblems(l)}
-            className={'flex h-full items-center gap-1 rounded-lg border-0 px-2 text-xs text-muted-foreground tabular-nums ' + (S.problems === l ? 'bg-page shadow-soft hover:bg-page' : 'bg-transparent')}>
-            <IssueIcon level={l} plain />{n}
-          </button>
-        );
-      })}
-    </div>
+    <Button id="problem-counts" variant={S.problems ? 'secondary' : 'ghost'} size="xs" aria-label={`Problems: ${label}`} title={`${label} (${keysOf('problems').join('+')})`} aria-expanded={S.problems} aria-controls="problems" onClick={toggleProblems}
+      className="mr-auto gap-2.5 tabular-nums">
+      {LEVELS.map((l) => <span key={l} className="flex items-center gap-1"><IssueIcon level={l} plain />{ofLevel(l).length}</span>)}
+    </Button>
   );
 }
 
@@ -288,72 +298,71 @@ function arrows(e: React.KeyboardEvent<HTMLElement>) {
   if (next) { e.preventDefault(); next.focus(); }
 }
 
-/** A problem's icon in the list. Hovered or focused, it opens the problem's card, as VS Code does: the
+/** A problem's icon in the list. Clicked, it opens the problem's card, as VS Code does: the
     message, where it comes from, and the actions in a row at its foot. */
 function ProblemHover({ i, onAct }: { i: Issue; onAct: () => void }) {
   return (
-    <Popover.Root>
-      <Popover.Trigger openOnHover delay={250} closeDelay={150} aria-label={`${LEVEL[i.level]} details`}
-        className="mt-1 ml-[21px] grid h-5 w-5 shrink-0 cursor-help place-items-center rounded-md border-0 bg-transparent p-0 hover:bg-line/60 focus-visible:outline-offset-0">
+    <Popover>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`${LEVEL[i.level]} details`} className="mt-0.5 ml-[19px] cursor-default" />}>
         <IssueIcon level={i.level} />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner side="bottom" align="start" sideOffset={4} className="isolate z-50">
-          <Popover.Popup className="issue-card w-[min(400px,calc(100vw-16px))] origin-(--transform-origin) overflow-hidden rounded-xl border border-line bg-popover text-[13px] text-popover-foreground shadow-float outline-none transition-[opacity,transform] duration-150 ease-out data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-ending-style:scale-[0.97] data-ending-style:opacity-0 motion-reduce:transition-none">
-            <div className="flex gap-2 px-3 pt-2.5 pb-2">
-              <span className="mt-[3px]"><IssueIcon level={i.level} /></span>
-              <div className="flex min-w-0 flex-col gap-1">
-                <p className="m-0 leading-5"><Message i={i} /></p>
-                <p className="m-0 text-xs text-muted-foreground">{i.level !== 'hint' && <span className="font-mono">validate({ruleOf(i)}) </span>}{where(i)}</p>
-              </div>
-            </div>
-            <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
-              <Button variant="ghost" size="xs" onClick={() => { onAct(); reveal(i); }}>Go to problem</Button>
-              <Button variant="ghost" size="xs" title="The agent says why this shows, and changes nothing" onClick={() => { onAct(); explainWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Explain</Button>
-            </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="start" className="w-[min(400px,calc(100vw-16px))] gap-0 p-0">
+        <PopoverHeader className="flex-row gap-2 px-3 pt-2.5 pb-2">
+          <span className="mt-0.5"><IssueIcon level={i.level} /></span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <PopoverTitle className="font-normal leading-5"><Message i={i} /></PopoverTitle>
+            <PopoverDescription className="text-xs">{i.level !== 'hint' && !citeOf(i) && <span className="font-mono">validate({ruleOf(i)}) </span>}{where(i)}</PopoverDescription>
+            <IssueCode i={i} className="mt-1" />
+          </div>
+        </PopoverHeader>
+        <Separator />
+        <div className="flex gap-0.5 p-1">
+          {i.level === 'hint'
+            ? <Button variant="ghost" size="xs" title="The agent compares the text with the code, and asks before it changes anything" onClick={() => { onAct(); checkWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Check with agent</Button>
+            : <Button variant="ghost" size="xs" onClick={() => { onAct(); fixWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix with agent</Button>}
+          <Button variant="ghost" size="xs" title="The agent says why this shows, and changes nothing" onClick={() => { onAct(); explainWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Explain</Button>
+          <Button variant="ghost" size="xs" onClick={() => { onAct(); reveal(i); }}>Go to problem</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
-/** The card of one level, over its count in the footer: the issues grouped by section. A click goes to the issue. */
+/** The Problems card, over the counts in the footer: every issue, grouped by section. A click goes to the issue. */
 export function ProblemsPanel() {
   const [shut, setShut] = useState<Set<string>>(new Set());
   const ref = useRef<HTMLElement>(null);
-  const level = S.problems;
   useLayoutEffect(() => {
-    const el = ref.current, at = level && document.getElementById(`count-${level}`)?.getBoundingClientRect();
+    const el = ref.current, at = S.problems && document.getElementById('problem-counts')?.getBoundingClientRect();
     if (el && at) el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, at.left)) + 'px';
   });
-  if (!level || !S.D?.doc) return null;
-  const all = ofLevel(level);
-  const ignored = S.issues.filter((i) => i.ignored && i.level === level);
+  if (!S.problems || !S.D?.doc) return null;
+  const all = shown();
+  const ignored = S.issues.filter((i) => i.ignored).sort(levelOrder);
   const groups = S.D.sections.map((s) => ({ s, list: all.filter((i) => i.section === s.id) })).filter((g) => g.list.length);
-  const close = () => { S.problems = null; update(); document.getElementById(`count-${level}`)?.focus(); };
+  const close = () => { S.problems = false; update(); document.getElementById('problem-counts')?.focus(); };
   const flip = (id: string) => setShut((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
-    <section ref={ref} id="problems" aria-label={TITLE[level]} className="problems fixed bottom-10 left-2 z-41 flex max-h-[45vh] w-[min(520px,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-float animate-rise"
+    <section ref={ref} id="problems" aria-label="Problems" className="problems fixed bottom-10 left-2 z-41 flex max-h-[45vh] w-[min(520px,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-line bg-page shadow-float animate-rise"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
-      <header className={"flex items-center gap-2 py-1.5" + (all.length || ignored.length ? " border-b border-divider" : "") + "  pr-1.5 pl-3.5"}>
-        <b>{TITLE[level]}</b>
+      <header className="flex items-center gap-2 py-1.5 pr-1.5 pl-3.5">
+        <b>Problems</b>
         <span className="flex-1" />
-        <IconButton icon={X} alt={`Close ${TITLE[level]}`} shortcut="problems" size="icon-xs" onClick={close} />
+        <IconButton icon={X} alt="Close Problems" shortcut="problems" size="icon-xs" onClick={close} />
       </header>
+      {(all.length > 0 || ignored.length > 0) && <Separator />}
       {(all.length > 0 || ignored.length > 0) && <div className="min-h-0 overflow-auto py-1" onKeyDown={arrows}>
         {groups.map(({ s, list }) => {
           const isOpen = !shut.has(s.id);
           return (
-            <div key={s.id} role="group" aria-label={`${s.num} ${s.title}`.trim()}>
-              <button className="problem-row problem-group focus-visible:outline-offset-[-2px] flex h-7 w-full items-center gap-1 rounded-none border-0 bg-transparent px-2 text-left text-[13px] font-semibold"
-                aria-expanded={isOpen} onClick={() => flip(s.id)}>
+            <Collapsible key={s.id} open={isOpen} onOpenChange={() => flip(s.id)} role="group" aria-label={`${s.num} ${s.title}`.trim()}>
+              <CollapsibleTrigger className="problem-row problem-group focus-visible:outline-offset-[-2px] flex h-7 w-full items-center gap-1 rounded-none border-0 bg-transparent px-2 text-left text-[13px] font-semibold">
                 <ChevronRight size={14} aria-hidden="true" className={'shrink-0 text-muted-foreground transition-transform duration-150 ' + (isOpen ? 'rotate-90' : '')} />
-                <IssueIcon level={level} />
                 <span className="truncate">{s.title}</span>
-                <span className="ml-1 rounded-full bg-soft px-1.5 text-[11px] leading-4 font-medium text-muted-foreground tabular-nums">{list.length}</span>
-              </button>
-              {isOpen && list.map((i) => (
+                <Badge variant="secondary" className="ml-1 tabular-nums">{list.length}</Badge>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+              {list.map((i) => (
                 // As in VS Code: the items hang under their group on a guide line, each with its level icon, the
                 // message and then its place, dimmed. The icon opens the problem's card, with its actions.
                 <div key={i.key} className="relative flex items-start hover:bg-soft focus-within:bg-soft">
@@ -366,11 +375,13 @@ export function ProblemsPanel() {
                   </button>
                 </div>
               ))}
-            </div>
+              </CollapsibleContent>
+            </Collapsible>
           );
         })}
         {ignored.length > 0 && (
-          <div role="group" aria-label="Ignored" className={all.length ? 'mt-1 border-t border-divider pt-1' : ''}>
+          <div role="group" aria-label="Ignored" className={all.length ? 'mt-1' : ''}>
+            {all.length > 0 && <Separator className="mb-1" />}
             <p className="m-0 flex h-7 items-center px-3.5 text-xs text-muted-foreground">Ignored, not in the counts</p>
             {ignored.map((i) => (
               <div key={i.key} className="flex items-center gap-2 py-0.5 pr-2 pl-7 text-[13px] text-muted-foreground">
@@ -382,10 +393,13 @@ export function ProblemsPanel() {
         )}
       </div>}
       {/* The card's one action, at its foot, under the list it acts on. */}
-      {level !== 'hint' && all.length > 0 && (
-        <footer className="flex shrink-0 justify-end border-t border-divider px-1.5 py-1.5">
-          <Button id="fix-all" variant="ghost" size="xs" onClick={() => fixAllWithAgent(level)}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix all</Button>
+      {all.some((i) => i.level !== 'hint') && (
+        <>
+        <Separator />
+        <footer className="flex shrink-0 justify-end px-1.5 py-1.5">
+          <Button id="fix-all" variant="ghost" size="xs" title="Errors and warnings. Hints stay: they are about your own text" onClick={() => fixAllWithAgent()}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix all</Button>
         </footer>
+        </>
       )}
     </section>
   );

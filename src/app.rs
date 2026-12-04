@@ -302,12 +302,6 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             *app.login.lock().unwrap() = Some((h, url.clone()));
             Ok(json!({"url": url}))
         }
-        "agent_login_cancel" => {
-            if let Some((h, _)) = app.login.lock().unwrap().take() {
-                agent::stop(&h);
-            }
-            Ok(Value::Null)
-        }
         "agent_logout" => {
             agent::logout(&a["agent"].as_str().map(String::from).unwrap_or_else(|| app.agent())).map_err(e)?;
             let st = agent_status(app);
@@ -401,6 +395,42 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             doc.keep_text(&s("block")?, &|c| g.print(c)).map_err(e).map(|_| Value::Null)
         }
         // After a code change: "still true" keeps the code's print now, "detach" drops the cite.
+        // Where each code link of a block points: the name, the file and the line, from the code graph. A
+        // link whose code left the graph keeps the name and file of its print, with no line.
+        "code_refs" => {
+            let doc = app.doc(a)?;
+            let b = doc.block(&s("block")?).map_err(e)?;
+            let graph = app.graph(&doc)?;
+            let refs: Vec<Value> = b
+                .cites
+                .iter()
+                .map(|id| match graph.node(id) {
+                    Some(n) => json!({
+                        "id": id, "label": n.label.trim_start_matches('.'), "file": n.source_file,
+                        "line": n.source_location.as_deref().and_then(|l| l.trim_start_matches('L').parse::<u64>().ok()),
+                    }),
+                    None => {
+                        let mut it = b.prints.get(id).map(|p| p.splitn(3, ' ').skip(1).map(String::from).collect::<Vec<_>>()).unwrap_or_default().into_iter();
+                        let (label, file) = (it.next().unwrap_or_else(|| id.clone()), it.next().unwrap_or_default());
+                        json!({"id": id, "label": label, "file": file, "line": null, "gone": true})
+                    }
+                })
+                .collect();
+            // Paths written as inline code (`web/src/`, `src/app.rs`) that are in the project: a file or a folder.
+            let files = project_files(&app.project()?);
+            let mut seen = std::collections::HashSet::new();
+            let mut refs = refs;
+            for code in b.content.split('`').skip(1).step_by(2) {
+                let path = code.trim().trim_end_matches(['.', ',', ':', ';']);
+                if path.contains(char::is_whitespace) || !(path.contains('/') || path.contains('.')) || !seen.insert(path.to_string()) {
+                    continue;
+                }
+                if let Some((kind, count)) = crate::files::path_kind(&files, path) {
+                    refs.push(json!({"id": format!("path:{path}"), "label": path, "file": path.trim_end_matches('/'), "line": null, "kind": kind, "count": count}));
+                }
+            }
+            Ok(json!(refs))
+        }
         "keep_cite" => {
             let doc = app.doc(a)?;
             let cite = s("cite")?;
@@ -662,6 +692,8 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value, opts: &agent::Op
     let (a, id) = (app.clone(), chat.to_string());
     // The reply so far, sent as HTML about 15 times a second. Only whole replies go to the file.
     let live = Mutex::new((String::new(), Instant::now()));
+    // The tool call being written: its name, its input so far, and whether the page was told its block.
+    let pending = Mutex::new((String::new(), String::new(), false));
     let run = cmd.and_then(|cmd| {
         agent::run(&agent_name, cmd, move |mut ev| {
             if ev["kind"] == "delta" {
@@ -671,6 +703,22 @@ fn send(app: &Arc<App>, chat: &str, message: &str, ctx: &Value, opts: &agent::Op
                     l.1 = Instant::now();
                     let html = crate::render::md_html(&l.0);
                     a.emit("chat", json!({"chat": id, "ev": {"kind": "delta", "html": html}}));
+                }
+                return;
+            }
+            if ev["kind"] == "tool_input" {
+                let mut p = pending.lock().unwrap();
+                if let Some(n) = ev["name"].as_str() {
+                    *p = (n.to_string(), String::new(), false);
+                    return;
+                }
+                if p.2 || !agent::WRITES.contains(&p.0.as_str()) {
+                    return;
+                }
+                p.1.push_str(ev["json"].as_str().unwrap_or(""));
+                if let Some(b) = agent::write_target(&p.0, &p.1) {
+                    p.2 = true;
+                    a.emit("chat", json!({"chat": id, "ev": {"kind": "writing", "block": b, "add": p.0 == "add_block"}}));
                 }
                 return;
             }
@@ -1190,6 +1238,22 @@ fn open_browser(url: &str) {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let _ = cmd.spawn();
+}
+
+/// The project's files, listed again at most every 10 seconds: each block asks for its code links, and the
+/// list runs git.
+fn project_files(root: &std::path::Path) -> Arc<Vec<String>> {
+    static CACHE: Mutex<Option<(Instant, std::path::PathBuf, Arc<Vec<String>>)>> = Mutex::new(None);
+    let mut c = CACHE.lock().unwrap();
+    if let Some((at, r, files)) = c.as_ref()
+        && r == root
+        && at.elapsed() < Duration::from_secs(10)
+    {
+        return files.clone();
+    }
+    let files = Arc::new(crate::files::list(root));
+    *c = Some((Instant::now(), root.to_path_buf(), files.clone()));
+    files
 }
 
 /// Serves the app until Ctrl+C. `port` 0 picks a free port. `ui_url` points the browser at

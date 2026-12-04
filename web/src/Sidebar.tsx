@@ -2,10 +2,11 @@
 // at the foot. It floats: no border, no background. With no panel open, the mark, the tabs and the agents are a column
 // at the left edge.
 import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
-import { ChevronRight, ChevronsDownUp, ClipboardList, Copy, Files, FilePlus, FileText, FlaskConical, Network, PanelLeft, Pencil, type LucideIcon } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, Copy, Files, FilePlus, PanelLeft, type LucideIcon } from 'lucide-react';
 import type { Section } from './types';
 import { S, copyDoc, invoke, openDoc, setSide, toggleSide, update } from './state';
 import { AgentFoot } from './AgentCard';
+import { kindIcon } from '@/components/KindIcon';
 import { MainMenu } from './MainMenu';
 import { Outline, SectionTree } from './Doc';
 import { openDialog } from './Docs';
@@ -18,9 +19,9 @@ function Tab({ icon, alt, on, ...rest }: { icon: LucideIcon; alt: string; on: bo
   return <IconButton icon={icon} alt={alt} aria-pressed={on} {...rest} onDoubleClick={(e) => e.preventDefault()} className={'border border-transparent ' + (on ? 'border-line! bg-soft text-ink' : '')} />;
 }
 
-/** The title row of a panel, with its actions at the end. */
+/** The title row of a panel, with its actions at the end. It stays at the top while the panel scrolls. */
 export const PanelTitle = ({ children, actions }: { children: ReactNode; actions?: ReactNode }) => (
-  <div className="flex h-8 items-center gap-0.5 pr-1 pl-2">
+  <div className="sticky top-0 z-10 flex h-8 items-center gap-0.5 bg-page pr-1 pl-2">
     <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{children}</span>{actions}
   </div>
 );
@@ -29,7 +30,6 @@ export const PanelTitle = ({ children, actions }: { children: ReactNode; actions
 export const treeRow = (here: boolean) => 'flex h-auto min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md border-0 py-0.5 pr-2 text-left text-[13px] leading-5 hover:bg-soft '
   + (here ? 'bg-soft font-medium' : 'bg-transparent font-normal');
 
-const ICONS: Record<string, LucideIcon> = { sad: Network, 'test-spec': FlaskConical, charter: ClipboardList };
 
 // The documents whose rows are unfolded, for each project. Several can be open at once.
 const unfolded = (): Set<string> => {
@@ -68,16 +68,17 @@ function Explorer({ shut, setShut }: { shut: Set<string>; setShut: (s: Set<strin
     <nav aria-label="Explorer">
       <PanelTitle actions={<>
         <IconButton id="new-doc-action" icon={FilePlus} alt="New document" shortcut="newDoc" size="icon-xs" onClick={() => openDialog({ kind: 'new' })} />
-        {cur && <IconButton id="rename-doc" icon={Pencil} alt={`Rename ${cur.title}`} size="icon-xs" onClick={() => openDialog({ kind: 'rename', id: cur.id })} />}
         {cur && <IconButton id="duplicate-doc" icon={Copy} alt={`Duplicate ${cur.title}`} size="icon-xs" onClick={async () => { const id = await copyDoc(cur.id); openDialog({ kind: 'rename', id }); }} />}
         <IconButton id="fold-docs" icon={ChevronsDownUp} alt="Fold all documents" size="icon-xs" disabled={!open.size} onClick={() => setUnfolded(new Set())} />
       </>}>{D.project}</PanelTitle>
       <ul className="m-0 list-none p-0">
         {D.docs.map((d) => {
-          const here = d.id === cur?.id, Icon = ICONS[d.kind] ?? FileText, isOpen = open.has(d.id);
+          const here = d.id === cur?.id, Icon = kindIcon(d.kind), isOpen = open.has(d.id);
           return (
             <li key={d.id}>
-              <div className={treeRow(here) + ' pl-0'}>
+              {/* One highlight at a time: an unfolded open document hands it to its current section, and keeps only
+                  its bold title. */}
+              <div className={treeRow(here && !isOpen) + (here ? ' font-medium' : '') + ' pl-0'}>
                 <button aria-label={`${isOpen ? 'Fold' : 'Unfold'} ${d.title}`} aria-expanded={isOpen} onClick={() => toggle(d.id)}
                   className="grid h-6 w-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-muted-foreground">
                   <ChevronRight size={14} aria-hidden="true" className={'transition-transform duration-150 ' + (isOpen ? 'rotate-90' : '')} />
@@ -155,7 +156,7 @@ export function Sidebar() {
   const [shut, setShut] = useState<Set<string>>(new Set()); // folded sections, kept while the tab changes
   const open = doc ? S.side : S.homeExplorer && !D.no_project ? 'explorer' : null;
   return (
-    <div id="sidebar" className={'group/side top sticky top-0 z-10 flex h-screen flex-col self-start justify-self-start pt-3 pb-10 pl-2 ' + (open ? 'w-(--side) pr-1' : 'w-12')}>
+    <div id="sidebar" className={'group/side top sticky top-0 z-10 flex h-dvh flex-col self-start justify-self-start pt-3 pb-10 pl-2 ' + (open ? 'w-(--side) pr-1' : 'w-12')}>
       <Edge open={!!open} />
       <nav aria-label="Views" className={'flex shrink-0 gap-1 pb-2 ' + (open ? 'items-center' : 'flex-col')}>
         {open ? <Brand /> : (
@@ -168,8 +169,8 @@ export function Sidebar() {
       <div id="side-panel" hidden={!open} className="min-h-0 flex-1 overflow-auto">
         {open && <Explorer shut={shut} setShut={setShut} />}
       </div>
-      {!open && <div className="flex-1" />}
-      {!D.no_project && <AgentFoot closed={!open} />}
+      {/* The foot, as shadcn's SidebarFooter: pushed to the bottom of the bar, whatever the panel holds. */}
+      {!D.no_project && <footer data-slot="sidebar-footer" className="mt-auto shrink-0"><AgentFoot closed={!open} /></footer>}
     </div>
   );
 }

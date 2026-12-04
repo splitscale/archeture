@@ -1,6 +1,120 @@
 id = "srs"
 tag = "SRS"
 name = "Software Requirements Specification"
-standard = "ISO/IEC/IEEE 29148:2018 (replaced IEEE 830)"
-summary = "Requirements recovered from code, for a person to check."
-planned = true
+standard = "ISO/IEC/IEEE 29148:2018 §8.5, §9.6 (replaced IEEE 830-1998)"
+summary = "What the software shall do: functions, interfaces, quality and constraints, each requirement verifiable and traced up to the BRD or StRD. Written from the code and the documents above it, for a person to confirm."
+write = "Write the empty and stale sections of the SRS from the code, the BRD and the StRD. Ask me before you add a requirement that no source gives. Link the code that each statement is about with add_code_ref, and write files and folders as inline code paths. The text describes the code; it does not need a line for each link."
+prompt = """
+You write a Software Requirements Specification (SRS) in the archeture app, following ISO/IEC/IEEE 29148:2018 §9.6. \
+Sources, in this order: the StRD and the BRD of the project, if they exist (find them with doc_graph, read them with get_block), then the code graph and the code, then the README. Code shows what the system does, not what it is meant to do: a requirement that comes only from the code says so in its Source column ("code: src/app.rs"), and you ask the user to confirm it. \
+Each requirement in section 3 is one row: an ID, one sentence with shall, the rationale when a source shows it, the source, the BRD or StRD requirement it refines (BR-001, UR-001), a priority (essential, conditional or optional) and a verification method (inspection, analysis, demonstration or test). Write one requirement in each row, and make each one verifiable: no fast, easy, user-friendly or etc. without a measure. \
+IDs: REQ-FUN-001 for functions, REQ-INT-001 interfaces, REQ-USE-001 usability, REQ-PRF-001 performance, REQ-DAT-001 data, REQ-CON-001 design constraints, REQ-STD-001 standards, REQ-ATT-001 attributes. Section 4 says how each requirement is verified; the Test Specification holds the test cases. \
+Do not invent facts: no number, limit, law or standard that no source gives. Ask with ask_user. Mention an ID of this document as [REQ-FUN-001](#id:REQ-FUN-001)."""
+sections = [
+  { num = "", title = "Metadata", blocks = ["keyvalue"], source = "graph" },
+  { num = "1", title = "Introduction", blocks = [], source = "agent" },
+  { num = "1.1", title = "Purpose", blocks = ["prose"], source = "agent" },
+  { num = "1.2", title = "Scope", blocks = ["prose"], source = "agent" },
+  { num = "1.3", title = "Product perspective", blocks = ["diagram", "deflist"], source = "graph" },
+  { num = "1.4", title = "Product functions", blocks = ["table"], source = "graph" },
+  { num = "1.5", title = "User characteristics", blocks = ["table"], source = "you" },
+  { num = "1.6", title = "Limitations", blocks = ["table"], source = "agent" },
+  { num = "1.7", title = "Assumptions and dependencies", blocks = ["table"], source = "agent" },
+  { num = "1.8", title = "Apportioning of requirements", blocks = ["table"], source = "you" },
+  { num = "1.9", title = "Definitions, acronyms and abbreviations", blocks = ["table"], source = "agent" },
+  { num = "2", title = "References", blocks = ["table"], source = "agent" },
+  { num = "3", title = "Specified requirements", blocks = [], source = "agent" },
+  { num = "3.1", title = "External interfaces", blocks = ["table"], source = "graph" },
+  { num = "3.2", title = "Functions", blocks = ["table"], source = "agent" },
+  { num = "3.3", title = "Usability requirements", blocks = ["table"], source = "you" },
+  { num = "3.4", title = "Performance requirements", blocks = ["table"], source = "you" },
+  { num = "3.5", title = "Logical database requirements", blocks = ["table"], source = "agent" },
+  { num = "3.6", title = "Design constraints", blocks = ["table"], source = "agent" },
+  { num = "3.7", title = "Standards compliance", blocks = ["table"], source = "you" },
+  { num = "3.8", title = "Software system attributes", blocks = ["table"], source = "you" },
+  { num = "4", title = "Verification", blocks = ["table"], source = "agent" },
+  { num = "A", title = "Appendix: supporting information", blocks = ["prose"], source = "agent" },
+]
+
+[init]
+"1.4" = """
+| Function | What it does for the user | Module |
+| --- | --- | --- |
+"""
+"1.5" = """
+| User | Expertise | How often they use it | What they need from it |
+| --- | --- | --- | --- |
+"""
+"1.6" = """
+| ID | Limitation | Reason |
+| --- | --- | --- |
+"""
+"1.7" = """
+| ID | Assumption or dependency | If it is not true |
+| --- | --- | --- |
+"""
+"1.8" = """
+| Requirement | Release or later version |
+| --- | --- |
+"""
+"1.9" = """
+| Term | Definition |
+| --- | --- |
+"""
+"2" = """
+| Document | Version or date | Use |
+| --- | --- | --- |
+"""
+"3.1" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"3.2" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"3.3" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"3.4" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"3.5" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"3.6" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"3.7" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"3.8" = """
+| ID | Requirement | Rationale | Source | Refines | Priority | Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"4" = """
+| Requirement | Method | How it is verified | Test case |
+| --- | --- | --- | --- |
+"""
+
+# A guide in plain words, for people who do not write documents every day.
+[guide]
+gist = "Specifies what the software shall do and how well, as requirements that can each be verified (ISO/IEC/IEEE 29148). Write it before design starts, so the team builds and tests against it."
+best = "A team builds or tests against agreed requirements, or a contract or audit asks for them."
+skip = "A prototype or spike that you will throw away."
+phase = "4. Requirements"
+what = "Say exactly what the software shall do, so that it can be built and checked. Every requirement can be tested or inspected."
+when = "After the BRD and StRD, before design starts. For existing software, any time: the agent reads the code."
+who = "A business analyst or lead developer writes it. Developers, testers and the client read it."
+steps = [
+  "Press Write with agent. The agent reads the StRD, the BRD and the code.",
+  "Confirm each requirement the agent took from the code: code shows what the system does, not what it is meant to do.",
+  "Make each requirement one sentence with \"shall\", and say how it will be checked: inspection, analysis, demonstration or test.",
+  "Fix the warnings in Problems until none are left.",
+]
+done = "Every requirement says shall, has a priority and a way to check it."

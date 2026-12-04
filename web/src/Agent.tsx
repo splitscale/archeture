@@ -49,7 +49,18 @@ export function refreshAgent() {
   if (A.loading) return;
   A.loading = true;
   call<AgentStatus>('agent_status').then((s) => { A.status = s; }).catch(() => {}).finally(() => { A.loading = false; update(); });
+  // Every agent at start, so the avatar stack and the card are right before the card first opens.
+  refreshAgents();
 }
+
+// A login or logout in a terminal does not reach the server: look again when the window comes back,
+// at most once a minute.
+let lastLook = Date.now();
+if (typeof window !== 'undefined') window.addEventListener('focus', () => {
+  if (!A.list || Date.now() - lastLook < 60_000) return;
+  lastLook = Date.now();
+  refreshAgents();
+});
 
 // ---------- model and effort ----------
 

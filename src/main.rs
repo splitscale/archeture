@@ -297,12 +297,27 @@ fn metadata(root: &Path, kind: &kinds::Kind) -> Vec<(String, String)> {
             ("Conforms to".into(), kind.standard.clone()),
         ];
     }
-    vec![
+    if kind.id == "brd" || kind.id == "strd" {
+        // A BRD or an StRD is about the client's business and people, as the charter before it.
+        return vec![
+            ("Organization".into(), String::new()),
+            ("Project".into(), name),
+            ("Version".into(), "0.1".into()),
+            ("Date".into(), today()),
+            ("Prepared by".into(), String::new()),
+            ("Status".into(), "Draft".into()),
+            (if kind.id == "brd" { "Charter" } else { "BRD" }.into(), String::new()),
+            ("Conforms to".into(), kind.standard.clone()),
+        ];
+    }
+    let style = if kind.id == "interface-spec" { vec![("Interface style".into(), String::new())] } else { vec![] };
+    [vec![
         ("Project".into(), name.clone()),
         ("System".into(), name),
         ("Version".into(), version.unwrap_or_else(|| "0.1.0".into())),
         ("Status".into(), "Draft".into()),
         ("Conforms to".into(), kind.standard.clone()),
         ("Repository".into(), remote.unwrap_or_default()),
-    ]
+    ], style]
+    .concat()
 }

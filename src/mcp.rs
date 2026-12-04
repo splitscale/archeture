@@ -35,7 +35,7 @@ fn tools(kind: &str) -> Value {
     let mut list = json!([
         tool(
             "doc_graph",
-            "The project's documentation as a compact graph: the docs (SAD, SRS, BRS, SDD, test specification, interface specification), their sections, each block in one line, requirements, conditions and test cases by ID (FR-001, COND-001, TC-001), ADRs, and the links between them and to the code. Use it first for any question about the docs, the architecture, the design, the requirements, the tests or a decision, instead of reading blocks one by one: it costs far fewer tokens. Then read only the blocks you need with get_block.",
+            "The project's documentation as a compact graph: the docs (SAD, SRS, BRD, StRD, Software Design Document, test specification, interface specification), their sections, each block in one line, requirements, conditions and test cases by ID (FR-001, COND-001, TC-001), ADRs, and the links between them and to the code. Use it first for any question about the docs, the architecture, the design, the requirements, the tests or a decision, instead of reading blocks one by one: it costs far fewer tokens. Then read only the blocks you need with get_block.",
             json!({"query": s("string", "Words to look for, for example: conflict save, COND-008, deployment view. The answer has the matching nodes, their neighbors and their sections. Empty: the whole map."), "doc": s("string", "Only this document, by ID. Default: all documents of the project."), "budget": s("integer", "The most characters to return. Default 8000.")}),
             &[]
         ),
@@ -168,7 +168,7 @@ fn tools(kind: &str) -> Value {
         ),
         tool(
             "add_code_ref",
-            "Links a block to the code it makes a claim about, so archeture warns when that code changes or goes. Link only a statement of what the code does (\"Doc::write refuses an old rev\"), never an explanation, a reason or a business statement. Call it again on a cite the block has after you checked the text against the code as it is now: that clears the warning.",
+            "Links a block to the code it makes a claim about, so archeture warns when that code changes or goes. Link only a statement of what the code does (\"Doc::write refuses an old rev\"), never an explanation, a reason or a business statement. Call it again on a cite the block has after you checked the text against the code as it is now: that clears the warning. Where a line of text is about this symbol, use its name as the code names it: the page shows the code's chip under that line. The text is a description, not one line for each link: do not add names only to place a chip.",
             json!({"block_id": id, "rev": rev, "node_id": s("string", "Node ID from query_graph")}),
             &["block_id", "rev", "node_id"]
         ),
@@ -203,8 +203,12 @@ fn tools(kind: &str) -> Value {
             &[]
         ),
     ]);
-    let hide = if kind == "sad" { "add_test_case" } else { "add_adr" };
-    list.as_array_mut().unwrap().retain(|t| t["name"] != hide && (!kind.is_empty() || READ_TOOLS.contains(&t["name"].as_str().unwrap_or(""))));
+    // Decision records belong to the SAD and the Software Design Document, test cases to the Test Specification.
+    let hide = |name: &str| (name == "add_adr" && !["sad", "sdd"].contains(&kind)) || (name == "add_test_case" && kind != "test-spec");
+    list.as_array_mut().unwrap().retain(|t| {
+        let name = t["name"].as_str().unwrap_or("");
+        !(hide(name) && !kind.is_empty()) && (!kind.is_empty() || READ_TOOLS.contains(&name))
+    });
     list
 }
 
@@ -538,8 +542,8 @@ impl Server {
                 })?)
             }
             "add_adr" => {
-                if doc.file.kind != "sad" {
-                    bail!("Only a Software Architecture Document has decision records.");
+                if !["sad", "sdd"].contains(&doc.file.kind.as_str()) {
+                    bail!("Only a Software Architecture Document or a Software Design Document has decision records.");
                 }
                 let blocks = doc
                     .section("6")?
@@ -731,7 +735,7 @@ pub fn serve(start: PathBuf, doc: Option<String>) -> Result<()> {
                 "protocolVersion": p["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "archeture", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": format!("For a question about this project's docs (the SAD, SRS, BRS, SDD, test specification, requirements, architecture, design, ADRs or test cases), call doc_graph first: it gives the documents as a compact graph, then read only the blocks you need with get_block. {}", kind.map(crate::agent::system_prompt).unwrap_or_default())
+                "instructions": format!("For a question about this project's docs (the SAD, SRS, BRD, StRD, Software Design Document, test specification, requirements, architecture, design, ADRs or test cases), call doc_graph first: it gives the documents as a compact graph, then read only the blocks you need with get_block. {}", kind.map(crate::agent::system_prompt).unwrap_or_default())
             })),
             "ping" => Ok(json!({})),
             "tools/list" => Ok(json!({"tools": tools(kind.map_or("", |k| k.id.as_str()))})),

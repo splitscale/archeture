@@ -23,6 +23,7 @@ import {
 import { BlockNoteView } from '@blocknote/mantine';
 import { SideMenuExtension, filterSuggestionItems } from '@blocknote/core/extensions';
 import { Selection } from 'prosemirror-state';
+import { codeRefsExtension } from '@/components/code/inlineRefs';
 import { GripVertical, MessageSquare, PenLine, Sparkles } from 'lucide-react';
 import type { Anchor, Block } from './types';
 import { TableExtendButton, TableHandle } from './TableHandle';
@@ -242,7 +243,10 @@ function toMarkdown(md: string): string {
 
 function Editor({ id, markdown, fields, definitions, onChange, actions, onBlockMenu, onReady, onCaret }: EditorProps) {
   const editor = useCreateBlockNote({
-    extensions: fields ? [spellExtension(), fieldsExtension(), issuesExtension({ id })] : [spellExtension(), issuesExtension({ id })],
+    // No advanced tables (BlockNote's tables option): a Markdown table's first row is already a header row,
+    // and headers: true makes the Markdown export pad every column. Merged cells and cell colours would be
+    // lost in Markdown.
+    extensions: fields ? [spellExtension(), fieldsExtension(), issuesExtension({ id }), codeRefsExtension({ id })] : [spellExtension(), issuesExtension({ id }), codeRefsExtension({ id })],
     links: {
       isValidLink: (href) => /^(https?:|mailto:|code:|#)/i.test(href),
       onClick: (e) => {

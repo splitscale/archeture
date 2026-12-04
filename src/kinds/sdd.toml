@@ -1,6 +1,95 @@
 id = "sdd"
 tag = "SDD"
-name = "Software Design Description"
+name = "Software Design Document"
 standard = "IEEE 1016-2009"
-summary = "Design views at module level."
-planned = true
+summary = "The design at module level, in the twelve IEEE 1016 design viewpoints: structure, interfaces, interactions, data, states, algorithms and resources, with the rationale. Written from the code."
+write = "Write the empty and stale sections of the Software Design Document from the code. Link the code that each statement is about with add_code_ref, and write files and folders as inline code paths. The text describes the code; it does not need a line for each link."
+prompt = """
+You write a Software Design Document (SDD) in the archeture app, following IEEE 1016-2009. IEEE 1016 calls it the Software Design Description. \
+It is one level below the SAD: modules, types, interfaces, algorithms and states, not the system's parts and their deployment. If the project has a SAD, do not repeat it: link to its views ([4.2](#sad/s4.2)) and go into more detail. \
+Section 3 lists the design viewpoints. Each view in section 4 is the view of one viewpoint, with the concerns that it frames. Use the generate tools for the views that the graph supplies; read the code for fields, design patterns, algorithms and states. \
+Section 4.6: each design pattern used, where (file and type) and why. Section 4.11: the algorithms that are not obvious from their names, in numbered steps, with the code that does them. \
+Section 6: design decisions as decision records with add_adr. Section 7: each diagram language and notation that the document uses. \
+Do not invent facts: no pattern, limit or reason that the code or a document does not show. Ask with ask_user."""
+sections = [
+  { num = "", title = "Metadata", blocks = ["keyvalue"], source = "graph" },
+  { num = "1", title = "Introduction", blocks = [], source = "agent" },
+  { num = "1.1", title = "Purpose", blocks = ["prose"], source = "agent" },
+  { num = "1.2", title = "Scope", blocks = ["prose"], source = "agent" },
+  { num = "1.3", title = "Definitions, acronyms and abbreviations", blocks = ["table"], source = "agent" },
+  { num = "1.4", title = "References", blocks = ["table"], source = "agent" },
+  { num = "2", title = "Design stakeholders and concerns", blocks = ["table"], source = "agent" },
+  { num = "3", title = "Design viewpoints", blocks = ["table"], source = "graph" },
+  { num = "4", title = "Design views", blocks = [], source = "agent" },
+  { num = "4.1", title = "Context view", blocks = ["diagram", "deflist"], source = "graph" },
+  { num = "4.2", title = "Composition view", blocks = ["diagram", "deflist"], source = "graph" },
+  { num = "4.3", title = "Logical view", blocks = ["diagram", "deflist"], source = "graph" },
+  { num = "4.4", title = "Dependency view", blocks = ["diagram", "deflist"], source = "graph" },
+  { num = "4.5", title = "Information view", blocks = ["diagram", "deflist"], source = "agent" },
+  { num = "4.6", title = "Patterns use view", blocks = ["table"], source = "agent" },
+  { num = "4.7", title = "Interface view", blocks = ["table", "code"], source = "graph" },
+  { num = "4.8", title = "Structure view", blocks = ["diagram", "deflist"], source = "graph" },
+  { num = "4.9", title = "Interaction view", blocks = ["sequence", "deflist"], source = "graph" },
+  { num = "4.10", title = "State dynamics view", blocks = ["diagram", "deflist"], source = "agent" },
+  { num = "4.11", title = "Algorithm view", blocks = ["prose", "code"], source = "agent" },
+  { num = "4.12", title = "Resource view", blocks = ["diagram", "deflist"], source = "agent" },
+  { num = "5", title = "Design overlays", blocks = ["rows"], source = "agent" },
+  { num = "6", title = "Design rationale", blocks = ["adr"], source = "you" },
+  { num = "7", title = "Design languages", blocks = ["table"], source = "agent" },
+]
+
+[init]
+"1.3" = """
+| Term | Definition |
+| --- | --- |
+"""
+"1.4" = """
+| Document | Version or date | Use |
+| --- | --- | --- |
+"""
+"2" = """
+| Stakeholder | Design concerns |
+| --- | --- |
+"""
+"3" = """
+| Viewpoint | Concerns framed | Model kinds | View |
+| --- | --- | --- | --- |
+| Context | System boundary, actors and the services the design uses | Context diagram | 4.1 Context view |
+| Composition | How the design is divided into modules and what each module does | Component diagram | 4.2 Composition view |
+| Logical | Types, classes and interfaces and their relations | UML class diagram | 4.3 Logical view |
+| Dependency | Which module needs which, and what a change touches | Dependency graph | 4.4 Dependency view |
+| Information | Data entities, their keys and where they are stored | Entity-relationship diagram | 4.5 Information view |
+| Patterns use | Design patterns and where they are used | Pattern table | 4.6 Patterns use view |
+| Interface | Public operations and their contracts | Interface table, code | 4.7 Interface view |
+| Structure | The inside of the main types: fields and parts | UML class diagram | 4.8 Structure view |
+| Interaction | Calls and messages between modules at run time | Sequence diagram | 4.9 Interaction view |
+| State dynamics | States and transitions of key entities | State machine diagram | 4.10 State dynamics view |
+| Algorithm | Steps of the algorithms that are not obvious | Numbered steps, code | 4.11 Algorithm view |
+| Resource | Memory, threads, files, network and their limits | Deployment diagram | 4.12 Resource view |
+"""
+"4.6" = """
+| Pattern | Where | Why |
+| --- | --- | --- |
+"""
+"7" = """
+| Language | Used for |
+| --- | --- |
+| Mermaid flowchart, class and sequence diagrams | The diagrams of section 4 |
+| Markdown tables | Lists and matrices |
+"""
+
+# A guide in plain words, for people who do not write documents every day.
+[guide]
+gist = "Records and communicates the software design one level below the architecture: modules, interfaces, data, states and algorithms (IEEE 1016). Write it after the SAD, for the developers who build and maintain the code."
+best = "People other than the authors will maintain the code, or the design inside a part is not obvious from the code."
+skip = "Small code that the SAD and the code itself already explain."
+phase = "6. Design"
+what = "Show the design one level below the architecture: modules, types, interfaces, states and algorithms, so a developer can build and maintain it."
+when = "After the SAD, when the parts are clear enough to design inside."
+who = "Developers write it. Developers and maintainers read it."
+steps = [
+  "Press Write with agent. The agent fills each design view from the code and links to the SAD instead of repeating it.",
+  "Check the patterns and algorithms the agent describes against the code.",
+  "Record design decisions in section 6.",
+]
+done = "Every view in section 4 has content and matches the code."

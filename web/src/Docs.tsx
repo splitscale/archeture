@@ -1,19 +1,71 @@
 // The documents of a project: the start screen, and the dialogs that add and rename them.
-import type { ThemedToken } from 'shiki/core';
-import { tokens } from './highlight';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Kind } from './types';
-import { S, call, newDoc, pickFolder, isDark, renameDoc, toast, update } from './state';
+import { S, newDoc, openDoc, pickFolder, renameDoc, toast, update } from './state';
 import { Keys } from './Keys';
 import type { Shortcut } from './shortcuts';
 import { Button } from '@/components/ui/button';
+import { DocTag } from '@/components/DocTag';
+import { CodeLines } from '@/components/code/CodeLines';
+import { kindIcon } from '@/components/KindIcon';
+import { Separator } from '@/components/ui/separator';
+import { IconButton } from './IconButton';
+import { X } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-const Tag = ({ children }: { children: ReactNode }) => (
-  <span className="w-11 shrink-0 rounded-sm bg-soft py-px text-center text-xs font-medium text-muted-foreground">{children}</span>
-);
 
-const field = 'h-9 w-full rounded-lg border border-line px-2.5';
+/** A sentence that follows a lead-in: its first letter in lower case. */
+const lower = (t: string) => t.slice(0, 1).toLowerCase() + t.slice(1);
+
+/** What a kind of document is for, in one line. */
+const gist = (k: Kind) => k.guide?.gist || k.summary.split('. ')[0];
+
+/** The kinds of document as a list of rows, one under the other, in the order of the life cycle: icon, name and what it is for. Rows as
+    in the Explorer: no border, the soft fill on hover and on the one picked. The New document dialog and the
+    Document guide both use it. */
+function KindGrid({ kinds, value, onPick, note }: { kinds: Kind[]; value: string; onPick: (k: Kind) => void; note?: (k: Kind) => string }) {
+  return (
+    <ol aria-label="Kinds of document, in the order you write them" className="m-0 flex list-none flex-col gap-1 p-0">
+      {kinds.map((k) => {
+        const on = k.id === value, extra = note?.(k), Icon = kindIcon(k.id);
+        return (
+          <li key={k.id} className="flex">
+            <button type="button" aria-pressed={on} disabled={k.planned} onClick={() => onPick(k)}
+              className={'flex h-auto w-full items-start gap-3 rounded-xl border-0 px-3.5 py-3 text-left text-[13px] hover:bg-soft ' + (on ? 'bg-soft' : 'bg-transparent')}>
+              <Icon size={16} aria-hidden="true" className={'mt-0.5 shrink-0 ' + (on ? 'text-ink' : 'text-muted-foreground')} />
+              <span className="min-w-0">
+                <span className="block font-medium">{k.name}</span>
+                <span className="mt-1 block text-[12.5px] leading-5 text-muted-foreground">{gist(k)}{extra && ` ${extra}`}</span>
+                {k.guide?.best && <span className="mt-1.5 block text-[12.5px] leading-5"><span className="font-medium">Best when</span> <span className="text-muted-foreground">{lower(k.guide.best)}</span></span>}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The frame of a panel dialog, as the app's other panels (Problems, Meeting notes): a title row with its
+    close button and a line under it, the body, and the footer. A wide one has a fixed height, at most 600px,
+    so it does not jump when its content changes. */
+function PanelDialog({ id, title, children, footer, wide }: { id: string; title: string; children: ReactNode; footer: ReactNode; wide?: boolean }) {
+  return (
+    <DialogContent id={id} showCloseButton={false} className={'flex flex-col gap-0 overflow-hidden p-0 ' + (wide ? 'h-[min(600px,calc(100dvh-4rem))] sm:max-w-3xl' : 'max-h-[min(600px,calc(100dvh-4rem))] sm:max-w-md')}>
+      <header className="flex items-center gap-2 py-2.5 pr-2.5 pl-5">
+        <DialogTitle className="flex-1 text-[13px] font-semibold">{title}</DialogTitle>
+        <IconButton icon={X} alt={`Close ${title}`} size="icon-xs" onClick={close} />
+      </header>
+      <Separator />
+      {/* The body scrolls; the title row and the footer stay. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">{children}</div>
+      <DialogFooter className="m-0 px-5 py-3">{footer}</DialogFooter>
+    </DialogContent>
+  );
+}
 
 // ---------- dialogs ----------
 
@@ -25,9 +77,48 @@ export function DocDialogs() {
   return (
     <Dialog open={!!d} onOpenChange={(open) => { if (!open) close(); }}>
       {d?.kind === 'rename' && <Rename key={d.id} id={d.id} />}
-      {d?.kind === 'new' && <NewDoc />}
+      {d?.kind === 'new' && <NewDoc pick={d.pick} />}
+      {d?.kind === 'guide' && <GuideDialog id={d.id} />}
       {d?.kind === 'code' && <Code key={d.path + d.line} path={d.path} line={d.line} />}
     </Dialog>
+  );
+}
+
+/** How to write each kind of document, in plain words, in the order of the life cycle. For people who do
+    not write these documents every day. */
+function GuideDialog({ id }: { id?: string }) {
+  const kinds = S.D?.kinds ?? [];
+  const [at, setAt] = useState(id ?? S.D?.doc?.kind ?? kinds[0]?.id);
+  const k = kinds.find((x) => x.id === at) ?? kinds[0];
+  if (!k) return null;
+  const g = k.guide ?? { phase: '', what: k.summary, when: '', who: '', steps: [], done: '' };
+  const have = (S.D?.docs ?? []).filter((d) => d.kind === k.id);
+  return (
+    <PanelDialog id="guide" title="Document guide" wide footer={<>
+      {have.length > 0 && <Button variant="ghost" size="sm" onClick={() => { close(); openDoc(have[0].id); }}>Open {have[0].title}</Button>}
+      <Button size="sm" onClick={() => openDialog({ kind: 'new', pick: k.id })}>New {k.name}</Button>
+    </>}>
+      <KindGrid kinds={kinds} value={k.id} onPick={(x) => setAt(x.id)} />
+      <Separator className="my-3" />
+      <article className="flex min-w-0 flex-col gap-4 px-3.5 py-2 text-[13px] leading-relaxed">
+        <div>
+          <h3 className="m-0 flex items-center gap-2 text-[15px] font-semibold"><DocTag tag={k.tag} name={k.name} />{k.name}</h3>
+          <p className="m-0 mt-1">{g.what}</p>
+        </div>
+        <dl className="m-0 grid grid-cols-[96px_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+          <dt className="text-muted-foreground">When</dt><dd className="m-0">{g.when}</dd>
+          {k.guide?.best && <><dt className="text-muted-foreground">Best when</dt><dd className="m-0">{k.guide.best}</dd></>}
+          {k.guide?.skip && <><dt className="text-muted-foreground">Skip when</dt><dd className="m-0">{k.guide.skip}</dd></>}
+          <dt className="text-muted-foreground">Who</dt><dd className="m-0">{g.who}</dd>
+          <dt className="text-muted-foreground">Done when</dt><dd className="m-0">{g.done}</dd>
+        </dl>
+        <div>
+          <h4 className="m-0 mb-1 font-semibold">How to write it</h4>
+          <ol className="m-0 flex list-decimal flex-col gap-1 pl-5">{g.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+        </div>
+        <p className="m-0 text-xs text-muted-foreground">Conforms to {k.standard}</p>
+      </article>
+    </PanelDialog>
   );
 }
 
@@ -42,12 +133,12 @@ function Rename({ id }: { id: string }) {
         <DialogDescription>The folder keeps its name, so links into the document keep working.</DialogDescription>
       </DialogHeader>
       <form className="contents" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <div>
-          <label htmlFor="doc-title" className="mb-1 block text-muted-foreground">Title</label>
-          <input id="doc-title" className={field} value={title} onInput={(e) => setTitle(e.currentTarget.value)} />
-          {error && <p role="alert" className="m-0 mt-1.5 text-danger">{error}</p>}
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="doc-title">Title</Label>
+          <Input id="doc-title" value={title} aria-invalid={!!error} onInput={(e) => setTitle(e.currentTarget.value)} />
+          {error && <p role="alert" className="m-0 text-danger">{error}</p>}
         </div>
-        <DialogFooter className="border-divider">
+        <DialogFooter>
           <Button type="button" variant="outline" onClick={close}>Cancel</Button>
           <Button type="submit" disabled={!title.trim()}>Save</Button>
         </DialogFooter>
@@ -58,53 +149,31 @@ function Rename({ id }: { id: string }) {
 
 /** The code around a place that the text mentions. */
 function Code({ path, line }: { path: string; line?: number }) {
-  // Each line comes as its number, padded to 5, two spaces, then the code (files::read).
-  const [rows, setRows] = useState<{ n: number; code: string }[] | null>(null);
-  const [error, setError] = useState('');
-  const [colors, setColors] = useState<ThemedToken[][] | null>(null);
-  useEffect(() => {
-    call<string>('read_code', { path, line }).then((text) => {
-      const r = text.replace(/\n$/, '').split('\n').map((l) => ({ n: parseInt(l.slice(0, 5)), code: l.slice(7) }));
-      setRows(r);
-      tokens(path, r.map((x) => x.code).join('\n'), isDark()).then(setColors, () => {}); // no colors: plain text
-    }, (e) => setError(String(e)));
-  }, []);
   return (
     <DialogContent id="code-view" className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl">
       <DialogHeader>
         <DialogTitle className="font-mono text-sm">{path}</DialogTitle>
         <DialogDescription>{line ? `Line ${line}, in the code as it is now.` : 'The start of the file.'}</DialogDescription>
       </DialogHeader>
-      <pre className="m-0 max-h-[60vh] overflow-auto rounded-lg bg-panel py-2 font-mono text-xs leading-5">
-        {error || !rows ? <div className="px-3">{error || 'Reading…'}</div> : rows.map((r, i) => (
-          <div key={i} className={'flex w-max min-w-full pr-3' + (r.n === line ? ' bg-mark' : '')}>
-            <span aria-hidden="true" className="sticky left-0 w-12 shrink-0 bg-inherit pr-3 text-right text-muted-foreground select-none">{r.n || ''}</span>
-            <code>{colors?.[i]?.length ? colors[i].map((t, j) => <span key={j} style={{ color: t.color }}>{t.content}</span>) : r.code || ' '}</code>
-          </div>
-        ))}
-      </pre>
+      <CodeLines path={path} line={line} className="max-h-[60vh]" />
     </DialogContent>
   );
 }
 
-const SOURCE = { graph: ['Graph', 'generated by a tool'], agent: ['Agent', 'written from the graph'], you: ['You', 'a person defines this'] } as const;
-const SourceTag = ({ id }: { id: keyof typeof SOURCE }) => (
-  <span className={'shrink-0 rounded-sm px-1.5 text-xs font-medium ' + (id === 'you' ? 'bg-comment text-ink' : 'bg-soft text-muted-foreground')}>{SOURCE[id][0]}</span>
-);
-const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'untitled';
 
-function NewDoc() {
+function NewDoc({ pick: start }: { pick?: string }) {
   const { kinds, docs } = S.D!;
   const taken = (t: string) => docs.some((d) => d.title.toLowerCase() === t.trim().toLowerCase());
-  const [id, setId] = useState((kinds.find((k) => !k.planned && !docs.some((d) => d.kind === k.id)) ?? kinds[0]).id);
+  // At first: the kind asked for, else the first kind in the life cycle that the project does not have yet.
+  const [id, setId] = useState(start ?? (kinds.find((k) => !k.planned && !docs.some((d) => d.kind === k.id)) ?? kinds[0]).id);
   const kind = kinds.find((k) => k.id === id)!;
-  const [typed, setTyped] = useState<string | null>(null);
-  const title = typed ?? (taken(kind.name) ? '' : kind.name);
+  // The title is the kind's name, or the next free "name 2", "name 3". It is changed in the document itself.
+  const title = [kind.name, ...Array.from({ length: 98 }, (_, i) => `${kind.name} ${i + 2}`)].find((t) => !taken(t)) ?? kind.name;
   const sads = kind.id === 'test-spec' ? docs.filter((d) => d.kind === 'sad') : [];
   const [off, setOff] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const pick = (k: Kind) => { setId(k.id); setTyped(null); setError(''); };
+  const pick = (k: Kind) => { setId(k.id); setError(''); };
   const create = async (write: boolean) => {
     setBusy(true);
     setError('');
@@ -117,66 +186,24 @@ function NewDoc() {
     }
   };
   return (
-    <DialogContent id="new-doc" className="max-h-[calc(100vh-4rem)] overflow-auto sm:max-w-4xl">
-      <DialogHeader>
-        <DialogTitle>New document</DialogTitle>
-        <DialogDescription>A project can hold any number of documents, also several of the same kind.</DialogDescription>
-      </DialogHeader>
-      <form className="contents" onSubmit={(e) => { e.preventDefault(); create(true); }}>
-        <div className="grid gap-5 sm:grid-cols-[260px_minmax(0,1fr)]">
-          <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-            <legend className="mb-1.5 p-0 text-muted-foreground">Kind</legend>
-            {kinds.map((k) => {
-              const n = docs.filter((d) => d.kind === k.id).length;
-              return (
-                <label key={k.id} className={'flex items-center gap-2.5 rounded-lg px-2 py-2 has-focus-visible:outline-2 has-focus-visible:outline-ink ' + (k.planned ? 'text-faint' : 'cursor-pointer hover:bg-soft') + (k.id === id ? ' bg-soft' : '')}>
-                  <input type="radio" name="kind" className="sr-only" checked={k.id === id} disabled={k.planned} onChange={() => pick(k)} />
-                  <Tag>{k.tag}</Tag>
-                  <span className="min-w-0"><span className="block font-medium">{k.name}</span>{(k.planned || n > 0) && <span className="block text-xs text-muted-foreground">{k.planned ? 'Planned' : `${n} in this project`}</span>}</span>
-                </label>
-              );
-            })}
-          </fieldset>
-          <div className="flex min-w-0 flex-col gap-4">
-            <div>
-              <p className="m-0 mb-1 text-muted-foreground">Conforms to {kind.standard}</p>
-              <p className="m-0">{kind.summary}</p>
+    <PanelDialog id="new-doc" title="New document" wide footer={<>
+      {busy && <span role="status" className="mr-auto self-center text-[13px] text-muted-foreground">Creating. Indexing a new project can take a minute.</span>}
+      {error && !busy && <span role="alert" className="mr-auto self-center text-[13px] text-danger">{error}</span>}
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => create(false)}>Create empty</Button>
+      <Button size="sm" disabled={busy} onClick={() => create(true)}>Create and write with agent</Button>
+    </>}>
+      <KindGrid kinds={kinds} value={id} onPick={pick} note={(k) => { const n = docs.filter((d) => d.kind === k.id).length; return n ? `${n} in this project.` : ''; }} />
+      {sads.length > 0 && (
+        <div className="mt-1.5 flex flex-col gap-2 border-t border-divider px-2.5 pt-3 pb-1.5">
+          {sads.map((d) => (
+            <div key={d.id} className="flex items-start gap-2.5 text-[13px]">
+              <Checkbox id={`link-${d.id}`} checked={!off.includes(d.id)} onCheckedChange={(on) => setOff(on ? off.filter((x) => x !== d.id) : [...off, d.id])} />
+              <Label htmlFor={`link-${d.id}`} className="flex-col items-start gap-0.5 text-[13px] font-normal">Link to {d.title}<span className="text-xs text-muted-foreground">The agent can read it, and test cases can cite its sections.</span></Label>
             </div>
-            <div>
-              <label htmlFor="doc-title" className="mb-1 block text-muted-foreground">Title</label>
-              <input id="doc-title" className={field} value={title} placeholder={`For example: Web app, ${kind.name.toLowerCase()}`} onInput={(e) => setTyped(e.currentTarget.value)} />
-              <p className={'m-0 mt-1 text-xs ' + (error || taken(title) ? 'text-danger' : 'text-muted-foreground')} role={error ? 'alert' : undefined}>
-                {error || (taken(title) ? 'Another document has this title.' : title.trim() ? <code className="font-mono">{S.D!.project}/.archeture/docs/{slug(title)}/</code> : 'Give this document a title of its own.')}
-              </p>
-            </div>
-            <div className="overflow-hidden rounded-lg border border-divider">
-              <p className="m-0 border-b border-divider bg-panel px-3 py-1.5 text-muted-foreground">Outline, {kind.sections.filter((s) => s.blocks.length).length} sections to fill</p>
-              <ul className="m-0 max-h-56 list-none overflow-auto p-0">
-                {kind.sections.map((s) => (
-                  <li key={s.num + s.title} className={'flex items-center gap-2 px-3 py-1' + (s.num.includes('.') ? ' pl-7' : '')}>
-                    <span className="min-w-0 flex-1 truncate">{s.num} {s.title}</span>{s.blocks.length > 0 && <SourceTag id={s.source} />}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              {(Object.keys(SOURCE) as (keyof typeof SOURCE)[]).map((k) => <span key={k} className="flex items-center gap-1.5"><SourceTag id={k} />{SOURCE[k][1]}</span>)}
-            </div>
-            {sads.map((d) => (
-              <label key={d.id} className="flex cursor-pointer items-start gap-2.5">
-                <input type="checkbox" className="mt-1" checked={!off.includes(d.id)} onChange={(e) => setOff(e.currentTarget.checked ? off.filter((x) => x !== d.id) : [...off, d.id])} />
-                <span>Link to {d.title}<span className="block text-xs text-muted-foreground">The agent can read it, and test cases can cite its sections.</span></span>
-              </label>
-            ))}
-          </div>
+          ))}
         </div>
-        <DialogFooter className="border-divider">
-          {busy && <span role="status" className="mr-auto self-center text-muted-foreground">Creating. Indexing a new project can take a minute.</span>}
-          <Button type="button" variant="outline" disabled={busy || !title.trim() || taken(title)} onClick={() => create(false)}>Create empty</Button>
-          <Button type="submit" disabled={busy || !title.trim() || taken(title)}>Create and write with agent</Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
+      )}
+    </PanelDialog>
   );
 }
 

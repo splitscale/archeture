@@ -1,10 +1,10 @@
-# Software Design Description (SDD)
+# Software Design Document (SDD)
 
-Status: later. The SAD already uses the IEEE 1016 viewpoints, so this kind overlaps the SAD. Add it only when a user asks for an SDD by name.
+Status: available. IEEE 1016-2009 names this document the Software Design Description. archeture calls it the Software Design Document. It goes one level below the SAD: modules, types, interfaces, algorithms and states. Where the project has a SAD, the SDD links to its views instead of repeating them.
 
 ## Purpose
 
-The SDD describes the design of the software in enough detail to build and maintain it. It goes below the architecture to the design elements, their attributes and their algorithms.
+The Software Design Document describes the design of the software in enough detail to build and maintain it. It goes below the architecture to the design elements, their attributes and their algorithms.
 
 ## Conforms to
 

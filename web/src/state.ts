@@ -1,7 +1,7 @@
 // App state as one external store (React's useSyncExternalStore pattern) plus the actions that change it.
 // Components read S during render; actions mutate S and call update(), which re-renders subscribers.
 import { useSyncExternalStore } from 'react';
-import type { Anchor, Block, Caret, Chat, Chip, Context, LoadResult, Issue, Menu, RenderType, Section, TextRange, Thread } from './types';
+import type { Anchor, Block, Caret, Chat, ChatEvent, Chip, CodeRef, Context, LoadResult, Issue, Menu, RenderType, Section, TextRange, Thread } from './types';
 
 // The access token comes in the address that archeture prints (?token=...). Keep it for reloads
 // of this tab, and take it out of the address bar.
@@ -79,7 +79,7 @@ interface State {
   /** The start screen, while a project is open. */
   home: boolean;
   issues: Issue[];
-  dialog: { kind: 'new' } | { kind: 'code'; path: string; line?: number } | { kind: 'rename'; id: string } | null;
+  dialog: { kind: 'new'; pick?: string } | { kind: 'code'; path: string; line?: number } | { kind: 'rename'; id: string } | { kind: 'guide'; id?: string } | null;
   ctx: Context;
   chips: Chip[];
   editing: string | null;
@@ -104,10 +104,12 @@ interface State {
   side: Side | null;
   homeExplorer: boolean;
   /** The level whose card is open over the footer. */
-  problems: Issue['level'] | null;
+  problems: boolean;
   /** The hover card of a squiggle: the issues under it and where it is. `kbd`: opened from the keyboard. */
   issueCard: { keys: string[]; rect: Anchor; kbd: boolean } | null;
   conflicts: Record<string, { fresh: Block; mine: string }>;
+  /** For each chat, the block its agent is about to change (or to add a block after), until the tool answers. */
+  writing: Record<string, { block: string; add: boolean }>;
   focusOnMount: string | null;
   version: number;
 }
@@ -134,9 +136,10 @@ export const S: State = {
   jot: false,
   side: startSide(),
   homeExplorer: true,
-  problems: null,
+  problems: false,
   issueCard: null,
   conflicts: {},
+  writing: {},
   focusOnMount: null,
   version: 0,
 };
@@ -386,9 +389,9 @@ export async function keepCite(block: string, cite: string, detach: boolean) {
 }
 
 /** One chat that fixes every issue of a level. */
-export function fixAllWithAgent(level: 'error' | 'warning') {
+export function fixAllWithAgent() {
   S.active = null;
-  sendMessage(`Fix every ${level} that validate finds, and nothing else. Run validate first, change only what each one needs, and run validate again at the end. Ask me with ask_user, once for all of them, about what only I can decide.`, { blocks: [], text: [], caret: null }).catch(() => {});
+  sendMessage(`Fix every error and warning that validate finds, and nothing else. Leave the hints: they are about text that I wrote. Run validate first, change only what each one needs, and run validate again at the end. Ask me with ask_user, once for all of them, about what only I can decide.`, { blocks: [], text: [], caret: null }).catch(() => {});
 }
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -846,5 +849,44 @@ export async function closeChat(id: string | null) {
 export async function setWatchCode(on: boolean) {
   if (!(await call('set_watch_code', { on }).then(() => true, () => false))) return;
   S.D!.watch_code = on;
+  update();
+}
+
+/** The write tools whose target the page shows while the agent works on it. */
+const WRITE_TOOLS = ['write_text', 'write_table', 'write_diagram', 'write_code', 'set_render_type', 'add_block', 'generate_table'];
+/** Follows a chat's tool calls: a write marks its block as about to change, its answer clears the mark. */
+export function trackWriting(chat: string, ev: ChatEvent): boolean {
+  if (ev.kind === 'writing' && ev.block) { S.writing[chat] = { block: ev.block, add: !!ev.add }; return true; }
+  if (ev.kind === 'tool' && ev.name && WRITE_TOOLS.includes(ev.name)) {
+    const target = ev.args?.[ev.name === 'add_block' ? 'after' : 'block_id'];
+    if (typeof target === 'string') { S.writing[chat] = { block: target, add: ev.name === 'add_block' }; return true; }
+  }
+  if ((ev.kind === 'tool_result' || ev.kind === 'done') && S.writing[chat]) { delete S.writing[chat]; return true; }
+  return false;
+}
+/** How the agent works on a block now: changes it, adds one after it, or neither. */
+export const writingOn = (id: string) => Object.values(S.writing).find((w) => w.block === id) ?? null;
+
+/** Opens the code viewer at a file and line. */
+export function openCode(path: string, line?: number | null) {
+  S.dialog = { kind: 'code', path, line: line ?? undefined };
+  update();
+}
+
+// The code links of each block, by block and rev, so a block is asked for once until it changes.
+const refCache = new Map<string, Promise<CodeRef[]>>();
+/** Where each code link of a block points: name, file and line (code_refs). */
+export function codeRefs(block: string, rev: number): Promise<CodeRef[]> {
+  const key = block + ':' + rev;
+  let p = refCache.get(key);
+  if (!p) { p = invoke<CodeRef[]>('code_refs', { block }).catch(() => []); refCache.set(key, p); }
+  return p;
+}
+
+/** Chips of linked code under each block: on unless the user turned them off. One setting for every
+    project, kept in this browser. */
+export const showCodeRefs = () => localStorage.getItem('code-chips') !== '0';
+export function setShowCodeRefs(on: boolean) {
+  if (on) localStorage.removeItem('code-chips'); else localStorage.setItem('code-chips', '0');
   update();
 }

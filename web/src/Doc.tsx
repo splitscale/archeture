@@ -6,6 +6,10 @@ import {
   S, RICH_TYPES, block, call, sectionOf, editArea, finishEdit, openCompose, openMenu, pushCtx, refreshThreads, scheduleRichSave,
   resolveConflict, rich, selectBlock, setCaret, startEdit, tableFits, update,
 } from './state';
+import { renameDoc, showCodeRefs, toast, writingOn } from './state';
+import { CodeRefs } from '@/components/code/CodeRef';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { BlockIssues, IssueDescriptions, Squiggle, sectionIssues } from './Issues';
 import { NotesDock, TakeNotesButton } from './Jot';
 import { RichBlock, useLiveBlock } from './RichEditor';
@@ -191,7 +195,7 @@ export function Doc() {
   return (
     <main className="w-[860px] max-w-full min-w-0 px-10 pt-6 pb-20 pl-20">
       <article ref={article} id="doc" className="relative max-w-[760px]">
-        <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold">{S.D!.doc!.title}</h1>
+        <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold"><DocTitle key={S.D!.doc!.id + S.D!.doc!.title} /></h1>
         {S.D!.sections.map((s) => {
           const vp = vps[`${s.num} ${s.title}`];
           const sub = s.num.includes('.');
@@ -211,7 +215,7 @@ export function Doc() {
               {vp && <Note>Viewpoint: {vp.vp} · concerns framed: {vp.concerns}</Note>}
               {sad && s.num === '4' && <Note>One view for each viewpoint (IEEE 1016 design viewpoints)</Note>}
               {sad && s.num === '7' && <Note>Viewpoint: Security · method: STRIDE per element</Note>}
-              {s.blocks.map((b) => <Block key={b.id} b={b} />)}
+              {s.blocks.map((b, i) => <Block key={b.id} b={b} next={s.blocks[i + 1]} />)}
             </div>
           );
         })}
@@ -272,18 +276,63 @@ function useFitCss(b: BlockData, fit: boolean): string {
   return css;
 }
 
-function Block({ b }: { b: BlockData }) {
+/** Over a block the agent is about to change: the scaffold (outline, moving hatch and sheen, in CSS on
+    [data-writing]) and a tag that says so. The content stays readable under it. */
+const Construction = ({ label }: { label: string }) => (
+  <>
+    <span aria-hidden="true" className="construction" />
+    <Badge variant="secondary" className="construction-tag pointer-events-none absolute -top-2.5 right-1 z-10">
+      <Sparkles data-icon="inline-start" aria-hidden="true" /><span className="shimmer">{label}</span>
+    </Badge>
+  </>
+);
+
+/** Where the agent adds a block: lines of the size of a paragraph, under the same scaffold, until it lands. */
+const BlockSkeleton = () => (
+  <div data-writing role="status" aria-label="The agent is adding a block" className="block relative my-1 py-1.5">
+    <div className="flex flex-col gap-2 py-1">
+      <Skeleton className="h-3 w-[92%] motion-reduce:animate-none" /><Skeleton className="h-3 w-[84%] motion-reduce:animate-none" /><Skeleton className="h-3 w-[58%] motion-reduce:animate-none" />
+    </div>
+    <Construction label="Adding a block" />
+  </div>
+);
+
+/** The title of the open document, editable in place. Enter or leaving the field renames the document,
+    Esc puts the title back. Its folder keeps its name, so links to it keep working. */
+function DocTitle() {
+  const doc = S.D!.doc!;
+  const [text, setText] = useState(doc.title);
+  const save = async (el: HTMLInputElement) => {
+    const t = text.trim();
+    if (!t || t === doc.title) { setText(doc.title); return; }
+    try { await renameDoc(doc.id, t); } catch (e) { toast(String(e), 6000); setText(doc.title); el.focus(); }
+  };
+  return (
+    <input aria-label="Document title" value={text} spellCheck={false} onInput={(e) => setText(e.currentTarget.value)}
+      onBlur={(e) => save(e.currentTarget)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === 'Escape') { e.preventDefault(); setText(doc.title); requestAnimationFrame(() => (e.target as HTMLInputElement).blur()); }
+      }}
+      className="doc-title m-0 w-full rounded-md border-0 bg-transparent p-0 font-[inherit] text-[length:inherit] leading-tight text-ink outline-none focus-visible:shadow-none" />
+  );
+}
+
+function Block({ b, next }: { b: BlockData; next?: BlockData }) {
   const fit = ['table', 'matrix', 'keyvalue'].includes(b.render_as) && tableFits(b.id);
   const fitCss = useFitCss(b, fit);
   const isRich = RICH_TYPES.includes(b.render_as);
   const selected = S.ctx.blocks.includes(b.id);
   const conflict = S.conflicts[b.id];
   const ref = useRef<HTMLDivElement>(null);
+  const w = writingOn(b.id), busy = !!w && !w.add;
   return (
     <>
       <div
         ref={ref}
         id={b.id}
+        data-writing={busy || undefined}
+        aria-busy={busy || undefined}
         className={'block group relative my-1 py-0.5' + (selected ? ' selected' : '')}
         style={b.indent ? { marginLeft: INDENT } : undefined}
         onContextMenu={(e) => { e.preventDefault(); selectBlock(b.id, false); openMenu({ kind: 'block', id: b.id, rect: { left: e.clientX, top: e.clientY, bottom: e.clientY } }); }}
@@ -331,9 +380,12 @@ function Block({ b }: { b: BlockData }) {
         ) : (
           <SourceBody b={b} selected={selected} />
         )}
+        {showCodeRefs() && <CodeRefs block={b} next={next} className="mt-1.5" />}
         <BlockIssues id={b.id} />
         {conflict && <ConflictBar id={b.id} fresh={conflict.fresh} />}
+        {busy && <Construction label="Writing" />}
       </div>
+      {w?.add && <BlockSkeleton />}
       {S.composer?.block === b.id && <Composer />}
     </>
   );

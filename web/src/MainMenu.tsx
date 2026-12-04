@@ -87,7 +87,7 @@ export function MainMenu() {
           <Item keys="undo" off={none} run={undo}>Undo</Item><Item keys="redo" off={none} run={redo}>Redo</Item>
         </Sub>
         <Sub label="View">
-          <Item off={none} run={() => toggleProblems('error')}>Errors</Item><Item off={none} run={() => toggleProblems('warning')}>Warnings</Item><Item off={none} run={() => toggleProblems('hint')}>Hints</Item>
+          <Item keys="problems" off={none} run={toggleProblems}>Problems</Item>
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem disabled={none} checked={!none && docTablesFit()} onCheckedChange={setDocTablesFit}>Wrap all tables to fit</DropdownMenuCheckboxItem>
           <Sub label="Theme">
@@ -102,7 +102,10 @@ export function MainMenu() {
           <Item run={rebuildGraph}>Rebuild the graph now</Item>
           <DropdownMenuCheckboxItem checked={D.watch_code} onCheckedChange={setWatchCode}>Rebuild the graph when code changes</DropdownMenuCheckboxItem>
         </Sub>
-        <Sub label="Help"><Item keys="help" run={() => { S.help = true; update(); }}>Keyboard shortcuts</Item></Sub>
+        <Sub label="Help">
+          <Item run={() => openDialog({ kind: 'guide' })}>Document guide</Item>
+          <Item keys="help" run={() => { S.help = true; update(); }}>Keyboard shortcuts</Item>
+        </Sub>
       </DropdownMenuContent>
     </DropdownMenu>
   );

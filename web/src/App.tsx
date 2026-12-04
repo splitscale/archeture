@@ -9,6 +9,7 @@ import {
   openCompose, openMenu, pickFolder, pushCtx, refreshThreads, reload, saveNow, scheduleReload, sendMessage, setBlock,
   setTableFit, showComposer, tableFits, startEdit, toast, update, useStore,
 } from './state';
+import { trackWriting } from './state';
 import { clearHistory, deleteBlocks, duplicateBlock, highlight, indentBlock, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
 import { mod, type Shortcut } from './shortcuts';
 import { Keys, ShortcutsDialog } from './Keys';
@@ -224,6 +225,8 @@ function useListeners() {
         const { chat, ev } = payload;
         let c = S.chats.get(chat);
         if (ev.kind === 'delta') { setLive(chat, ev.html ?? ''); return; }
+        if (ev.kind === 'writing') { trackWriting(chat, ev); update(); return; }
+        trackWriting(chat, ev);
         if (!c) { c = { title: 'Chat', running: true, events: [] }; S.chats.set(chat, c); }
         c.events?.push(ev);
         if (ev.kind === 'text' || ev.kind === 'done') setLive(chat, null);

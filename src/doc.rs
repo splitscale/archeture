@@ -239,7 +239,7 @@ fn migrate(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// IDs of the documents, by title.
+/// The documents, in the order of the life cycle (see kinds::SOURCES), then by title.
 pub fn list(root: &Path) -> Vec<Doc> {
     let mut out: Vec<Doc> = fs::read_dir(root.join("docs"))
         .into_iter()
@@ -247,7 +247,7 @@ pub fn list(root: &Path) -> Vec<Doc> {
         .flatten()
         .filter_map(|e| Doc::load(root, e.file_name().to_str()?).ok())
         .collect();
-    out.sort_by_key(|d| (d.kind().id.clone(), d.title().to_lowercase()));
+    out.sort_by_key(|d| (crate::kinds::order(&d.kind().id), d.title().to_lowercase()));
     out
 }
 
@@ -849,7 +849,8 @@ impl Doc {
                 sentences: edits.into_iter().map(|(r, _)| r).collect(),
             });
         };
-        let sad = self.file.kind == "sad";
+        // The SAD and the Software Design Document: each view in Section 4 has its viewpoint in Section 3.
+        let sad = self.file.kind == "sad" || self.file.kind == "sdd";
         let viewpoints = if sad { self.section_text("3")? } else { String::new() };
         for s in &self.file.sections {
             if sad && s.num.starts_with("4.") && !viewpoints.contains(&format!("{} {}", s.num, s.title)) {
@@ -975,21 +976,27 @@ impl Doc {
         if self.file.kind == "charter" {
             self.charter_rules(&mut add)?;
         }
+        if self.file.kind == "brd" {
+            self.brd_rules(&mut add)?;
+        }
+        if self.file.kind == "strd" {
+            self.strd_rules(&mut add)?;
+        }
+        if self.file.kind == "srs" {
+            self.srs_rules(&mut add)?;
+        }
+        if self.file.kind == "interface-spec" {
+            self.interface_rules(&mut add)?;
+        }
         Ok(out)
     }
 
     /// The rules of a Project Charter: the client has a decision maker, out of scope is not empty, each
     /// deliverable has a criterion that someone can check, and IDs resolve.
     fn charter_rules(&self, add: &mut impl FnMut(&'static str, &Section, Option<&Block>, &str, Option<&'static str>, String)) -> Result<()> {
-        let first = |num: &str| -> Result<Option<(Section, Block)>> {
-            let Ok(s) = self.section(num) else { return Ok(None) };
-            let s = s.clone();
-            Ok(self.blocks(&s)?.into_iter().next().map(|b| (s, b)))
-        };
-        let ids_of = |num: &str| -> Vec<String> { self.section_text(num).map(|t| id_rows(&t).into_iter().map(|r| r.0).collect()).unwrap_or_default() };
-        let refs = |cell: &str| -> Vec<String> {
-            cell.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').filter(|w| is_id(w)).map(String::from).collect()
-        };
+        let first = |num: &str| self.first_block(num);
+        let ids_of = |num: &str| self.row_ids(num);
+        let refs = id_refs;
         if let Some((s, b)) = first("2")? {
             let rows = table(&b.content);
             let client = rows.iter().any(|r| r.get("party").is_some_and(|p| p.to_lowercase().contains("client")) && r.get("decision maker").is_some_and(|d| d.to_lowercase().starts_with('y')));
@@ -1043,6 +1050,11 @@ impl Doc {
                 }
             }
         }
+        self.unique_ids(add)
+    }
+
+    /// Each ID of a row is used once in the document.
+    fn unique_ids(&self, add: &mut impl FnMut(&'static str, &Section, Option<&Block>, &str, Option<&'static str>, String)) -> Result<()> {
         let mut seen = HashSet::new();
         for s in &self.file.sections {
             for b in self.blocks(s)? {
@@ -1054,6 +1066,135 @@ impl Doc {
             }
         }
         Ok(())
+    }
+
+    /// The first block of a section, with the section. None when the document has no such section.
+    fn first_block(&self, num: &str) -> Result<Option<(Section, Block)>> {
+        let Ok(s) = self.section(num) else { return Ok(None) };
+        let s = s.clone();
+        Ok(self.blocks(&s)?.into_iter().next().map(|b| (s, b)))
+    }
+
+    /// The IDs of the table rows in a section.
+    fn row_ids(&self, num: &str) -> Vec<String> {
+        self.section_text(num).map(|t| id_rows(&t).into_iter().map(|r| r.0).collect()).unwrap_or_default()
+    }
+
+    /// The rules of a Software Requirements Specification: each requirement in Section 3 says shall, has a
+    /// priority and a verification method, and IDs are unique.
+    fn srs_rules(&self, add: &mut impl FnMut(&'static str, &Section, Option<&Block>, &str, Option<&'static str>, String)) -> Result<()> {
+        for s in self.file.sections.iter().filter(|s| s.num.starts_with("3.")) {
+            for b in self.blocks(s)? {
+                for r in table(&b.content) {
+                    let id = r.get("id").cloned().unwrap_or_default();
+                    let cell = |c: &str| r.get(c).map_or(String::new(), |v| v.trim().to_lowercase());
+                    if id.is_empty() {
+                        continue;
+                    }
+                    if !cell("requirement").split(|c: char| !c.is_alphabetic()).any(|w| w == "shall") {
+                        add("warning", s, Some(&b), &format!("shall-{id}"), None, format!("{id}: write the requirement with shall"));
+                    }
+                    if !["essential", "conditional", "optional"].contains(&cell("priority").as_str()) {
+                        add("warning", s, Some(&b), &format!("priority-{id}"), None, format!("{id}: give a priority: essential, conditional or optional"));
+                    }
+                    if !["inspection", "analysis", "demonstration", "test"].contains(&cell("verification").as_str()) {
+                        add("warning", s, Some(&b), &format!("verify-{id}"), None, format!("{id}: say how it is verified: inspection, analysis, demonstration or test"));
+                    }
+                }
+            }
+        }
+        self.unique_ids(add)
+    }
+
+    /// The rules of an Interface Specification: each interface in the inventory has its own subsection in
+    /// Section 4, and IDs are unique.
+    fn interface_rules(&self, add: &mut impl FnMut(&'static str, &Section, Option<&Block>, &str, Option<&'static str>, String)) -> Result<()> {
+        let titles: Vec<String> = self.file.sections.iter().filter(|s| s.num.starts_with("4.")).map(|s| s.title.to_lowercase()).collect();
+        if let Some((s, b)) = self.first_block("3")? {
+            for r in table(&b.content) {
+                let name = r.get("interface").map_or("", |v| v.trim());
+                if !name.is_empty() && !titles.iter().any(|t| t.contains(&name.to_lowercase())) {
+                    add("warning", &s, Some(&b), &format!("section-{name}"), None, format!("{name} has no subsection in Section 4"));
+                }
+            }
+        }
+        self.unique_ids(add)
+    }
+
+    /// The rules of a Stakeholder Requirements Document: each user requirement names a stakeholder that
+    /// exists and has a priority, and IDs are unique. How many stakeholders there are is the user's choice:
+    /// nothing checks the count.
+    fn strd_rules(&self, add: &mut impl FnMut(&'static str, &Section, Option<&Block>, &str, Option<&'static str>, String)) -> Result<()> {
+        let stakeholders = self.row_ids("2");
+        if let Some((s, b)) = self.first_block("5")? {
+            for r in table(&b.content) {
+                let id = r.get("id").cloned().unwrap_or_default();
+                let cell = |c: &str| r.get(c).map_or("", String::as_str);
+                if cell("stakeholder").trim().is_empty() {
+                    add("error", &s, Some(&b), &format!("owner-{id}"), None, format!("{id} has no stakeholder"));
+                }
+                if !["must", "should", "could", "won't", "wont"].contains(&cell("priority").trim().to_lowercase().as_str()) {
+                    add("warning", &s, Some(&b), &format!("priority-{id}"), None, format!("{id}: give a priority: Must, Should, Could or Won't"));
+                }
+                for x in id_refs(cell("stakeholder")).into_iter().filter(|x| !stakeholders.contains(x)) {
+                    add("error", &s, Some(&b), &format!("ref-{id}-{x}"), None, format!("{id} names {x}, which does not exist"));
+                }
+            }
+        }
+        self.unique_ids(add)
+    }
+
+    /// The rules of a Business Requirements Document: out of scope is not empty, each business requirement
+    /// names a stakeholder and a goal that exist and has a priority, each goal has a requirement and a
+    /// measure, and IDs are unique.
+    fn brd_rules(&self, add: &mut impl FnMut(&'static str, &Section, Option<&Block>, &str, Option<&'static str>, String)) -> Result<()> {
+        let first = |num: &str| self.first_block(num);
+        let ids_of = |num: &str| self.row_ids(num);
+        let refs = id_refs;
+        if let Some((s, b)) = first("1.2")? {
+            let rows = table(&b.content);
+            if !rows.is_empty() && !rows.iter().any(|r| r.get("in or out").is_some_and(|v| v.trim().eq_ignore_ascii_case("out"))) {
+                add("error", &s, Some(&b), "out", None, "The scope has no Out item".into());
+            }
+        }
+        let (stakeholders, goals) = (ids_of("2"), ids_of("3.2"));
+        if let Some((s, b)) = first("3.2")? {
+            for r in table(&b.content) {
+                let id = r.get("id").cloned().unwrap_or_default();
+                if r.get("measure").is_none_or(|m| m.trim().is_empty()) {
+                    add("warning", &s, Some(&b), &format!("measure-{id}"), None, format!("{id} has no measure: say how to check it"));
+                }
+            }
+        }
+        let mut met = HashSet::new();
+        if let Some((s, b)) = first("4.2")? {
+            for r in table(&b.content) {
+                let id = r.get("id").cloned().unwrap_or_default();
+                let cell = |c: &str| r.get(c).map_or("", String::as_str);
+                if cell("stakeholder").trim().is_empty() {
+                    add("error", &s, Some(&b), &format!("owner-{id}"), None, format!("{id} has no stakeholder"));
+                }
+                if cell("goal").trim().is_empty() {
+                    add("warning", &s, Some(&b), &format!("goal-{id}"), None, format!("{id} serves no goal"));
+                }
+                if !["must", "should", "could", "won't", "wont"].contains(&cell("priority").trim().to_lowercase().as_str()) {
+                    add("warning", &s, Some(&b), &format!("priority-{id}"), None, format!("{id}: give a priority: Must, Should, Could or Won't"));
+                }
+                for (col, known) in [("stakeholder", &stakeholders), ("goal", &goals)] {
+                    for x in refs(cell(col)) {
+                        if known.contains(&x) { met.insert(x); } else {
+                            add("error", &s, Some(&b), &format!("ref-{id}-{x}"), None, format!("{id} names {x}, which does not exist"));
+                        }
+                    }
+                }
+            }
+            if !table(&b.content).is_empty() {
+                for g in goals.iter().filter(|g| !met.contains(*g)) {
+                    add("warning", &s, Some(&b), &format!("unmet-{g}"), None, format!("No business requirement serves {g}"));
+                }
+            }
+        }
+        self.unique_ids(add)
     }
 
     /// The issue as one line of text.
@@ -1124,6 +1265,11 @@ pub fn is_case_id(w: &str) -> bool {
 
 /// First cell of each row of the Markdown tables in `md`, without the header rows.
 /// An ID such as COND-001 or G-01: capitals and digits, a dash, then digits.
+/// The IDs named in a table cell, such as "SH-01, SH-03".
+fn id_refs(cell: &str) -> Vec<String> {
+    cell.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').filter(|w| is_id(w)).map(String::from).collect()
+}
+
 pub fn is_id(c: &str) -> bool {
     c.split_once('-').is_some_and(|(a, n)| {
         a.starts_with(|x: char| x.is_ascii_uppercase()) && a.chars().all(|x| x.is_ascii_uppercase() || x.is_ascii_digit()) && !n.is_empty() && n.chars().all(|x| x.is_ascii_digit())
@@ -1344,7 +1490,7 @@ mod tests {
         let doc = tmp_doc("titles");
         let p = doc.project_root().to_path_buf();
         assert!(Doc::create(&p, "sad", "", &[], &[]).is_err());
-        assert!(Doc::create(&p, "srs", "", &[], &[]).is_err());
+        assert!(Doc::create(&p, "nope", "", &[], &[]).is_err());
         let mut web = Doc::create(&p, "sad", "Web app: architecture", &[], &[]).unwrap();
         assert_eq!(web.id, "web-app-architecture");
         assert!(web.rename(" software architecture DOCUMENT ").is_err());

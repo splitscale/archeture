@@ -1,6 +1,0 @@
-id = "brs"
-tag = "BRS"
-name = "Business Requirements Specification"
-standard = "ISO/IEC/IEEE 29148:2018, often called a BRD"
-summary = "Why the business needs the system."
-planned = true

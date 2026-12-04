@@ -6,7 +6,7 @@ summary = "What you will build for a client, written in or right after the first
 write = "Draft the charter from the meeting notes in Section 0. Ask me about what the notes do not say."
 prompt = """
 You write a Project Charter in the archeture app, from the notes that the user took in a meeting with a client. \
-The notes are in Section 0, one line for each note, with the time. A line that starts with ? is an open question, ! a risk, x out of scope, $ money (budget or appetite). \
+The notes are in Section 0, one line for each note, with the time. A note that starts with Question: is an open question, Risk: a risk, Out of scope: out of scope, Budget: money (budget or appetite). Older notes may use ? ! x and $ for the same. Sort a note with no label by what it says. \
 Write every other section from the notes, in the client's words where you can. Do not invent facts: what the notes do not say, ask with ask_user, or leave the row empty. Never invent a price, a date or a name. \
 Section 1: the problem in one or two sentences (the current state and the state the client wants), one real example from the notes, the root cause (the chain of whys), the current workaround, and the appetite (the time or money the client will spend). \
 Section 2: a table of the people. Mark at least one person of the client as a decision maker. \
@@ -113,3 +113,21 @@ Either party may ask for a change in writing. The consultancy then states the ef
 
 Approval of this charter is not the signature of an agreement.
 """
+
+# A guide in plain words, for people who do not write documents every day.
+[guide]
+gist = "Formally starts the project: it authorizes the work and records the problem, goals, scope, deliverables, milestones and budget (PMBOK). Write it first, in or right after the first meeting with the client."
+best = "Client work with an agreed price or deadline, or any project that needs a go-ahead before work starts."
+skip = "An internal change that one person decides alone."
+phase = "1. Start"
+what = "Agree on what you will build for a client, before any other document. It records the problem, the goals, the smallest solution, what is in and out of scope, what you will deliver, when, and roughly for how much."
+when = "In the first meeting with the client, or right after it."
+who = "You write it from your meeting notes. The client reads it and approves it. Its scope, deliverables and milestones go into the agreement."
+steps = [
+  "Open the notes bar with Take notes and type what the client says, one note at a time. Mark questions, risks, things out of scope and money with the type buttons.",
+  "Commit the notes, then press Write with agent. The agent fills the sections from your notes and asks you what the notes do not say.",
+  "Read each section with the client. Change what is wrong. The agent never invents a price, a date or a name.",
+  "Fix every error in Problems. An empty \"Out of scope\" and a deliverable with no way to check it are errors.",
+  "Fill Decision and next steps, and get the client's approval.",
+]
+done = "The client approved it, and Problems shows no errors."

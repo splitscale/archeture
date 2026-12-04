@@ -1,6 +1,6 @@
 # Software Requirements Specification (SRS)
 
-Status: later. The code shows what the system does, not what it is meant to do. An SRS from archeture is a draft of recovered requirements that a person corrects.
+Status: available.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ The SRS states the requirements of the software: its functions, its quality attr
 
 The item names in the outline below come from the §9.6 table of contents of the standard. The order of the numbered chapters is recalled from memory of the §8.5.2 example outline. Verify it against the standard before a release.
 
-The SRS is the software end of the 29148 chain. A BRS ([brs.md](brs.md)) states the business need above it, and the Test Specification ([test-spec.md](test-spec.md)) verifies it below.
+The SRS is the software end of the 29148 chain. A BRD ([brd.md](brd.md)) states the business need above it, and the Test Specification ([test-spec.md](test-spec.md)) verifies it below.
 
 ## Outline
 
@@ -41,7 +41,7 @@ The SRS is the software end of the 29148 chain. A BRS ([brs.md](brs.md)) states 
 | 3.8 | Software system attributes | §9.6.18 | Yes | table | you |
 | 4 | Verification | §9.6.19 | Yes | matrix | generate_table verification (planned) |
 | A | Appendix: supporting information | §9.6.20 | No | prose | agent |
-| B | Appendix: traceability to business requirements | | No | matrix | generate_table brs_trace (planned), when a BRS exists |
+| B | Appendix: traceability to business requirements | | No | matrix | generate_table brd_trace (planned), when a BRD exists |
 
 ## Requirement fields (§3)
 
@@ -51,7 +51,7 @@ The SRS is the software end of the 29148 chain. A BRS ([brs.md](brs.md)) states 
 | Requirement | One sentence with shall |
 | Rationale | Why the requirement exists, if the source shows it |
 | Source | The stakeholder, the document or the code that gives the requirement |
-| Refines | The BRS requirement ID, when a BRS exists |
+| Refines | The BRD requirement ID (BR-001), when a BRD exists |
 | Priority | For example: essential, conditional, optional |
 | Verification method | Inspection, analysis, demonstration or test |
 
@@ -69,7 +69,7 @@ The SRS is the software end of the 29148 chain. A BRS ([brs.md](brs.md)) states 
 - Each requirement uses shall. The verbal forms follow the writing guide.
 - Each requirement has a verification method.
 - Each requirement with the method "test" has a row in §4. After the Test Specification exists, the row names a case ID.
-- When the project has a BRS, each §3 requirement names the business requirement it refines, or is marked "derived".
+- When the project has a BRD, each §3 requirement names the business requirement it refines, or is marked "derived".
 - The common rules: required sections have content, cites are in the graph, diagrams render.
 
 ## Generators
@@ -80,7 +80,7 @@ The SRS is the software end of the 29148 chain. A BRS ([brs.md](brs.md)) states 
 | generate_table | module | Exists |
 | generate_table | interfaces | Exists |
 | generate_table | verification | Planned: requirements against Test Specification cases |
-| generate_table | brs_trace | Planned: SRS requirements against BRS requirements |
+| generate_table | brd_trace | Planned: SRS requirements against BRD requirements |
 
 ## What the code graph supplies
 

@@ -21,10 +21,13 @@
   --color-stale: #b06000;
   --color-hint: #0b62c4;
   --color-danger: #aa0000;
+  --color-money: #1a7f37;
   /* shadcn/ui names for the same tokens (src/components/ui). */
   --color-background: var(--color-page);
   --color-foreground: var(--color-ink);
   --color-popover: var(--color-page);
+  --color-card: var(--color-page);
+  --color-card-foreground: var(--color-ink);
   --color-popover-foreground: var(--color-ink);
   --color-primary: var(--color-ink);
   --color-primary-foreground: var(--color-page);
@@ -73,6 +76,7 @@
   --color-stale: #e0a050;
   --color-hint: #6cb0ff;
   --color-danger: #ff7b72;
+  --color-money: #56d364;
   --color-comment: #5c4d0f;
   --color-comment-active: #8a6d00;
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.25);
@@ -195,35 +199,24 @@
   .table-add { display: none; }
 }
 
-/* Row and column handles of rich tables (TableHandle.tsx): a small pill on the table's edge. */
-.bn-container .bn-table-handle {
-  width: 14px; height: 26px; min-height: 0; padding: 0; border: 1px solid var(--color-line); border-radius: 999px;
-  background: var(--color-page); color: var(--color-muted-foreground); box-shadow: var(--shadow-soft);
-}
-.bn-container .bn-table-handle:hover, .bn-container .bn-table-handle[aria-expanded="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-page); }
-
 /* Pan and zoom, in full screen. */
 .diagram > .body { overflow: hidden; }
 .diagram:fullscreen > .body { cursor: grab; user-select: none; touch-action: none; }
 .diagram:fullscreen > .body.panning { cursor: grabbing; }
-.bn-container .bn-table-handle svg { color: inherit; fill: none; stroke: currentColor; stroke-width: 3; flex: none; width: 14px; height: 14px; }
-/* Key-value text starts at the table's edge: keep its row handle off the text. */
-/* A row handle keeps a gap from the cell, and the block handle moves left to make room for it. */
-.bn-container .bn-table-handle:not([style*="rotate"]) { position: relative; left: -15px; }
-.rt-keyvalue .bn-table-handle:not([style*="rotate"]) { left: -22px; }
-/* A column handle keeps the same gap from the header cells, above them, so both handles sit off the table alike. */
-.bn-container .bn-table-handle[style*="rotate"] { position: relative; top: -15px; }
-.bn-container:has(.bn-table-handle) .bn-side-menu { translate: -26px 0; }
 .bn-container .bn-editor :is(td, th) { border-color: var(--color-line) !important; }
-/* An open table menu goes over the app header. */
+/* Chips of linked code under the line that names them (inlineRefs.tsx): their own line, not text. */
+.code-refs-inline { display: block; margin: 6px 0 4px; user-select: none; white-space: normal; }
+/* The header row of a rich table: the secondary fill and its text colour, as shadcn's table head. */
+.bn-container .bn-editor th { background: var(--color-secondary); color: var(--color-secondary-foreground); font-weight: 600; }
+/* Row and column handles are BlockNote's own, in their default place and look (TableHandle.tsx adds
+   the menu). An open table menu goes over the app header. */
 .bn-container [data-floating-ui-focusable]:has(.bn-table-handle[aria-expanded="true"]) { z-index: 45 !important; }
 .rt-keyvalue .bn-extend-button-add-remove-columns { display: none; }
+/* BlockNote places the row handle with a fixed offset(-10) (TableHandlesController), made for a wider handle
+   than the 18px one it draws: the handle's middle lands 2px right of the table's border. This centres it on
+   the border, as the column handle already is on the top border. */
+.bn-container .bn-table-handle:not([style*="rotate"]) { translate: -2px 0; }
 
-/* Dragging a row or column (TableHandle.tsx, startDrag). */
-.table-ghost { position: absolute; z-index: 18; overflow: hidden; pointer-events: none; border-radius: 6px; background: var(--color-page); box-shadow: 0 0 0 2px var(--color-ink), var(--shadow-float); will-change: transform; }
-.table-drop { position: absolute; z-index: 19; pointer-events: none; background: var(--color-ink); border-radius: 1px; }
-.dragging-table, .dragging-table * { cursor: grabbing !important; user-select: none; }
-.bn-container .bn-table-handle { cursor: grab; touch-action: none; }
 
 /* Agent chat. */
 .chat .chat-input:focus-visible { outline: none; box-shadow: none; }
@@ -308,8 +301,6 @@ span.squiggle[tabindex]:focus-visible { outline-offset: 3px; }
 /* The card grows from the text it is about. Reduced motion: the rule above drops the animation. */
 .issue-card { transform-origin: top left; animation: pop 140ms var(--ease-soft); }
 .issue-card[data-side="top"] { transform-origin: bottom left; }
-.notes-fab { transition-property: background-color, box-shadow, transform; transition-duration: 160ms; transition-timing-function: var(--ease-soft); }
-.notes-fab:active { transform: scale(0.97); }
 .jot { transform-origin: bottom right; }
 
 /* A light band that sweeps across text while the agent works (as shadcn's shimmer). */
@@ -329,6 +320,47 @@ span.squiggle[tabindex]:focus-visible { outline-offset: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shimmer { animation: none; background-image: none; -webkit-text-fill-color: currentColor; color: var(--color-muted-foreground); }
+}
+
+/* The Meeting notes block right after a commit: a wash of the secondary foreground that fades out. Only
+   opacity moves; with reduced motion it fades without the hold. */
+.notes-added { isolation: isolate; }
+.notes-added::before {
+  content: ''; position: absolute; inset: -4px -8px; z-index: -1; pointer-events: none; border-radius: 10px;
+  background: color-mix(in oklab, var(--color-secondary-foreground) 16%, transparent);
+  opacity: 0; animation: notes-added 1.6s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes notes-added { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .notes-added::before { animation-duration: 0.8s; } }
+
+/* A block the agent is about to change, or is adding: it reads as under construction. A dashed scaffold
+   around it, faint hatching that creeps along, a sheen that passes over, and the content a step back.
+   Only transform and opacity move. With reduced motion, the scaffold and the dimmed content stay. */
+[data-writing] { isolation: isolate; }
+[data-writing] > :not(.construction):not(.construction-tag) { opacity: .55; transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.construction {
+  position: absolute; inset: -6px -8px; z-index: 1; pointer-events: none; overflow: hidden;
+  border: 1.5px dashed color-mix(in oklab, var(--color-ink) 28%, transparent); border-radius: 10px;
+  animation: construction-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.construction::before {
+  content: ''; position: absolute; inset: 0 -24px 0 0;
+  background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--color-ink) 7%, transparent) 0 1.5px, transparent 1.5px 12px);
+  animation: hatch 900ms linear infinite;
+}
+.construction::after {
+  content: ''; position: absolute; inset: 0; width: 40%;
+  background: linear-gradient(100deg, transparent, color-mix(in oklab, var(--color-page) 70%, transparent), transparent);
+  transform: translateX(-120%); animation: sheen 1.8s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+.construction-tag { animation: construction-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes hatch { to { transform: translateX(-16.97px); } }
+@keyframes sheen { to { transform: translateX(270%); } }
+@keyframes construction-in { from { opacity: 0; transform: scale(0.985); } }
+@media (prefers-reduced-motion: reduce) {
+  .construction, .construction-tag { animation: none; }
+  .construction::before, .construction::after { animation: none; }
+  .construction::after { display: none; }
 }
 
 /* While a line is dragged sideways to indent it, the editor's drop line moves to the depth it will get. */

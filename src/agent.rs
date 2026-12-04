@@ -19,6 +19,7 @@ Change only the blocks that the user asks about, and the discussion below a diag
 Below each diagram, the next block is its discussion, a definition list (render type deflist). Start with one sentence of overview. \
 Then write an entry for each thing in the diagram: its name on a line, and on the next line a colon, a space and one to three sentences: what it does, how it does it, and why it is there. Put an empty line between entries. \
 Say why only when the code, an ADR or the document shows the reason; if the reason is not known, say so. \
+The text describes the code for a reader; it is not a list of links, one for each symbol. Write what a reader needs, and link with add_code_ref only the code that a statement is about. When a line is about one symbol, use its name as the code names it (send, Doc, agent::run): the page then shows the code's chip under that line. Do not add names or sentences only to place a chip; a link that no line names shows under its block. In a discussion, the term of an entry may be the name of the diagram node. Write a file or folder as inline code with its path from the project root (`src/app.rs`, `web/src/`). \
 If a diagram has no discussion below it, add one with add_block (render_as deflist). \
 Language: Simplified Technical English with IEEE and ISO terms. Active voice, present tense, one idea in a sentence, at most 25 words. One name for one thing. \
 No semicolons, contractions or words that sell. shall: requirement, should: recommendation, may: permission, can: capability. Do not use must. \
@@ -221,6 +222,19 @@ fn result_text(c: &Value) -> String {
     }
 }
 
+/// The tools that change a block's content, and the block they change: `block_id`, or `after` for a new block.
+pub const WRITES: [&str; 7] = ["write_text", "write_table", "write_diagram", "write_code", "set_render_type", "add_block", "generate_table"];
+
+/// The block that a tool call writes, read from its input while it is still being written: the value of
+/// `block_id` (or `after` for add_block) once its closing quote has arrived.
+pub fn write_target(tool: &str, partial: &str) -> Option<String> {
+    let key = if tool == "add_block" { "\"after\"" } else { "\"block_id\"" };
+    let rest = &partial[partial.find(key)? + key.len()..];
+    let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string()).filter(|v| !v.is_empty())
+}
+
 /// One line of agent output to zero or more chat events.
 pub fn normalize(agent: &str, line: &str) -> Vec<Value> {
     let Ok(v) = serde_json::from_str::<Value>(line) else {
@@ -259,6 +273,12 @@ pub fn normalize(agent: &str, line: &str) -> Vec<Value> {
             }
         }
         "stream_event" if v["event"]["delta"]["type"] == "text_delta" => out.push(json!({"kind": "delta", "text": v["event"]["delta"]["text"]})),
+        // A tool call as it is written: its name first, then its input in pieces. Not kept; it tells the
+        // page early which block the agent is about to write.
+        "stream_event" if v["event"]["type"] == "content_block_start" && v["event"]["content_block"]["type"] == "tool_use" => {
+            out.push(json!({"kind": "tool_input", "name": short_tool(v["event"]["content_block"]["name"].as_str().unwrap_or(""))}))
+        }
+        "stream_event" if v["event"]["delta"]["type"] == "input_json_delta" => out.push(json!({"kind": "tool_input", "json": v["event"]["delta"]["partial_json"]})),
         "user" => {
             for c in v["message"]["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "tool_result") {
                 out.push(json!({"kind": "tool_result", "id": c["tool_use_id"], "ok": c["is_error"] != true, "text": result_text(&c["content"])}));

@@ -1,0 +1,134 @@
+id = "brd"
+tag = "BRD"
+name = "BRD"
+standard = "ISO/IEC/IEEE 29148:2018 §8.2, §9.3 (BRS), IIBA BABOK Guide v3 requirement types"
+summary = "Why the business needs the system: its purpose, scope, stakeholders and their needs, goals, processes, business requirements, rules, constraints and the transition. It comes after the charter and before the SRS. It does not specify the software."
+write = "Write the BRD. Start from the project charter if this project has one. Ask me about what the charter and the notes do not say."
+prompt = """
+You write a Business Requirements Document (BRD) in the archeture app. ISO/IEC/IEEE 29148:2018 calls it the Business Requirements Specification (BRS). Its requirement types come from the IIBA BABOK Guide: business requirements, stakeholder needs and transition requirements. \
+The BRD says why the organization needs the system and what the business needs. It does not say how the software works: that is the SRS. Write no software requirement, screen, technology or design here. \
+Sources: first the project charter, if the project has one (find it with doc_graph and read it with get_block). Trace forward: charter Problem to 1.1, Scope to 1.2, Stakeholders to 2, Goals to 3.2, Constraints to 4.4 and 6. Keep the charter IDs in the Charter column. Then the README. The code graph gives only the information environment (3.4) and the system boundary (5.1). \
+Do not invent facts. Never invent a number, a date, a name, a law or a rule. What the sources do not say, ask with ask_user, a few short questions at a time, then write. Leave a row empty when the answer is not known. \
+Section 1.2: one row for each scope item, In or Out. Out is never empty. \
+Section 2: one row for each stakeholder group and what it needs in a few words. The detailed user requirements go in the StRD. \
+Section 3.2: goals and objectives. Each one has a measure and a target that someone can check. \
+Section 4.1: a flowchart (Mermaid flowchart TD) of the future business process, at most 15 elements, then its discussion as a definition list. Name the current process in the overview sentence. \
+Section 4.2: the business requirements, BR-001 and on. Each is one sentence that starts with The business shall, or The organization shall, and says a need, not a solution. Each has a rationale, a stakeholder from section 2 (SH-01), a goal from section 3.2 (BG-01), and a priority: Must, Should, Could or Won't. Refined by stays empty until an SRS exists; then put the SRS requirement IDs there. \
+Section 5.3: transition requirements, TR-01 and on: what is needed only to move from the current state to the new one, such as data migration, training, parallel running, cutover and the retirement of old systems. \
+Use the IDs: S-01 (scope), SH-01, BG-01, IS-01, BR-001, RU-01, OC-01, OM-01, OQ-01, SC-01, TR-01, PC-01. Mention an ID of this document as [BR-001](#id:BR-001)."""
+sections = [
+  { num = "", title = "Metadata", blocks = ["keyvalue"], source = "you" },
+  { num = "1", title = "Introduction", blocks = [], source = "agent" },
+  { num = "1.1", title = "Business purpose", blocks = ["prose"], source = "agent" },
+  { num = "1.2", title = "Business scope", blocks = ["table"], source = "agent" },
+  { num = "1.3", title = "Business overview", blocks = ["prose"], source = "agent" },
+  { num = "1.4", title = "Definitions, acronyms and abbreviations", blocks = ["table"], source = "agent" },
+  { num = "1.5", title = "References", blocks = ["table"], source = "agent" },
+  { num = "2", title = "Major stakeholders and their needs", blocks = ["table"], source = "agent" },
+  { num = "3", title = "Business management requirements", blocks = [], source = "agent" },
+  { num = "3.1", title = "Business environment", blocks = ["prose"], source = "agent" },
+  { num = "3.2", title = "Mission, goals and objectives", blocks = ["table"], source = "agent" },
+  { num = "3.3", title = "Business model", blocks = ["prose"], source = "agent" },
+  { num = "3.4", title = "Information environment", blocks = ["table"], source = "agent" },
+  { num = "4", title = "Business operational requirements", blocks = [], source = "agent" },
+  { num = "4.1", title = "Business processes", blocks = ["diagram", "deflist"], source = "agent" },
+  { num = "4.2", title = "Business requirements", blocks = ["table"], source = "agent" },
+  { num = "4.3", title = "Business operational policies and rules", blocks = ["table"], source = "agent" },
+  { num = "4.4", title = "Business operational constraints", blocks = ["table"], source = "agent" },
+  { num = "4.5", title = "Business operational modes", blocks = ["table"], source = "agent" },
+  { num = "4.6", title = "Business operational quality", blocks = ["table"], source = "agent" },
+  { num = "4.7", title = "Business structure", blocks = ["prose"], source = "agent" },
+  { num = "5", title = "Operational concept", blocks = [], source = "agent" },
+  { num = "5.1", title = "High-level operational concept", blocks = ["prose"], source = "agent" },
+  { num = "5.2", title = "High-level operational scenarios", blocks = ["table"], source = "agent" },
+  { num = "5.3", title = "Transition requirements", blocks = ["table"], source = "agent" },
+  { num = "6", title = "Project constraints", blocks = ["table"], source = "agent" },
+  { num = "7", title = "Approval", blocks = ["keyvalue"], source = "you" },
+]
+
+[init]
+"1.2" = """
+| ID | In or out | Item | Charter |
+| --- | --- | --- | --- |
+"""
+"1.4" = """
+| Term | Definition |
+| --- | --- |
+"""
+"1.5" = """
+| Document | Version or date | Use |
+| --- | --- | --- |
+"""
+"2" = """
+| ID | Stakeholder | Interest | Needs from the system | Influence | Charter |
+| --- | --- | --- | --- | --- | --- |
+"""
+"3.2" = """
+| ID | Goal or objective | Measure | Target | By when | Charter |
+| --- | --- | --- | --- | --- | --- |
+"""
+"3.4" = """
+| ID | System or information | Owner | How the business uses it |
+| --- | --- | --- | --- |
+"""
+"4.2" = """
+| ID | Requirement | Rationale | Stakeholder | Goal | Priority | Refined by |
+| --- | --- | --- | --- | --- | --- | --- |
+"""
+"4.3" = """
+| ID | Policy or rule | Source | Applies to |
+| --- | --- | --- | --- |
+"""
+"4.4" = """
+| ID | Constraint | Source |
+| --- | --- | --- |
+"""
+"4.5" = """
+| ID | Mode | When | What changes |
+| --- | --- | --- | --- |
+"""
+"4.6" = """
+| ID | Quality | Measure | Target |
+| --- | --- | --- | --- |
+"""
+"5.2" = """
+| ID | Scenario | Stakeholder | Trigger | Outcome |
+| --- | --- | --- | --- | --- |
+"""
+"5.3" = """
+| ID | Transition requirement | Kind | Until |
+| --- | --- | --- | --- |
+"""
+"6" = """
+| ID | Type | Constraint |
+| --- | --- | --- |
+"""
+"7" = """
+| Key | Value |
+| --- | --- |
+| Approved by | |
+| Role | |
+| Date | |
+| Decision | |
+| Comments | |
+
+Approval fixes the business requirements as the baseline for the SRS. A change after approval goes through change control.
+"""
+
+# A guide in plain words, for people who do not write documents every day.
+[guide]
+gist = "Describes why the organization needs the system: its business purpose, scope, environment, processes, rules and constraints (ISO/IEC/IEEE 29148, BRS). Write it after the charter, before anyone talks about features."
+best = "The project changes how a business works, or someone outside the team pays for it and needs to see why."
+skip = "A small tool for your own team with one clear owner."
+phase = "2. Business needs"
+what = "Say why the organization needs the system and what the business needs from it, in business words. It does not describe software."
+when = "After the charter is approved, before anyone talks about features."
+who = "You or a business analyst write it with the client. Managers and the people who pay read it and approve it."
+steps = [
+  "Press Write with agent. The agent starts from the charter and copies its problem, scope, stakeholders and goals.",
+  "Answer the agent's questions about how the business works today and what must change.",
+  "Check the business requirements in 4.2. Each one starts with \"The business shall\", names who needs it and which goal it serves, and has a priority: Must, Should, Could or Won't.",
+  "Fix the warnings in Problems: a goal with no measure, or a goal that no requirement serves.",
+  "Get approval in section 7.",
+]
+done = "Every goal has a measure and at least one requirement, and the people who pay approved it."

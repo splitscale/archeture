@@ -4,7 +4,7 @@ Status: available. Kind id `charter`.
 
 ## Purpose
 
-The charter states what you will build for a client, in or right after the first meeting. It comes before the agreement and before the BRS. It is top level: the problem, the goals, the solution with the least code, the scope, the deliverables, the milestones and the budget. The scope, the deliverables and the milestones are written so that you can paste them into the agreement.
+The charter states what you will build for a client, in or right after the first meeting. It comes before the agreement and before the BRD. It is top level: the problem, the goals, the solution with the least code, the scope, the deliverables, the milestones and the budget. The scope, the deliverables and the milestones are written so that you can paste them into the agreement.
 
 ## Sources
 
@@ -55,14 +55,14 @@ The options in 4.2 go from the least code to the most: a change of process, a sp
 - Each ID is used once (error).
 - The common rule: required sections have content.
 
-## Trace forward into the BRS
+## Trace forward into the BRD
 
-| Charter | BRS ([brs.md](brs.md)) |
+| Charter | BRD ([brd.md](brd.md)) |
 | --- | --- |
 | 1 Problem | 1.1 Business purpose |
 | 5 Scope | 1.2 Business scope |
-| 2 Stakeholders | 2 Major stakeholders |
+| 2 Stakeholders | 2 Major stakeholders and their needs |
 | 3 Goals | 3.2 Mission, goals and objectives |
-| 9 Constraints | 4.3 Business operational constraints, 6 Project constraints |
+| 9 Constraints | 4.4 Business operational constraints, 6 Project constraints |
 
-Later, each goal G-01 needs a BRS requirement, or a note that it was dropped and why.
+Each goal G-01 needs a BRD goal (BG-01) with the charter ID in its Charter column, or a note that it was dropped and why.

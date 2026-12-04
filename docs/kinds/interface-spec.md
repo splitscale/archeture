@@ -1,6 +1,6 @@
 # Interface Specification
 
-Status: later.
+Status: available.
 
 ## Purpose
 

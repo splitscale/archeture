@@ -3,7 +3,7 @@ tag = "SAD"
 name = "Software Architecture Document"
 standard = "ISO/IEC/IEEE 42010:2022, IEEE 1016-2009 viewpoints, STRIDE"
 summary = "Views, decisions and a threat model, written from the code."
-write = "Write the empty and stale sections of the document from the code."
+write = "Write the empty and stale sections of the document from the code. Link the code that each statement is about with add_code_ref, and write files and folders as inline code paths. The text describes the code; it does not need a line for each link."
 prompt = "You write a Software Architecture Document (SAD) in the archeture app."
 sections = [
   { num = "", title = "Metadata", blocks = ["keyvalue"], source = "graph" },
@@ -49,3 +49,20 @@ sections = [
 | State dynamics | States and transitions of key entities | State machine diagram | 4.8 State dynamics view |
 | Resource | Runtime resources, deployment and limits | Deployment diagram | 4.9 Resource view |
 """
+
+# A guide in plain words, for people who do not write documents every day.
+[guide]
+gist = "Describes the system's fundamental structure: its parts, how they relate, and the decisions behind them, shown as views for each stakeholder concern (ISO/IEC/IEEE 42010). Write it once the requirements are clear, and keep it current."
+best = "The system has several parts, services or teams, or it must pass a design or security review."
+skip = "A single script or a small library."
+phase = "5. Architecture"
+what = "Show how the system is built at the top level: its parts, how they talk, the decisions behind them, and the threats to it."
+when = "Once the requirements are known, and again when the code changes."
+who = "An architect or lead developer writes it. Developers and reviewers read it."
+steps = [
+  "Press Write with agent. The agent draws each view from the code.",
+  "Read the discussion under each diagram and correct what is wrong.",
+  "Record each important decision in section 6.",
+  "When code changes, the stale blocks get warnings. Regenerate them or mark them still true.",
+]
+done = "Every view has a diagram and its discussion, and Problems shows no errors."

@@ -8,6 +8,12 @@ Close shots of the real interface, in 4K, in the style of "Introducing Linear Re
 
 Change the code, and archeture shows which docs no longer match, then helps you fix them.
 
+## Catch phrase
+
+**Your docs don't do this.**
+
+It goes in the words around the film: the post's first line, the video's title or description, and the thumbnail. It sits best right before the moment it points at, the squiggle that appears when the code changes (shots 6 to 8). The film itself keeps no text on screen (see Direction). To show it in the film, the one place is a final card after shot 22, which would change that rule.
+
 ## Look
 
 | Trait | Rule |

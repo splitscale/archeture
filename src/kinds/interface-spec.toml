@@ -1,6 +1,69 @@
 id = "interface-spec"
 tag = "API"
 name = "Interface Specification"
-standard = "ISO/IEC/IEEE 29148:2018, IEEE 1016-2009"
-summary = "Public interfaces and their contracts."
-planned = true
+standard = "ISO/IEC/IEEE 29148:2018 interface requirements, IEEE 1016-2009 interface viewpoint"
+summary = "The public interfaces of the code and their contracts: each operation's signature, parameters, return value, errors, preconditions and postconditions, the data types, and the compatibility promises. Written from the code."
+write = "Write the empty and stale sections of the Interface Specification from the code. Link the code that each statement is about with add_code_ref, and write files and folders as inline code paths. The text describes the code; it does not need a line for each link."
+prompt = """
+You write an Interface Specification in the archeture app. It describes the public interfaces of this code for the people and programs that call them. \
+Section 3 is the inventory: one row for each interface (a library API, an HTTP API, a command line, a protocol such as MCP), from generate_table interfaces and the code. \
+Section 4: one subsection for each interface in section 3, made with create_section (4.1, 4.2 and on), titled with the interface's name. In it, for each operation: the signature as code, a table of the parameters and the return value (name, type, required, meaning), the errors it can return, and the preconditions and postconditions as a definition list. \
+Section 5: the data types that the operations take and return. Section 6: each error, when it happens, and what the caller should do. Section 7: how the interfaces are versioned and what changes keep compatibility. \
+Read the code and its doc comments for what the graph does not give: fields, the meaning of an error, preconditions and compatibility. Do not invent a guarantee the code does not keep: ask with ask_user."""
+sections = [
+  { num = "", title = "Metadata", blocks = ["keyvalue"], source = "graph" },
+  { num = "1", title = "Introduction", blocks = [], source = "agent" },
+  { num = "1.1", title = "Purpose", blocks = ["prose"], source = "agent" },
+  { num = "1.2", title = "Scope", blocks = ["prose"], source = "agent" },
+  { num = "1.3", title = "Definitions, acronyms and abbreviations", blocks = ["table"], source = "agent" },
+  { num = "1.4", title = "References", blocks = ["table"], source = "agent" },
+  { num = "2", title = "Interface overview", blocks = ["diagram", "deflist"], source = "graph" },
+  { num = "3", title = "Interface inventory", blocks = ["table"], source = "graph" },
+  { num = "4", title = "Interfaces", blocks = [], source = "agent" },
+  { num = "5", title = "Data types", blocks = ["table"], source = "agent" },
+  { num = "6", title = "Errors", blocks = ["table"], source = "agent" },
+  { num = "7", title = "Versioning and compatibility", blocks = ["prose"], source = "agent" },
+  { num = "A", title = "Appendix: interface usage", blocks = ["table"], source = "agent" },
+]
+
+[init]
+"1.3" = """
+| Term | Definition |
+| --- | --- |
+"""
+"1.4" = """
+| Document | Version or date | Use |
+| --- | --- | --- |
+"""
+"3" = """
+| ID | Interface | Style | Provided by | Used by |
+| --- | --- | --- | --- | --- |
+"""
+"5" = """
+| Type | Fields | Used by |
+| --- | --- | --- |
+"""
+"6" = """
+| ID | Error | When | What the caller should do |
+| --- | --- | --- | --- |
+"""
+"A" = """
+| Interface | Caller | What it uses |
+| --- | --- | --- |
+"""
+
+# A guide in plain words, for people who do not write documents every day.
+[guide]
+gist = "Specifies how this software connects to other systems and people: each interface, its operations, data and errors (ISO/IEC/IEEE 29148, IEEE 1016 interface viewpoint). Write it when other teams or systems depend on yours."
+best = "Other teams, customers or programs call this software and rely on it not to change under them."
+skip = "Code that only your own team calls."
+phase = "7. Interfaces"
+what = "Describe how other programs and people call this software: each operation, what it takes, what it returns, and what can go wrong."
+when = "When other teams or programs depend on this software."
+who = "Developers write it. Developers of other systems read it."
+steps = [
+  "Press Write with agent. The agent lists the interfaces from the code and writes one section for each.",
+  "Check each promise the agent writes: what must be true before a call, and what is true after.",
+  "Say in section 7 what changes keep old callers working.",
+]
+done = "Every interface in the inventory has its own section."
