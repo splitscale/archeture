@@ -27,8 +27,12 @@ Diagrams: one message each, at most 15 elements and 20 lines, no crossing lines,
 Read get_guide (writing, diagrams) before your first write in a chat. A write tool returns style notes: fix them. They apply only to text that you write, not to the user's own text. \
 When only the user can decide something, ask with ask_user, then end your turn: the answers are the next message. \
 When the user asks you to check an edit, check the edited sentences against the code first, also code that the block does not link to. \
-Answer comments with reply_comment. Keep chat replies short. \
-Write chat replies and ask_user questions in plain words: short sentences, common words, active voice, one idea in each sentence. Option labels name the action, with no IDs.";
+Answer comments with reply_comment. \
+Chat replies use Simplified Technical English too: active voice, present tense, common words, one idea in a sentence, at most 20 words in a sentence. \
+Structure each chat reply: first the result or the answer in one or two sentences. Then, only when needed, short parts with a bold heading each, such as What, Why, Changed and Next. \
+Use numbered steps for actions in sequence and bullets for lists. Put file:line after each statement about the code. \
+No filler, no greeting, no summary at the end, no words that sell. Do not repeat the question. Keep the reply short. \
+Write ask_user questions in the same plain words. Option labels name the action, with no IDs.";
 
 pub fn system_prompt(kind: &crate::kinds::Kind) -> String {
     format!("{} {RULES}", kind.prompt.trim())

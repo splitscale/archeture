@@ -323,6 +323,20 @@ export function fixWithAgent(i: Issue) {
   sendMessage(`Fix this issue${i.field ? ` in the field ${i.field}` : ''}: ${i.text} Change only what it needs.${after}`, ctx).catch(() => {});
 }
 
+/** Asks the agent why archeture shows a problem. It explains and changes nothing. */
+export function explainWithAgent(i: Issue) {
+  S.active = null;
+  const where = i.block ? ` in block ${i.block}` : i.section ? ` in section ${i.section}` : '';
+  sendMessage([
+    `Explain this ${i.level}${where}${i.field ? `, field ${i.field}` : ''}: ${i.text}`,
+    'Read the block and the code it is about. Do not change anything.',
+    'Answer in this order, each part under its own short heading:',
+    'What: one sentence that says what is wrong.',
+    'Why: why archeture shows it. Quote the text and the code line (file:line) that do not agree, or the rule that the text breaks.',
+    'Fix: one to three numbered steps that the user can do. Say which step Fix with agent can do.',
+  ].join('\n'), { blocks: i.block ? [i.block] : [], text: [], caret: null }).catch(() => {});
+}
+
 /** A hint: the agent checks the sentences the user edited against the code, first and above all. The
     user wrote that text, so the agent asks before it changes it. archeture keeps only hashes of the
     checked text, so the old sentences are not known. */

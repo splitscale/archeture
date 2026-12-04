@@ -3,10 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, CircleX, Info, Sparkles, TriangleAlert, X } from 'lucide-react';
 import type { Issue } from './types';
-import { S, RICH_TYPES, block, blockName, checkWithAgent, fixAllWithAgent, fixWithAgent, ignoreIssue, keepCite, keepText, sectionOf, settled, selectBlock, startEdit, update } from './state';
+import { S, RICH_TYPES, block, blockName, checkWithAgent, explainWithAgent, fixAllWithAgent, fixWithAgent, ignoreIssue, keepCite, keepText, sectionOf, settled, selectBlock, startEdit, update } from './state';
 import { goToBlock } from './ChatLog';
 import { regenerate } from './actions';
 import { citeOf, descId, openIssues, ruleOf } from './squiggles';
+import { Popover } from '@base-ui/react/popover';
 import { keysOf } from './shortcuts';
 import { Button } from '@/components/ui/button';
 import { IconButton } from './IconButton';
@@ -178,6 +179,7 @@ export function IssueCard() {
           {ruleOf(i).startsWith('code@') && i.block ? (
           <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
             <Button variant="ghost" size="xs" onClick={() => { closeCard(true); regenerate(i.block!); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Regenerate</Button>
+            <Button variant="ghost" size="xs" title="The agent says why this shows, and changes nothing" onClick={() => { closeCard(false); explainWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Explain</Button>
             <Button variant="ghost" size="xs" title="It still matches the code" onClick={() => { closeCard(true); keepText(i.block!); }}>Still true</Button>
             <Button variant="ghost" size="xs" onClick={() => { closeCard(true); ignoreIssue(i.key, true); }}>Ignore</Button>
           </div>
@@ -191,6 +193,7 @@ export function IssueCard() {
           ) : (
           <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
             <Button variant="ghost" size="xs" onClick={() => { closeCard(false); fixWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Fix with agent</Button>
+            <Button variant="ghost" size="xs" title="The agent says why this shows, and changes nothing" onClick={() => { closeCard(false); explainWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Explain</Button>
             <Button variant="ghost" size="xs" onClick={() => fixManually(i)}>Fix manually</Button>
             {citeOf(i)?.changed && i.block && <Button variant="ghost" size="xs" title="The text still says what the code does now" onClick={() => { closeCard(true); keepCite(i.block!, citeOf(i)!.cite, false); }}>Still true</Button>}
             {citeOf(i) && i.block && <Button variant="ghost" size="xs" title="The text is not about this code: stop checking it" onClick={() => { closeCard(true); keepCite(i.block!, citeOf(i)!.cite, true); }}>Detach</Button>}
@@ -285,6 +288,36 @@ function arrows(e: React.KeyboardEvent<HTMLElement>) {
   if (next) { e.preventDefault(); next.focus(); }
 }
 
+/** A problem's icon in the list. Hovered or focused, it opens the problem's card, as VS Code does: the
+    message, where it comes from, and the actions in a row at its foot. */
+function ProblemHover({ i, onAct }: { i: Issue; onAct: () => void }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger openOnHover delay={250} closeDelay={150} aria-label={`${LEVEL[i.level]} details`}
+        className="mt-1 ml-[21px] grid h-5 w-5 shrink-0 cursor-help place-items-center rounded-md border-0 bg-transparent p-0 hover:bg-line/60 focus-visible:outline-offset-0">
+        <IssueIcon level={i.level} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={4} className="isolate z-50">
+          <Popover.Popup className="issue-card w-[min(400px,calc(100vw-16px))] origin-(--transform-origin) overflow-hidden rounded-xl border border-line bg-popover text-[13px] text-popover-foreground shadow-float outline-none transition-[opacity,transform] duration-150 ease-out data-starting-style:scale-[0.97] data-starting-style:opacity-0 data-ending-style:scale-[0.97] data-ending-style:opacity-0 motion-reduce:transition-none">
+            <div className="flex gap-2 px-3 pt-2.5 pb-2">
+              <span className="mt-[3px]"><IssueIcon level={i.level} /></span>
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="m-0 leading-5"><Message i={i} /></p>
+                <p className="m-0 text-xs text-muted-foreground">{i.level !== 'hint' && <span className="font-mono">validate({ruleOf(i)}) </span>}{where(i)}</p>
+              </div>
+            </div>
+            <div className="issue-actions flex gap-0.5 border-t border-divider bg-panel px-1.5 py-1">
+              <Button variant="ghost" size="xs" onClick={() => { onAct(); reveal(i); }}>Go to problem</Button>
+              <Button variant="ghost" size="xs" title="The agent says why this shows, and changes nothing" onClick={() => { onAct(); explainWithAgent(i); }}><Sparkles data-icon="inline-start" aria-hidden="true" />Explain</Button>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
 /** The card of one level, over its count in the footer: the issues grouped by section. A click goes to the issue. */
 export function ProblemsPanel() {
   const [shut, setShut] = useState<Set<string>>(new Set());
@@ -316,15 +349,22 @@ export function ProblemsPanel() {
               <button className="problem-row problem-group focus-visible:outline-offset-[-2px] flex h-7 w-full items-center gap-1 rounded-none border-0 bg-transparent px-2 text-left text-[13px] font-semibold"
                 aria-expanded={isOpen} onClick={() => flip(s.id)}>
                 <ChevronRight size={14} aria-hidden="true" className={'shrink-0 text-muted-foreground transition-transform duration-150 ' + (isOpen ? 'rotate-90' : '')} />
-                <span className="truncate">{s.num ? `${s.num} ` : ''}{s.title}</span>
+                <IssueIcon level={level} />
+                <span className="truncate">{s.title}</span>
                 <span className="ml-1 rounded-full bg-soft px-1.5 text-[11px] leading-4 font-medium text-muted-foreground tabular-nums">{list.length}</span>
               </button>
               {isOpen && list.map((i) => (
-                <button key={i.key} className="problem-row problem-item focus-visible:outline-offset-[-2px] flex min-h-7 w-full items-start gap-2 rounded-none border-0 bg-transparent py-1 pr-3 pl-7 text-left text-[13px] font-normal h-auto"
-                  onClick={() => reveal(i)}>
-                  <span className="min-w-0 flex-1 leading-5"><Message i={i} />
-                    <span className="ml-2 text-xs text-muted-foreground">{where(i)}</span></span>
-                </button>
+                // As in VS Code: the items hang under their group on a guide line, each with its level icon, the
+                // message and then its place, dimmed. The icon opens the problem's card, with its actions.
+                <div key={i.key} className="relative flex items-start hover:bg-soft focus-within:bg-soft">
+                  <span aria-hidden="true" className="absolute inset-y-0 left-[15px] w-px bg-line" />
+                  <ProblemHover i={i} onAct={close} />
+                  <button className="problem-row problem-item focus-visible:outline-offset-[-2px] flex min-h-7 min-w-0 flex-1 items-start rounded-none border-0 bg-transparent py-1 pr-3 pl-1 text-left text-[13px] font-normal h-auto hover:bg-transparent"
+                    onClick={() => reveal(i)}>
+                    <span className="min-w-0 flex-1 leading-5"><Message i={i} />
+                      <span className="ml-2 text-xs text-muted-foreground">{where(i)}</span></span>
+                  </button>
+                </div>
               ))}
             </div>
           );

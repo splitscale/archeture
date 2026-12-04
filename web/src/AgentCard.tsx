@@ -53,16 +53,22 @@ const installed = () => agents().filter((a) => !notInstalled(a));
 const canRun = (a: AgentStatus) => !!a.logged_in && !a.error;
 const nameOf = (a: AgentStatus) => a.name ?? (a.agent === 'codex' ? 'Codex' : a.agent === 'claude' ? 'Claude Code' : a.agent ?? 'Agent');
 
+/** Why an agent can not run, in the words the CLI gave when there are some. */
+const why = (a: AgentStatus) => a.error ? a.error.replace(/\.$/, '') : `${nameOf(a)} is not logged in`;
+
 /** Something needs the user: an error when the project's agent can not run, a warning for any other agent or a plan nearly used. */
 function needs(list: AgentStatus[]): { level: 'error' | 'warning'; text: string; limit?: boolean } | null {
   const [main, ...rest] = list;
   if (!main || (!A.status && !A.list)) return null; // not read yet
-  if (!canRun(main)) return { level: 'error', text: `${nameOf(main)} is not logged in` };
+  if (!canRun(main)) return { level: 'error', text: why(main) };
   const lim = (A.status?.limits ?? S.D?.limits) as AgentStatus['limits'];
-  const full = lim && [lim.five_hour, lim.seven_day].some((w) => w?.used != null && w.used >= 0.9);
-  if (full) return { level: 'warning', text: 'The plan is nearly used', limit: true };
+  const full = lim && (['five_hour', 'seven_day'] as const).find((k) => lim[k]?.used != null && lim[k]!.used! >= 0.9);
+  if (full) {
+    const left = Math.max(0, Math.round((1 - lim[full]!.used!) * 100));
+    return { level: 'warning', text: `${nameOf(main)}: ${left}% of the ${full === 'five_hour' ? '5-hour' : 'weekly'} limit left`, limit: true };
+  }
   const off = rest.find((a) => !canRun(a));
-  return off ? { level: 'warning', text: `${nameOf(off)} is not logged in` } : null;
+  return off ? { level: 'warning', text: why(off) } : null;
 }
 
 // While a chat runs, the card says so with a working word that changes now and then.
