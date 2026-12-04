@@ -4,15 +4,35 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### Added
 
+- A side bar in place of the header: the name, the main menu and the Explorer. Each document in the Explorer unfolds to its sections, and several can be open at once.
+- Drag the side bar's edge to resize it. Click the edge, or press `[`, to close or open the side bar.
+- An agents card at the foot of the side bar: Claude Code and Codex, what is left of each plan, the agent for new chats, log in, log out and switch account, and the settings. While a chat runs, the card shows a working word.
+- A cite remembers the code it points at. When that code changes, the block gets a warning, and Detach or Still true settles it.
+- A sentence you edit after its last check gets a dotted underline. Check with agent quotes the edited sentences and checks them against the code first.
+- Errors, Warnings and Hints open as cards from the counts in the footer.
+- Drag a block or a line sideways to indent it one level. Indent and Outdent are also in the block menu.
 - MCP: `remove_code_ref`, so that the agent can clear a stale cite.
 - Notes are a draft that you commit or discard. Problems show as squiggles with a hover card, and in a Problems panel.
+
+### Changed
+
+- The header is gone. The theme, table and graph settings are in the agents card.
+- Fix all is at the foot of the Errors and Warnings cards.
+- The agent answers checks and questions in short, plain sentences, and its options name the action.
+- Codex is listed as ready without a login check.
 
 ### Fixed
 
 - Fix with agent could not clear a stale-cite warning: no tool removed the old cite.
 - The text of a table row stays readable while its mark blinks.
+- A code change warning no longer comes from line numbers that are out of date in the graph.
+- The link toolbar no longer opens by itself when a block's text ends with a link.
+- A table's column handle keeps the same gap from the cells as its row handle.
+- A chat no longer hangs when archeture is rebuilt while it runs.
 
 ## [0.3.0] - 2026-12-03
 
@@ -63,6 +83,8 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 - First release.
 
+[Unreleased]: https://github.com/splitscale/archeture/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/splitscale/archeture/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/splitscale/archeture/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/splitscale/archeture/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/splitscale/archeture/releases/tag/v0.1.0
