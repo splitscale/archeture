@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import type { Kind } from './types';
 import { S, newDoc, openDoc, pickFolder, renameDoc, toast, update } from './state';
 import { Keys } from './Keys';
+import { LogoMark } from './Logo';
 import type { Shortcut } from './shortcuts';
 import { Button } from '@/components/ui/button';
 import { DocTag } from '@/components/DocTag';
@@ -209,12 +210,7 @@ function NewDoc({ pick: start }: { pick?: string }) {
 
 // ---------- start screen ----------
 
-/** The mark of archeture: the flag on the h. */
-const Mark = () => (
-  <svg viewBox="0 0 420 420" aria-hidden="true" className="h-56 w-auto text-soft">
-    <path fill="currentColor" d="M164.451 202.327 L164.451 67.2 L189.072 67.2 L201.383 67.2 L201.383 67.2 C215.281 67.2 225.646 92.806 239.545 92.806 C253.443 92.806 263.808 67.2 277.707 67.2 C291.606 67.2 301.97 92.806 315.869 92.806 L315.869 158.789 C301.97 158.789 291.606 133.183 277.707 133.183 C263.808 133.183 253.443 158.789 239.545 158.789 C225.646 158.789 215.281 133.183 201.383 133.183 L201.383 133.183 L201.383 202.327 C235.986 210.638 261.704 241.785 261.704 278.938 L261.704 352.8 L224.772 352.8 L224.772 278.938 C224.772 255.822 206.033 237.083 182.917 237.083 C159.801 237.083 141.063 255.822 141.063 278.938 L141.063 352.8 L104.131 352.8 L104.131 278.938 C104.131 241.785 129.848 210.638 164.451 202.327 Z" />
-  </svg>
-);
+const Mark = () => <LogoMark className="h-56 w-auto text-soft" />;
 
 /** No document is open: the mark, and what to do next with its keys. The documents are in Explorer, the
     recent ones in the menu (File, Open recent). */

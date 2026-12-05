@@ -75,7 +75,7 @@ function stepLabel(ev: ChatEvent, done: boolean): string {
     add_adr: ['Adding', 'Added', 'a decision record'],
     set_render_type: ['Changing', 'Changed', `the type of ${b}`],
     add_code_ref: ['Citing', 'Cited', `code in ${b}`],
-    remove_code_ref: ['Removing', 'Removed', `a stale cite in ${b}`],
+    remove_code_ref: ['Removing', 'Removed', `an outdated cite in ${b}`],
     reply_comment: ['Answering', 'Answered', 'a comment'],
     validate: ['Checking', 'Checked', 'the document'],
   };
@@ -215,7 +215,7 @@ function Suggestions() {
   const stale = blocks.filter((b) => b.status === 'stale').length;
   const list = [
     S.ctx.text.length ? 'Explain the selected text.' : S.ctx.blocks.length ? 'Improve the selected block.' : '',
-    stale ? `Update the stale blocks (${stale}).` : '',
+    stale ? `Update the outdated blocks (${stale}).` : '',
     empty ? `Write the empty blocks (${empty}).` : '',
     bare ? `Write the discussion below every diagram that has none (${bare}).` : '',
     'Compare the document with the code. List what is wrong or missing.',

@@ -1,149 +1,147 @@
-<div align="center">
+<p align="center">
+  <a href="https://github.com/splitscale/archeture">
+    <img src="./docs/readme/hero.webp" alt="Archeture provides deterministic code mapping, IEEE-aligned templates, and AI-assisted writing to keep your codebase 99% documented. The app window shows the Software Architecture Document with code chips, surrounded by the code peek, the New document dialog, the meeting notes, the drift warning and the agents menu, on a dark pixel sea." />
+  </a>
+</p>
 
-<h1>Archeture</h1>
+<p align="center"><a href="https://github.com/splitscale/archeture/releases/latest"><img src="./docs/readme/icon-download.svg" width="12" height="12"/> Download</a> · <a href="#installation"><img src="./docs/readme/icon-terminal.svg" width="12" height="12"/> Install</a> · <a href="docs/kinds/README.md"><img src="./docs/readme/icon-book.svg" width="12" height="12"/> Document kinds</a> · <a href="CONTRIBUTING.md"><img src="./docs/readme/icon-code.svg" width="12" height="12"/> Contributing</a> · <a href="LICENSE"><img src="./docs/readme/icon-scale.svg" width="12" height="12"/> MIT License</a></p>
 
-<h1>The only true living documentation<h1>
+<br />
 
-[![Release](https://img.shields.io/github/v/release/splitscale/archeture)](https://github.com/splitscale/archeture/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/splitscale/archeture/release.yml?label=build)](https://github.com/splitscale/archeture/actions/workflows/release.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.95%2B-orange)](https://www.rust-lang.org)
-![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-lightgrey)
-[![Agent](https://img.shields.io/badge/agent-Claude%20Code%20%7C%20Codex-8A63D2)](#agent)
+# Why archeture
 
-<p><a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="#features">Features</a> · <a href="#commands">Commands</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="#license">License</a></p>
+Docs fall out of date the day after they are written, because nothing ties them to the code. archeture ties them in three ways:
 
-<img alt="archeture: the Software Architecture Document open at 4.7 Interaction view, a sequence diagram of one chat run with its discussion below. The side bar lists the project's documents in life-cycle order, the open one unfolded to its sections with 4.7 marked, and the agents card for Claude Code and Codex at its foot." src="docs/cover.png" width="900">
+- **Deterministic code mapping.** archeture indexes your code into a graph from the syntax tree, with no AI model, so the same code always gives the same map. Each statement in a document links to the code it describes. When that code changes, the text gets a warning.
+- **IEEE-aligned templates.** The documents follow the standards your reviewers know: a charter, a BRD and an StRD before the build, then the SRS, the architecture (ISO/IEC/IEEE 42010), the design (IEEE 1016), the interfaces and the tests (ISO/IEC/IEEE 29119-3).
+- **AI-assisted writing.** Claude Code or Codex writes the sections from the graph, and helps you fix the text that no longer matches the code.
 
-</div>
+Each block is one Markdown file in `.archeture/`, so the docs change in the same pull request as the code.
 
-archeture indexes your code from its syntax tree, so the same code always gives the same graph. An AI agent writes the Software Architecture Document and the Test Specification from that graph, to ISO/IEC/IEEE 42010 and 29119-3. A Project Charter turns the notes of a first client meeting into what you will build, with sections you can paste into the agreement. When the code changes, validate shows which blocks no longer match. More kinds are planned: see [docs/kinds](docs/kinds/README.md).
+<a href="docs/kinds/README.md"><img src="./docs/readme/icon-star.svg" width="14" height="14"/> See every document kind and the standard it follows</a>
 
-Each block is one Markdown file in `.archeture/`, so the docs change in the same pull request as the code. archeture replaces CodeSee and tools like it. It is one Rust binary and needs only an agent CLI: Claude Code on the $20 Pro plan, or Codex. Local models are planned.
+<br />
 
-## Install
+# Installation
 
-Linux (x86_64). The script puts `archeture` in `~/.local/bin`:
+### <img src="./docs/readme/icon-terminal.svg" width="14" height="14"/> Linux
+
+The script puts `archeture` in `~/.local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/splitscale/archeture/main/install.sh | sh
 ```
 
-Windows (PowerShell). The script puts `archeture.exe` in `%LOCALAPPDATA%\Programs\archeture` and adds that folder to your `PATH`:
+### <img src="./docs/readme/icon-terminal.svg" width="14" height="14"/> Windows
+
+The script puts `archeture.exe` in `%LOCALAPPDATA%\Programs\archeture` and adds that folder to your `PATH`:
 
 ```powershell
 irm https://raw.githubusercontent.com/splitscale/archeture/main/install.ps1 | iex
 ```
 
-Both scripts install the latest release. To install a different release, set `ARCHETURE_VERSION` (for example `0.2.0`). To use a different folder, set `ARCHETURE_DIR`.
+Both scripts install the latest release. Set `ARCHETURE_VERSION` (for example `0.5.0`) for another release, or `ARCHETURE_DIR` for another folder. You can also download the archive for your system from [the releases](https://github.com/splitscale/archeture/releases/latest) and put `archeture` on your `PATH`.
 
-You can also download the archive yourself. Each release has an archive for Linux (`archeture-<version>-linux-x86_64.tar.gz`) and Windows (`archeture-<version>-windows-x86_64.zip`). Unpack the archive and put `archeture` on your `PATH`.
+### <img src="./docs/readme/icon-sparkles.svg" width="14" height="14"/> Connect an agent
 
-The agent chat needs the Claude Code CLI (`claude`) or the Codex CLI (`codex`), installed and logged in.
+The agent needs the Claude Code CLI (`claude`, the $20 Pro plan is enough) or the Codex CLI (`codex`), installed and logged in:
 
-To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Quick start
-
-1. Install archeture (see [Install](#install)), and install and log in to Claude Code:
-
-   ```sh
-   claude auth login
-   ```
-
-2. Create the first document. This indexes the code and creates `.archeture/` with an empty SAD. For a Test Specification, add `--kind test-spec`:
-
-   ```sh
-   cd path/to/your/project
-   archeture init
-   ```
-
-3. Open the app:
-
-   ```sh
-   archeture
-   ```
-
-   The browser opens the document. If you run `archeture` without `init`, the start screen opens. Click **Open folder**, then **New document**. To add more documents later, click the icon beside the project name in Explorer.
-
-4. Click **Write with agent** in the header. The agent reads the code graph and writes the empty sections. You can see its steps in the chat window.
-5. Read the document. To change a block, edit it in place, or select it and click **Ask agent**.
-6. To export, open the settings menu (gear icon) and select **PDF**, **Markdown**, **HTML** or **Print…**.
-
-To use Codex instead of Claude Code, see [Agent](#agent).
-
-## Features
-
-- The document title in the header lists the documents of the project. You can switch, add, rename and duplicate them there. Click **archeture** to see all of them and the recent ones.
-- Problems that `archeture validate` finds show as in VS Code. A wavy line marks the exact text: red for an error, amber for a warning. In a test case it marks the field value. For an empty required section it marks the section heading. Point at the line, or put the caret in it and press Ctrl + ., to see the problem with **Fix with agent**, **Fix manually** and **Ignore**.
-- The footer counts errors, warnings and hints. Click a count to open its card, or press Ctrl + Shift + M for the first one that has any. A card groups its issues by section. Click an issue to go to it. From there, fix all the errors or warnings with the agent, or restore the ones you ignored.
-- A block can link to the code it makes a claim about (the agent links it with `add_code_ref`). archeture keeps a fingerprint of that code: its text without comments, blank lines and indentation. A move or a reformat keeps the fingerprint. When what the code does changes, or the code is renamed or deleted, the claim gets a warning: "The code changed: `write()` in `src/doc.rs` is different from when this text was checked." In the hover card, **Still true** keeps the text and records the code as it is now, and **Detach** removes the link, for text that explains or states a business rule and is not about that code. Text without a link is never checked. When you change the text of a linked block, it gets a hint instead: a dotted blue line under the edited sentences, which appears only after you stop typing and leave the block. **Check with agent** compares the text with the code and asks before it changes anything. The footer counts hints apart from problems, and a hint never fails `archeture validate`. Changes to case, spacing and punctuation do not count.
-- When only you can decide something, the agent asks in the chat with choices.
-- The side bar has a menu of commands, and two tabs: **Explorer** (the project and its documents) and **Contents** (the table of contents, with sections that fold). File, Close document goes to the start screen; File, Open recent lists the documents you opened. Click the open tab to close its panel. Drag the right edge to resize it, and double-click the edge to reset it. The icons beside the project name add, rename and duplicate documents.
-- The table of contents shows the status of each section (empty, draft or stale). Text blocks edit in place with a formatting toolbar and a `/` menu, and changes save as you type.
-- Tables have row and column handles to sort, move, insert and delete. A wide table wraps to fit, or you can let it overflow to the right.
-- Diagrams are Mermaid. Each one has a toolbar to edit the source, ask the agent to update or explain it, or view it full screen with pan and zoom.
-- In a Project Charter, click **Notes** at the bottom right of the document, click **Take notes** in the Meeting notes heading, or press Ctrl + Alt + J. Type a note and press Enter. The note waits in a list with its time, and you can remove it. Click **Commit**, or press Ctrl + Enter, to add all the notes to the meeting notes in one step. Ctrl + Z undoes it. **Discard** drops the notes. Notes that you did not commit stay when you close the notes or reload the page, and the **Notes** button shows how many there are. The agent drafts the charter from the meeting notes.
-- The priority and the status of a test case are dropdowns. Type in the status list to add a value of your own.
-- Type `@` to mention a section, a symbol or a file. A section mention opens the section, and a code mention shows the code at that place.
-- Select text or a block to ask the agent about it, comment on it, highlight it or turn it into another block type. Comment threads stay level with the line they quote, and the agent can answer them.
-- The agent chat shows each step in words and the reply as it is written. You can mention project files with `@`, queue the next message while the agent works, and reopen old chats from the history.
-- The **Agent** menu in the header shows the account and the plan usage, and logs you in or out. The message box picks the model and effort, and a ring shows how much of the context the chat uses, with **Compact** and **Clear** in its menu.
-- The code graph stays up to date. While the app runs, a worker watches the project's code files and rebuilds the graph 3 seconds after the last change. It skips files that git ignores, hidden folders such as `.archeture/` and build folders such as `target/` and `node_modules/`. The page updates by itself. To turn the worker off, clear **Rebuild the graph when code changes** in the settings menu. **Rebuild the graph now**, in the same menu, rebuilds it at once. The agent can also rebuild the graph with the `rebuild_graph` tool.
-- The graph build reads the syntax tree of each file (graphify-rs). It uses no AI model, so a rebuild costs no tokens.
-- Export from the settings menu as PDF, Markdown or HTML, or print. Press Ctrl + / for the keyboard shortcuts.
-
-## Agent
-
-Set the agent CLI in `.archeture/config.toml`:
-
-```toml
-agent = "claude"   # or "codex"
-watch_code = false # optional: do not rebuild the graph when the code changes
+```sh
+claude auth login
 ```
 
-Your own agent can read the docs too, for example Claude Code while it works on the code: `claude mcp add archeture -- archeture -C /path/to/project mcp`. Its `doc_graph` tool gives all documents as a compact graph, with one line for each section, block, requirement, condition and test case, and the links between them and to the code. That is about a third of the size of the text, and a query such as `conflict save` returns only the matching part. The agent then reads only the blocks it needs. The tool's description names the SAD, SRS, BRD, SDD, test specification, requirements, architecture and ADRs, so an agent uses it when you ask about the docs. Without `--doc`, the server only reads.
+### <img src="./docs/readme/icon-rocket.svg" width="14" height="14"/> Write your first document
 
-archeture starts the agent itself, one process for each chat run, connected to `archeture mcp`. Claude Code runs with its built-in tools off, so it learns about the code only from the graph tools. The agent follows a writing guide based on Simplified Technical English and a diagram guide based on five rules for UML diagrams.
+```sh
+cd path/to/your/project
+archeture init      # indexes the code and creates .archeture/ with an empty SAD
+archeture           # opens the app in the browser
+```
 
-## Where the document lives
+Press **Write with agent** at the foot of the side bar. The agent reads the code graph and writes the empty sections, and the chat shows each step. To add another document, click the new-document icon beside the project name. To build archeture from source, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-`.archeture/docs/` in your project has one folder for each document: `doc.json` for the sections and one Markdown file for each block in `blocks/`. The folder keeps its name when you rename the document. The first run on a project of v0.2 moves its document to `.archeture/docs/sad/`. Commit it with your code. Comments, chat transcripts and the recent-projects list stay on your computer, in the app data folder, and never go in the repository.
+<br />
+<br />
 
-## Commands
+# Everything you need
 
-| Command                                                   | What it does                                                                                                                                                                                                                                                                                                |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `archeture init [--kind K] [--title T]`                   | Indexes the repo and creates `.archeture/` with one document (`sad` by default, or `test-spec`). Fills metadata from `Cargo.toml`, `package.json` or the git remote.                                                                                                                                        |
-| `archeture new <kind> [--title T] [--link ID]`            | Adds a document. `--link` names a document that it can cite.                                                                                                                                                                                                                                                |
-| `archeture list`                                          | Lists the documents: ID, kind and title.                                                                                                                                                                                                                                                                    |
-| `archeture index`                                         | Rebuilds the code graph. The app does this by itself when the code changes.                                                                                                                                                                                                                                 |
-| `archeture` or `archeture open [--port N] [--no-browser]` | Starts the app on `127.0.0.1` and opens it in the browser. If the folder has no document, the page shows the start screen. The default port is a free one.                                                                                                                                                  |
-| `archeture mcp`                                           | MCP server on stdio for an agent CLI. Without `--doc` in a project with several documents, it only reads.                                                                                                                                                                                                   |
-| `archeture ask "<message>" [--block <id>]`                | One headless agent run without the app.                                                                                                                                                                                                                                                                     |
-| `archeture validate`                                      | Finds text whose linked code changed or is gone, empty required sections, diagrams that do not render or have no discussion, views without a viewpoint, and test cases without an expected result or a trace. Checks every document, or the one that `--doc` names. Exits with code 1 when it finds issues. |
-| `archeture export --md \| --html \| --pdf [-o FILE]`      | Writes the document. Markdown goes to standard output by default. HTML and PDF go to `.archeture/export/` by default.                                                                                                                                                                                       |
+**Your docs don't do this.** archeture writes the documents from your code, keeps each statement linked to the code it describes, and tells you when the two drift apart. Here is a tour.
 
-Use `-C DIR` with any command to run it in another folder. Use `--doc ID` to name the document when the project has more than one.
+<table align="center">
+  <tr>
+    <td width="50%">
+      <img src="./docs/readme/edge-living.webp" alt="Code links. Links each statement to the code it describes. The 4.2 Composition view in the app: under the paragraph about the web UI, a chip for the web/src/ folder, and under main, a chip for main() at src/main.rs:96." />
+      <p><b>Code links.</b> Links each statement to the code it describes.</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/readme/edge-peek.webp" alt="Code preview. Shows the code without leaving the page. Hovering the main() chip opens src/main.rs at line 96 with syntax colors, and Open the code, Copy path and Detach." />
+      <p><b>Code preview.</b> Shows the code without leaving the page.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/readme/edge-drift.webp" alt="Outdated text alert. Flags text when its code changes. A warning on a block that was edited since it was checked against main() in src/main.rs, with Check with agent, Explain and Go to problem." />
+      <p><b>Outdated text alert.</b> Flags text when its code changes.</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/readme/edge-kinds.webp" alt="Standard templates. Document templates aligned with ISO/IEC/IEEE standards. The New document dialog lists the kinds in life-cycle order, each with what it is and when it is the right choice." />
+      <p><b>Standard templates.</b> Document templates aligned with ISO/IEC/IEEE standards.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/readme/edge-notes.webp" alt="Meeting notes capture. Turns client meeting notes into a charter. The meeting notes bar of a Project Charter: a note, a question, a risk and an out-of-scope item, each with its icon, and a budget line being typed." />
+      <p><b>Meeting notes capture.</b> Turns client meeting notes into a charter.</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/readme/edge-agents.webp" alt="Agent usage and default. Shows Claude Code and Codex remaining usage and default agent. The agents menu in the side bar: remaining usage for each agent, Claude Code signed in and set as the default, Codex ready, and Settings." />
+      <p><b>Agent usage and default.</b> Shows Claude Code and Codex remaining usage and default agent.</p>
+    </td>
+  </tr>
+</table>
 
-## Known limits
+<br />
 
-- graphify-rs does not emit inheritance edges. The class diagram reads the declaration line of each class to find its base types. This works for Java, Kotlin, C#, TypeScript and Python. It does not find Rust `impl Trait for Type` blocks.
-- The class diagram shows methods only. The graph has no fields.
-- The DFD and STRIDE tables sort components by folder name (for example `persistence` becomes a data store). The agent or the user corrects the result.
-- The list of tests finds them by path, name and attribute. A function counts as tested only when a test calls it directly.
-- Traceability matches the §2 concerns to sections and components by keywords.
-- `archeture index` rebuilds the full graph each time.
-- The Codex adapter follows the `codex exec --json` event format. It has no test against a real Codex install.
+# How it works
 
-## Contributing
+- **The graph.** archeture reads the syntax tree of each file (graphify-rs), so the same code always gives the same graph. It uses no AI model, so a rebuild costs no tokens. While the app runs, a worker rebuilds the graph 3 seconds after the code changes.
+- **The links.** A block links to the code it makes a claim about. archeture keeps a fingerprint of that code without comments, blank lines and indentation, so a move or a reformat changes nothing. When what the code does changes, or the code goes, the text gets a warning. Text without a link is never checked.
+- **The agent.** archeture starts Claude Code or Codex for each chat, connected to its own MCP server, with the built-in tools off. The agent learns about the code only from the graph tools and follows a writing guide based on Simplified Technical English. Set it in `.archeture/config.toml` with `agent = "claude"` or `agent = "codex"`.
+- **Your own agent can read the docs.** Run `claude mcp add archeture -- archeture -C /path/to/project mcp`. Its `doc_graph` tool gives all documents as a compact graph, about a third of the size of the text.
+- **Where the docs live.** `.archeture/docs/` has one folder for each document, with one Markdown file for each block. Commit it with your code. Comments, chat transcripts and the recent-projects list stay on your computer.
 
-To build archeture, run it in dev mode, or change the app, read [CONTRIBUTING.md](CONTRIBUTING.md).
+# Commands
 
-## Credits
+| Command | What it does |
+| --- | --- |
+| `archeture` or `archeture open` | Opens the app in the browser, on `127.0.0.1` |
+| `archeture init [--kind K]` | Indexes the code and creates the first document (`sad` by default) |
+| `archeture new <kind> [--title T]` | Adds a document |
+| `archeture list` | Lists the documents |
+| `archeture validate` | Finds text whose code changed, empty required sections and broken diagrams. Exits with 1 when it finds issues |
+| `archeture export --md \| --html \| --pdf` | Writes the document |
+| `archeture ask "<message>"` | One agent run without the app |
+| `archeture mcp` | The MCP server, for an agent CLI |
+
+Use `-C DIR` to run in another folder, and `--doc ID` to name the document in a project with several.
+
+# Known limits
+
+- The class diagram shows methods only: the graph has no fields. It finds base types from the declaration line in Java, Kotlin, C#, TypeScript and Python, not from Rust `impl` blocks.
+- The DFD and STRIDE tables guess component types from folder names; the agent or you correct them.
+- A function counts as tested only when a test calls it directly.
+- The Codex adapter has no test against a real Codex install.
+
+# Stack
+
+- <a href="https://www.rust-lang.org">Rust</a>, one binary, with <a href="https://crates.io/crates/graphify-extract">graphify-rs</a> for the code graph
+- <a href="https://preactjs.com">Preact</a> with the React API, <a href="https://tailwindcss.com">Tailwind CSS</a> and <a href="https://ui.shadcn.com">shadcn/ui</a> on <a href="https://base-ui.com">Base UI</a>
+- <a href="https://www.blocknotejs.org">BlockNote</a> for the editor, <a href="https://mermaid.js.org">Mermaid</a> for diagrams and <a href="https://shiki.style">Shiki</a> for code
+
+# Thanks
 
 The app is built with [BlockNote](https://www.blocknotejs.org) (MPL-2.0), [Mermaid.js](https://mermaid.js.org) (MIT) and [shadcn/ui](https://ui.shadcn.com) (MIT), with icons from [Lucide](https://lucide.dev) (ISC). The term definitions come from [SEVOCAB](https://pascal.computer.org). Copyright © 2026, IEEE. Used by permission. Copyright © 2026, ISO/IEC.
 
-## License
+# Join in
 
-archeture is licensed under the MIT License. See [LICENSE](LICENSE).
+<p><a href="https://github.com/splitscale/archeture"><img src="./docs/readme/icon-star.svg" width="12" height="12"/> Star the repo</a> · <a href="https://github.com/splitscale/archeture/issues"><img src="./docs/readme/icon-sparkles.svg" width="12" height="12"/> Issues and ideas</a> · <a href="https://github.com/splitscale/archeture/releases"><img src="./docs/readme/icon-rocket.svg" width="12" height="12"/> Releases</a> · <a href="CONTRIBUTING.md"><img src="./docs/readme/icon-code.svg" width="12" height="12"/> Contribute</a> · <a href="LICENSE"><img src="./docs/readme/icon-scale.svg" width="12" height="12"/> MIT License</a></p>

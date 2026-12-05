@@ -12,6 +12,7 @@ import { Outline, SectionTree } from './Doc';
 import { openDialog } from './Docs';
 import { IconButton } from './IconButton';
 import { Keys } from './Keys';
+import { LogoMark } from './Logo';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 // A tab only opens its panel: a second click, or a double click, leaves it as it is.
@@ -149,7 +150,12 @@ function Edge({ open }: { open: boolean }) {
 }
 
 /** The name. Not a link. With the panel closed, nothing: the column starts with the menu. */
-const Brand = () => <span className="flex h-8 min-w-0 items-center truncate px-1.5 text-[14px] font-bold select-none">Archeture</span>;
+const Brand = () => (
+  <span className="flex h-8 min-w-0 items-center gap-1.5 truncate px-1.5 text-[14px] font-semibold select-none">
+    <LogoMark className="size-4 shrink-0" />
+    Archeture
+  </span>
+);
 
 export function Sidebar() {
   const D = S.D!, doc = !!D.doc;
