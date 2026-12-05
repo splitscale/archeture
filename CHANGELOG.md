@@ -4,6 +4,13 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
+### Changed
+
+- New logo: the metaball mark in the side bar, the docs and the favicon.
+- The chat says "outdated" instead of "stale" for text whose code changed.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
@@ -114,7 +121,8 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 - First release.
 
-[Unreleased]: https://github.com/splitscale/archeture/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/splitscale/archeture/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/splitscale/archeture/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/splitscale/archeture/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/splitscale/archeture/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/splitscale/archeture/compare/v0.2.0...v0.3.0
