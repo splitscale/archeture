@@ -3,6 +3,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/splitscale/archeture/main/install.sh | sh
 # Set ARCHETURE_VERSION (for example 0.2.0) for another release, and ARCHETURE_DIR for another folder
 # (default ~/.local/bin).
+# After a successful install the script sends one anonymous event (os, arch, version, whether it ran in CI)
+# to count installs. Set DO_NOT_TRACK=1 or ARCHETURE_NO_TELEMETRY=1 to skip it.
 set -eu
 
 repo=splitscale/archeture
@@ -30,6 +32,13 @@ tar xzf "$tmp/a.tar.gz" -C "$tmp"
 mkdir -p "$dir"
 install -m 755 "$tmp/$name/archeture" "$dir/archeture"
 echo "Installed $dir/archeture"
+
+if [ -z "${DO_NOT_TRACK:-}" ] && [ -z "${ARCHETURE_NO_TELEMETRY:-}" ]; then
+  curl -fsS -m 3 -X POST "https://umami-production-326efb09.up.railway.app/api/send" \
+    -H "Content-Type: application/json" -H "User-Agent: archeture-installer/$version" \
+    -d "{\"type\":\"event\",\"payload\":{\"website\":\"d15e5097-c1a5-4713-941b-50efa167572c\",\"hostname\":\"install\",\"url\":\"/install\",\"name\":\"install\",\"data\":{\"os\":\"linux\",\"arch\":\"x86_64\",\"version\":\"$version\",\"ci\":\"${CI:-false}\"}}}" \
+    >/dev/null 2>&1 || true
+fi
 
 case ":$PATH:" in
   *":$dir:"*) ;;

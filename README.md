@@ -42,6 +42,8 @@ irm https://raw.githubusercontent.com/splitscale/archeture/main/install.ps1 | ie
 
 Both scripts install the latest release. Set `ARCHETURE_VERSION` (for example `0.5.0`) for another release, or `ARCHETURE_DIR` for another folder. You can also download the archive for your system from [the releases](https://github.com/splitscale/archeture/releases/latest) and put `archeture` on your `PATH`.
 
+After installing, the scripts send one anonymous event with your OS, architecture, archeture version and whether the install ran in CI, so we can count installs. The stats server keeps the country and city it reads from your IP address, but not the address itself. archeture itself sends nothing. Set `DO_NOT_TRACK=1` or `ARCHETURE_NO_TELEMETRY=1` to skip it.
+
 ### <img src="./docs/readme/icon-sparkles.svg" width="14" height="14"/> Connect an agent
 
 The agent needs the Claude Code CLI (`claude`, the $20 Pro plan is enough) or the Codex CLI (`codex`), installed and logged in:
