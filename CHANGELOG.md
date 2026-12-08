@@ -4,6 +4,24 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-08
+
+### Changed
+
+- Documents never name a file or folder path. The agent names modules, components, classes and features, and does not describe the folder structure. A style note flags a path in the text.
+- Chat replies, comment replies and questions name the section or the feature, or quote the text, never a raw ID.
+- Code links show the class or function name. The link still opens the code.
+- Component and data-flow diagrams and the module table group the code by its dependencies, not by its folders.
+
+### Added
+
+- The interfaces table reads public interfaces and traits from the source, with their operations and the types that implement them.
+- The install scripts send one anonymous install event. DO_NOT_TRACK=1 or ARCHETURE_NO_TELEMETRY=1 turns it off.
+
+### Fixed
+
+- The data-flow diagram no longer gets a style note for its own trust boundary.
+
 ## [0.5.1] - 2026-12-05
 
 ### Changed
@@ -121,7 +139,8 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 - First release.
 
-[Unreleased]: https://github.com/splitscale/archeture/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/splitscale/archeture/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/splitscale/archeture/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/splitscale/archeture/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/splitscale/archeture/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/splitscale/archeture/compare/v0.3.0...v0.4.0
