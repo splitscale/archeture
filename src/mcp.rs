@@ -151,12 +151,12 @@ fn tools(kind: &str) -> Value {
         tool(
             "add_test_case",
             "Adds a test case as a new block in Section 5. It gets the next ID. Preconditions, inputs and expected are Markdown: use a numbered list for steps in order, a list for parallel items, and a code block for commands or data. Start headings in them at level 5.",
-            json!({"objective": s("string", "What the case checks, in one sentence"), "condition": s("string", "The ID of the condition in Section 4 that the case checks, for example COND-001"), "priority": {"type": "string", "enum": crate::doc::PRIORITIES, "description": "The order of execution when time is short"}, "traces_to": s("string", "Mentions of the code (the mention from get_node) and of sections"), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
+            json!({"objective": s("string", "What the case checks, in one sentence"), "condition": s("string", "The ID of the condition in Section 4 that the case checks, for example COND-001"), "priority": {"type": "string", "enum": crate::doc::PRIORITIES, "description": "The order of execution when time is short"}, "traces_to": s("string", "Mentions of the code (the mention from get_node: its text is the class or function name) and of sections. No file paths."), "preconditions": s("string", "Markdown"), "inputs": s("string", "Markdown. The steps and the exact values"), "expected": s("string", "Markdown. The results that another person can check")}),
             &["objective", "condition", "priority", "traces_to", "preconditions", "inputs", "expected"]
         ),
         tool(
             "ask_user",
-            "Shows questions with choices to the user in the chat. The answers are the user's next message, so end your turn after this call. Write each question as short plain sentences. Each option is a plain action, such as \"Change it to graph.json\", with no IDs.",
+            "Shows questions with choices to the user in the chat. The answers are the user's next message, so end your turn after this call. Write each question as short plain sentences. Name the section or the feature, or quote the text, that the question is about. Each option is a plain action, such as \"Keep the old name\", with no IDs and no file paths.",
             json!({"questions": {"type": "array", "items": {"type": "object", "properties": {"question": s("string", ""), "options": {"type": "array", "items": {"type": "string"}}, "multiple": s("boolean", "More than one option can apply")}, "required": ["question", "options"]}}}),
             &["questions"]
         ),
@@ -193,7 +193,7 @@ fn tools(kind: &str) -> Value {
         tool(
             "reply_comment",
             "Answers a comment in its thread.",
-            json!({"thread_id": s("string", "Thread ID, for example c_1a2b3c4d"), "text": s("string", "Reply text")}),
+            json!({"thread_id": s("string", "Thread ID, for example c_1a2b3c4d"), "text": s("string", "Reply text. Name the section or the feature, or quote the text. No raw IDs and no file paths.")}),
             &["thread_id", "text"]
         ),
         tool(

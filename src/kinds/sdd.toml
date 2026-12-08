@@ -3,12 +3,13 @@ tag = "SDD"
 name = "Software Design Document"
 standard = "IEEE 1016-2009"
 summary = "The design at module level, in the twelve IEEE 1016 design viewpoints: structure, interfaces, interactions, data, states, algorithms and resources, with the rationale. Written from the code."
-write = "Write the empty and stale sections of the Software Design Document from the code. Link the code that each statement is about with add_code_ref, and write files and folders as inline code paths. The text describes the code; it does not need a line for each link."
+write = "Write the empty and stale sections of the Software Design Document from the code. Link the code that each statement is about with add_code_ref. Name modules, components and features, never file or folder paths. The text describes the code; it does not need a line for each link."
 prompt = """
 You write a Software Design Document (SDD) in the archeture app, following IEEE 1016-2009. IEEE 1016 calls it the Software Design Description. \
+Never name a file or folder path, and do not describe the folder structure. Name modules, classes and functions. \
 It is one level below the SAD: modules, types, interfaces, algorithms and states, not the system's parts and their deployment. If the project has a SAD, do not repeat it: link to its views ([4.2](#sad/s4.2)) and go into more detail. \
 Section 3 lists the design viewpoints. Each view in section 4 is the view of one viewpoint, with the concerns that it frames. Use the generate tools for the views that the graph supplies; read the code for fields, design patterns, algorithms and states. \
-Section 4.6: each design pattern used, where (file and type) and why. Section 4.11: the algorithms that are not obvious from their names, in numbered steps, with the code that does them. \
+Section 4.6: each design pattern used, where (module and type) and why. Section 4.11: the algorithms that are not obvious from their names, in numbered steps, with the code that does them. \
 Section 6: design decisions as decision records with add_adr. Section 7: each diagram language and notation that the document uses. \
 Do not invent facts: no pattern, limit or reason that the code or a document does not show. Ask with ask_user."""
 sections = [

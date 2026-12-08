@@ -156,6 +156,38 @@ fn mid(s: &str) -> String {
         .collect()
 }
 
+/// The name of a module, from a file or folder path: its last part without the extension.
+/// mod, index, lib, main and __init__ take the name of their folder.
+fn module_name(path: &str) -> String {
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let stem = |p: &str| p.split_once('.').map_or(p, |(a, _)| if a.is_empty() { p } else { a }).to_string();
+    match parts.as_slice() {
+        [] => path.to_string(),
+        [.., dir, last] if ["mod", "index", "lib", "main", "__init__"].contains(&stem(last).as_str()) => stem(dir),
+        [.., last] => stem(last),
+    }
+}
+
+/// Module names for paths, with no path in them. Two paths with the same name get the name of
+/// their parent folder before it, for example "web components" and "server components".
+fn module_names<'a>(paths: impl IntoIterator<Item = &'a String>) -> HashMap<String, String> {
+    let paths: Vec<&String> = paths.into_iter().collect();
+    let base: Vec<String> = paths.iter().map(|p| module_name(p)).collect();
+    paths
+        .iter()
+        .zip(&base)
+        .map(|(p, b)| {
+            let twin = base.iter().filter(|x| *x == b).count() > 1;
+            let parent = p.trim_end_matches('/').rsplit_once('/').map(|(d, _)| module_name(d));
+            let name = match parent {
+                Some(d) if twin && d != *b => format!("{d} {b}"),
+                _ => b.clone(),
+            };
+            (p.to_string(), name)
+        })
+        .collect()
+}
+
 fn q(s: &str) -> String {
     s.replace('"', "'")
 }
@@ -437,10 +469,10 @@ impl Graph {
     }
 
     /// The location as a mention: a Markdown link that the app opens.
+    /// Its text is the symbol's name, never the path: an export keeps only the text.
     pub fn mention(&self, n: &Node) -> String {
-        let label = self.location(n);
-        let at = label.replace(" ln ", ":").replace(", col ", ":");
-        format!("[{label}](code:{})", at.replace(' ', "%20"))
+        let at = self.location(n).replace(" ln ", ":").replace(", col ", ":");
+        format!("[{}](code:{})", n.label.trim_start_matches('.'), at.replace(' ', "%20"))
     }
 
     /// Symbols that match a query, best first: (name, its location, the target of its mention).
@@ -547,69 +579,76 @@ impl Graph {
             })
     }
 
-    /// Folder key of a file at `depth` path parts, or its parent folder when the path is shorter.
-    fn group(file: &str, depth: usize) -> String {
-        let parts: Vec<&str> = file.split('/').collect();
-        parts[..depth.min(parts.len().saturating_sub(1)).max(1)].join("/")
-    }
-
-    /// Picks the shallowest folder depth that gives at least 3 groups (at most 25).
-    fn component_depth(&self, files: &[&Node], scope: &str) -> usize {
-        let base = scope
-            .trim_end_matches('/')
-            .split('/')
-            .filter(|s| !s.is_empty())
-            .count();
-        let mut best = base + 1;
-        for d in base + 1..base + 12 {
-            let n = files
-                .iter()
-                .map(|f| Self::group(&f.source_file, d))
-                .collect::<HashSet<_>>()
-                .len();
-            if n > 25 {
-                break;
-            }
-            best = d;
-            if n >= 3 {
-                break;
-            }
-        }
-        best
-    }
-
-    /// Weighted edges between folder groups, from calls and uses.
-    fn group_edges(
-        &self,
-        scope: &str,
-        depth: usize,
-    ) -> (BTreeMap<String, usize>, Vec<GroupEdge>) {
-        let mut sizes = BTreeMap::new();
-        for n in self
+    /// Code files in scope and the number of calls and uses from one file to another.
+    fn file_edges(&self, scope: &str) -> (Vec<String>, HashMap<(String, String), usize>) {
+        let files: Vec<String> = self
             .nodes
             .iter()
             .filter(|n| n.node_type == "file" && Self::in_scope(n, scope))
-        {
-            *sizes.entry(Self::group(&n.source_file, depth)).or_insert(0) += 1;
-        }
-        let mut w: HashMap<(String, String), usize> = HashMap::new();
-        for e in self
-            .edges
-            .iter()
-            .filter(|e| e.relation == "calls" || e.relation == "uses")
-        {
+            .map(|n| n.source_file.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let known: HashSet<&String> = files.iter().collect();
+        let mut w = HashMap::new();
+        for e in self.edges.iter().filter(|e| e.relation == "calls" || e.relation == "uses") {
             let (Some(a), Some(b)) = (self.node(&e.source), self.node(&e.target)) else {
                 continue;
             };
-            if !Self::in_scope(a, scope) || !Self::in_scope(b, scope) {
-                continue;
+            if a.source_file != b.source_file && known.contains(&a.source_file) && known.contains(&b.source_file) {
+                *w.entry((a.source_file.clone(), b.source_file.clone())).or_insert(0) += 1;
             }
-            let (ga, gb) = (
-                Self::group(&a.source_file, depth),
-                Self::group(&b.source_file, depth),
-            );
-            if ga != gb && sizes.contains_key(&ga) && sizes.contains_key(&gb) {
-                *w.entry((ga, gb)).or_insert(0) += 1;
+        }
+        (files, w)
+    }
+
+    /// The parts of the system: files that depend on each other more than on the rest, found by
+    /// greedy modularity (Clauset, Newman and Moore 2004), never by folder. Each part takes the
+    /// module name of its most connected file. File to part name.
+    fn parts(&self, scope: &str) -> HashMap<String, String> {
+        let (files, w) = self.file_edges(scope);
+        let groups = communities(&files, &w, 15);
+        let deg = |f: &String| w.iter().filter(|((a, b), _)| a == f || b == f).map(|x| x.1).sum::<usize>();
+        let mut used = HashSet::new();
+        let mut out = HashMap::new();
+        for g in groups {
+            let mut ranked: Vec<&String> = g.iter().map(|&i| &files[i]).collect();
+            ranked.sort_by_key(|f| (std::cmp::Reverse(deg(f)), (*f).clone()));
+            let mut name = module_name(ranked[0]);
+            if used.contains(&name) {
+                if let Some(second) = ranked.get(1) {
+                    name = format!("{name} and {}", module_name(second));
+                }
+            }
+            let mut k = 2;
+            let base = name.clone();
+            while used.contains(&name) {
+                name = format!("{base} {k}");
+                k += 1;
+            }
+            used.insert(name.clone());
+            for f in ranked {
+                out.insert(f.clone(), name.clone());
+            }
+        }
+        out
+    }
+
+    /// Weighted edges between groups of files. `key` gives the group of a file.
+    fn group_edges(&self, scope: &str, key: &HashMap<String, String>) -> (BTreeMap<String, usize>, Vec<GroupEdge>) {
+        let (files, fw) = self.file_edges(scope);
+        // Only files with an edge: a file that nothing calls and that calls nothing is not a part.
+        let linked: HashSet<&String> = fw.keys().flat_map(|(a, b)| [a, b]).collect();
+        let files: Vec<&String> = if linked.is_empty() { files.iter().collect() } else { files.iter().filter(|f| linked.contains(f)).collect() };
+        let mut sizes = BTreeMap::new();
+        for f in files.into_iter().filter_map(|f| key.get(f)) {
+            *sizes.entry(f.clone()).or_insert(0) += 1;
+        }
+        let mut w: HashMap<(String, String), usize> = HashMap::new();
+        for ((a, b), n) in fw {
+            let (Some(ga), Some(gb)) = (key.get(&a), key.get(&b)) else { continue };
+            if ga != gb {
+                *w.entry((ga.clone(), gb.clone())).or_insert(0) += n;
             }
         }
         let mut w: Vec<_> = w.into_iter().collect();
@@ -617,23 +656,16 @@ impl Graph {
         (sizes, w)
     }
 
-    fn flowchart(
-        sizes: &BTreeMap<String, usize>,
-        edges: &[((String, String), usize)],
-        strip: &str,
-    ) -> String {
+    /// Boxes named by module, never by path.
+    fn flowchart(sizes: &BTreeMap<String, usize>, edges: &[GroupEdge], names: &HashMap<String, String>) -> String {
+        let edges = &edges[..edges.len().min(60)];
+        let name = |g: &String| names.get(g).cloned().unwrap_or_else(|| g.clone());
         let mut m = String::from("flowchart LR\n");
-        for (g, n) in sizes {
-            let name = g.strip_prefix(strip).unwrap_or(g).trim_start_matches('/');
-            m += &format!(
-                "  {}[\"{}<br/>{} files\"]\n",
-                mid(g),
-                q(if name.is_empty() { g } else { name }),
-                n
-            );
+        for g in sizes.keys() {
+            m += &format!("  {}[\"{}\"]\n", mid(&name(g)), q(&name(g)));
         }
-        for ((a, b), n) in edges.iter().take(60) {
-            m += &format!("  {} -->|{n}| {}\n", mid(a), mid(b));
+        for ((a, b), n) in edges {
+            m += &format!("  {} -->|{n}| {}\n", mid(&name(a)), mid(&name(b)));
         }
         m
     }
@@ -650,19 +682,15 @@ impl Graph {
                 "No files in scope {scope:?}. Run `archeture index` or use a path prefix from query_graph."
             );
         }
-        let common = common_prefix(&files);
         Ok(match kind {
             "component" => {
-                let (s, e) = self.group_edges(scope, self.component_depth(&files, scope));
-                (Self::flowchart(&s, &e, &common), vec![])
+                let (s, e) = self.group_edges(scope, &self.parts(scope));
+                (Self::flowchart(&s, &e, &HashMap::new()), vec![])
             }
             "dependency" => {
-                let deepest = files
-                    .iter()
-                    .map(|f| f.source_file.matches('/').count())
-                    .max()
-                    .unwrap_or(1);
-                let (mut s, e) = self.group_edges(scope, deepest);
+                // One box for each module: each file is its own group.
+                let each: HashMap<String, String> = files.iter().map(|f| (f.source_file.clone(), f.source_file.clone())).collect();
+                let (mut s, e) = self.group_edges(scope, &each);
                 // ponytail: keeps the 30 busiest packages; pass a narrower scope for the rest
                 let mut busy: Vec<_> = s
                     .keys()
@@ -684,7 +712,8 @@ impl Graph {
                     .into_iter()
                     .filter(|((a, b), _)| keep.contains(a) && keep.contains(b))
                     .collect();
-                (Self::flowchart(&s, &e, &common), vec![])
+                let names = module_names(s.keys());
+                (Self::flowchart(&s, &e, &names), vec![])
             }
             "context" => (self.context(scope), vec![]),
             "class" => self.class_diagram(scope)?,
@@ -993,6 +1022,7 @@ impl Graph {
     pub fn table(&self, kind: &str, scope: &str) -> Result<Vec<Vec<String>>> {
         Ok(match kind {
             "module" => {
+                let parts = self.parts(scope);
                 let mut rows: BTreeMap<String, [usize; 4]> = BTreeMap::new();
                 for n in self.nodes.iter().filter(|n| Self::in_scope(n, scope)) {
                     let i = match n.node_type.as_str() {
@@ -1002,66 +1032,32 @@ impl Graph {
                         "function" | "method" => 3,
                         _ => continue,
                     };
-                    rows.entry(Self::group(&n.source_file, 99)).or_default()[i] += 1;
+                    // File counts stay out: the document does not describe the folder structure.
+                    let part = parts.get(&n.source_file).cloned().unwrap_or_else(|| module_name(&n.source_file));
+                    rows.entry(part).or_default()[i] += 1;
                 }
                 let mut t = vec![vec![
-                    "Package".into(),
-                    "Files".into(),
+                    "Module".into(),
                     "Classes".into(),
                     "Interfaces".into(),
                     "Functions".into(),
                 ]];
-                t.extend(rows.into_iter().map(|(k, v)| {
-                    std::iter::once(k)
-                        .chain(v.iter().map(ToString::to_string))
+                t.extend(rows.iter().map(|(k, v)| {
+                    std::iter::once(k.clone())
+                        .chain(v[1..].iter().map(ToString::to_string))
                         .collect()
                 }));
                 t
             }
             "interfaces" => {
-                let ifs: Vec<&Node> = self
-                    .nodes
-                    .iter()
-                    .filter(|n| {
-                        (n.node_type == "interface" || n.node_type == "trait")
-                            && Self::in_scope(n, scope)
-                    })
-                    .collect();
-                let mut impls: HashMap<&str, Vec<&str>> = HashMap::new();
-                for c in self
-                    .nodes
-                    .iter()
-                    .filter(|n| n.node_type == "class" && Self::in_scope(n, scope))
-                {
-                    for (b, _) in self.bases(c) {
-                        if let Some(i) = ifs.iter().find(|i| i.label == b) {
-                            impls
-                                .entry(i.label.as_str())
-                                .or_default()
-                                .push(c.label.as_str());
-                        }
-                    }
-                }
                 let mut t = vec![vec![
                     "Interface".into(),
-                    "File".into(),
+                    "Module".into(),
                     "Operations".into(),
                     "Implemented by".into(),
                 ]];
-                for i in ifs {
-                    let ops: Vec<String> = self
-                        .outs(&i.id, "defines")
-                        .map(|m| m.label.trim_start_matches('.').to_string())
-                        .collect();
-                    t.push(vec![
-                        i.label.clone(),
-                        i.source_file.clone(),
-                        ops.join(", "),
-                        impls
-                            .get(i.label.as_str())
-                            .map(|v| v.join(", "))
-                            .unwrap_or_default(),
-                    ]);
+                for (n, ops, by) in self.interfaces(scope) {
+                    t.push(vec![self.mention(&n), module_name(&n.source_file), ops.join(", "), by.join(", ")]);
                 }
                 t
             }
@@ -1091,7 +1087,7 @@ impl Graph {
             }
             "tests" => {
                 let row = |a: &str, b: &str, c: &str| vec![a.to_string(), b.to_string(), c.to_string()];
-                let mut t = vec![row("Test", "Location", "Calls")];
+                let mut t = vec![row("Test", "Module", "Calls")];
                 for (n, test, _) in self.functions(scope) {
                     let calls: Vec<String> = self
                         .outs(&n.id, "calls")
@@ -1099,7 +1095,7 @@ impl Graph {
                         .map(|c| c.label.trim_start_matches('.').to_string())
                         .collect();
                     if test {
-                        t.push(row(n.label.trim_start_matches('.'), &self.mention(n), &calls.join(", ")));
+                        t.push(row(&self.mention(n), &module_name(&n.source_file), &calls.join(", ")));
                     }
                 }
                 t
@@ -1107,13 +1103,13 @@ impl Graph {
             "untested" => {
                 let fns = self.functions(scope);
                 let tests: HashSet<&str> = fns.iter().filter(|f| f.1).map(|f| f.0.id.as_str()).collect();
-                let mut t = vec![["Function without a test", "Location", "Callers"].map(String::from).to_vec()];
+                let mut t = vec![["Function without a test", "Module", "Callers"].map(String::from).to_vec()];
                 for (n, test, decl) in &fns {
                     let tested = self.ins(&n.id, "calls").any(|c| tests.contains(c.id.as_str()));
                     if !test && !tested && Self::is_public(n, decl) {
                         t.push(vec![
-                            n.label.trim_start_matches('.').to_string(),
                             self.mention(n),
+                            module_name(&n.source_file),
                             self.ins(&n.id, "calls").count().to_string(),
                         ]);
                     }
@@ -1128,6 +1124,185 @@ impl Graph {
             ),
         })
     }
+}
+
+impl Graph {
+    /// Public interfaces and traits in scope: the node, its operations and the types that implement it.
+    /// The graph does not hold every language's interfaces, so the source is read for them too.
+    fn interfaces(&self, scope: &str) -> Vec<(Node, Vec<String>, Vec<String>)> {
+        let files: Vec<&Node> = self.nodes.iter().filter(|n| n.node_type == "file" && Self::in_scope(n, scope)).collect();
+        let texts: Vec<(&Node, String)> =
+            files.iter().filter_map(|f| fs::read_to_string(self.root.join(&f.source_file)).ok().map(|t| (*f, t))).collect();
+        let mut found: Vec<(Node, Vec<String>)> = vec![];
+        for (f, text) in &texts {
+            for (name, line, ops) in scan_interfaces(text, f.source_file.rsplit('.').next().unwrap_or("")) {
+                let n = Node {
+                    id: format!("{}#{name}", f.source_file),
+                    label: name,
+                    source_file: f.source_file.clone(),
+                    source_location: Some(format!("L{line}")),
+                    node_type: "interface".into(),
+                };
+                found.push((n, ops));
+            }
+        }
+        for n in self.nodes.iter().filter(|n| (n.node_type == "interface" || n.node_type == "trait") && Self::in_scope(n, scope)) {
+            if !found.iter().any(|(f, _)| f.label == n.label && f.source_file == n.source_file) {
+                let ops = self.outs(&n.id, "defines").map(|m| m.label.trim_start_matches('.').to_string()).collect();
+                found.push((n.clone(), ops));
+            }
+        }
+        found
+            .into_iter()
+            .map(|(n, ops)| {
+                let mut by: Vec<String> = texts.iter().flat_map(|(_, t)| implementers(t, &n.label)).collect();
+                by.sort();
+                by.dedup();
+                (n, ops, by)
+            })
+            .collect()
+    }
+}
+
+/// Interfaces and traits that a file declares in public: (name, line from 1, operations).
+fn scan_interfaces(text: &str, ext: &str) -> Vec<(String, usize, Vec<String>)> {
+    let lines: Vec<&str> = text.lines().collect();
+    let ident = |s: &str| s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>();
+    let mut out = vec![];
+    for (i, l) in lines.iter().enumerate() {
+        let t = l.trim_start();
+        let name = match ext {
+            "rs" => t.strip_prefix("pub trait ").or_else(|| t.strip_prefix("pub unsafe trait ")).map(ident),
+            "ts" | "tsx" | "mts" | "cts" => t.strip_prefix("export interface ").or_else(|| t.strip_prefix("export default interface ")).map(ident),
+            "java" | "cs" | "kt" => {
+                let t = t.trim_start_matches("public ").trim_start_matches("internal ");
+                t.strip_prefix("interface ").map(ident)
+            }
+            "go" => t.strip_prefix("type ").filter(|r| r.contains(" interface")).map(ident),
+            _ => None,
+        };
+        let Some(name) = name.filter(|n| !n.is_empty()) else { continue };
+        // The body: from the first { to the brace that closes it.
+        let rest = lines[i..lines.len().min(i + 400)].join("\n");
+        let Some(open) = rest.find('{') else { continue };
+        let (mut depth, mut body, mut seg, mut prev) = (0, vec![], String::new(), ' ');
+        for c in rest[open..].chars() {
+            // The > of => and -> is an arrow, not a bracket.
+            let arrow = c == '>' && (prev == '=' || prev == '-');
+            prev = c;
+            match c {
+                '>' if arrow => seg.push(c),
+                '{' | '(' | '<' | '[' => {
+                    depth += 1;
+                    if depth > 1 {
+                        seg.push(c);
+                    }
+                }
+                '}' | ')' | '>' | ']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                    seg.push(c);
+                }
+                ';' | '\n' | ',' if depth == 1 => body.push(std::mem::take(&mut seg)),
+                _ if depth >= 1 => seg.push(c),
+                _ => {}
+            }
+        }
+        body.push(seg);
+        let mut ops = vec![];
+        for s in body {
+            let s = s.trim();
+            if s.is_empty() || s.starts_with("//") || s.starts_with('*') || s.starts_with("/*") || s.starts_with('#') {
+                continue;
+            }
+            let s = ["pub ", "async ", "unsafe ", "fn ", "readonly ", "type ", "const ", "abstract ", "public ", "default "]
+                .iter()
+                .fold(s, |s, p| s.strip_prefix(p).unwrap_or(s));
+            let op = ident(s);
+            let after = s[op.len()..].trim_start();
+            if !op.is_empty() && (after.is_empty() || after.starts_with(['(', ':', '?', '<', '='])) && !ops.contains(&op) {
+                ops.push(op);
+            }
+        }
+        out.push((name, i + 1, ops));
+    }
+    out
+}
+
+/// Types in `text` that implement `name`: "impl Name for Type" and "class Type ... implements Name".
+fn implementers(text: &str, name: &str) -> Vec<String> {
+    let ident = |s: &str| s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>();
+    let is = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '_').rsplit("::").next() == Some(name);
+    let mut out = vec![];
+    for l in text.lines().map(str::trim_start) {
+        if let Some(r) = l.strip_prefix("impl") {
+            let r = skip_generics(r.trim_start());
+            if let Some((tr, ty)) = r.split_once(" for ") {
+                if is(tr.split('<').next().unwrap_or(tr)) {
+                    out.push(ident(ty.trim_start()));
+                }
+            }
+        } else if let Some((head, list)) = l.split_once(" implements ") {
+            if list.split(|c: char| c == ',' || c == '{' || c.is_whitespace()).any(is) {
+                let cls = head.split_whitespace().skip_while(|w| *w != "class").nth(1).unwrap_or("");
+                out.push(ident(cls));
+            }
+        }
+    }
+    out.retain(|t| !t.is_empty());
+    out
+}
+
+/// Groups of node indexes by greedy modularity: merges the pair of groups that most increases
+/// modularity until no merge does, then goes on until at most `max` connected groups are left.
+fn communities(files: &[String], w: &HashMap<(String, String), usize>, max: usize) -> Vec<Vec<usize>> {
+    let idx: HashMap<&String, usize> = files.iter().enumerate().map(|(i, f)| (f, i)).collect();
+    let mut e: HashMap<(usize, usize), f64> = HashMap::new();
+    let mut total = 0.0;
+    for ((a, b), n) in w {
+        let (i, j) = (idx[a], idx[b]);
+        *e.entry((i.min(j), i.max(j))).or_insert(0.0) += *n as f64;
+        total += *n as f64;
+    }
+    let mut members: Vec<Option<Vec<usize>>> = (0..files.len()).map(|i| Some(vec![i])).collect();
+    if total == 0.0 {
+        return members.into_iter().flatten().collect();
+    }
+    // e[(i, j)]: the fraction of edge ends between i and j, one way. a[i]: the fraction of ends in i.
+    let mut a = vec![0.0; files.len()];
+    for v in e.values_mut() {
+        *v /= 2.0 * total;
+    }
+    for (&(i, j), v) in &e {
+        a[i] += v;
+        a[j] += v;
+    }
+    loop {
+        let best = e
+            .iter()
+            .map(|(&(i, j), v)| (2.0 * (v - a[i] * a[j]), i, j))
+            .max_by(|x, y| x.0.total_cmp(&y.0).then((y.1, y.2).cmp(&(x.1, x.2))));
+        let Some((dq, i, j)) = best else { break };
+        let connected = members.iter().enumerate().filter(|(k, m)| m.is_some() && (a[*k] > 0.0)).count();
+        if dq <= 0.0 && connected <= max {
+            break;
+        }
+        let mj = members[j].take().unwrap_or_default();
+        members[i].as_mut().map(|m| m.extend(mj));
+        a[i] += a[j];
+        a[j] = 0.0;
+        let moved: Vec<((usize, usize), f64)> = e.iter().filter(|((x, y), _)| *x == j || *y == j).map(|(k, v)| (*k, *v)).collect();
+        for (k, v) in moved {
+            e.remove(&k);
+            let other = if k.0 == j { k.1 } else { k.0 };
+            if other != i {
+                *e.entry((i.min(other), i.max(other))).or_insert(0.0) += v;
+            }
+        }
+    }
+    members.into_iter().flatten().collect()
 }
 
 /// Data flow diagram elements from component groups.
@@ -1176,19 +1351,11 @@ impl Graph {
         if files.is_empty() {
             bail!("No files in scope {scope:?}.");
         }
-        let common = common_prefix(&files);
-        let (sizes, edges) = self.group_edges(scope, self.component_depth(&files, scope));
-        let name = |g: &str| {
-            let n = g.strip_prefix(&common).unwrap_or(g).trim_start_matches('/');
-            if n.is_empty() {
-                g.to_string()
-            } else {
-                n.to_string()
-            }
-        };
+        let (sizes, edges) = self.group_edges(scope, &self.parts(scope));
+        let name = |g: &str| g.to_string();
         let has = |g: &str, words: &[&str]| {
-            let last = g.rsplit('/').next().unwrap_or(g).to_lowercase();
-            words.iter().any(|w| last.contains(w))
+            let g = g.to_lowercase();
+            words.iter().any(|w| g.contains(w))
         };
         let mut d = Dfd {
             procs: vec![],
@@ -1245,7 +1412,7 @@ impl Dfd {
         for (a, b, _) in &self.flows {
             m += &format!("  p_{} --> p_{}\n", mid(a), mid(b));
         }
-        m += "  style tb stroke-dasharray: 5 5\n";
+
         m
     }
 
@@ -1345,20 +1512,6 @@ pub fn traceability(
     t
 }
 
-fn common_prefix(files: &[&Node]) -> String {
-    let mut parts: Vec<&str> = files
-        .first()
-        .map(|f| f.source_file.split('/').collect())
-        .unwrap_or_default();
-    parts.pop();
-    for f in files {
-        let p: Vec<&str> = f.source_file.split('/').collect();
-        let n = parts.iter().zip(&p).take_while(|(a, b)| a == b).count();
-        parts.truncate(n.min(p.len().saturating_sub(1)));
-    }
-    parts.join("/")
-}
-
 fn skip_generics(s: &str) -> &str {
     if !s.starts_with('<') {
         return s;
@@ -1453,7 +1606,8 @@ mod tests {
             flows: vec![("api".into(), "core".into(), 3)],
         };
         let m = d.mermaid();
-        assert!(m.contains("stroke-dasharray"), "{m}");
+        assert!(m.contains("Trust boundary") && !m.contains("style"), "{m}");
+        assert!(crate::guide::diagram_notes(&m).is_empty(), "{m}");
         check_mermaid(&m).unwrap();
         let s = d.stride();
         assert_eq!(
@@ -1500,6 +1654,44 @@ mod tests {
     }
 
     #[test]
+    fn parts_follow_dependencies_not_folders() {
+        // Two tight pairs across two folders, one weak link between the pairs.
+        let f: Vec<String> = ["x/a.rs", "y/b.rs", "x/c.rs", "y/d.rs"].map(String::from).to_vec();
+        let mut w = HashMap::new();
+        w.insert((f[0].clone(), f[1].clone()), 9);
+        w.insert((f[2].clone(), f[3].clone()), 9);
+        w.insert((f[1].clone(), f[2].clone()), 1);
+        let mut g: Vec<Vec<usize>> = communities(&f, &w, 15).into_iter().map(|mut v| { v.sort(); v }).collect();
+        g.sort();
+        assert_eq!(g, [vec![0, 1], vec![2, 3]]);
+        assert_eq!(communities(&f, &w, 1).len(), 1);
+    }
+
+    #[test]
+    fn interfaces_are_read_from_the_source() {
+        let ts = "export interface Store {\n  get(id: string): Doc;\n  readonly size: number;\n  on: (e: string) => void\n}\ninterface Hidden { x: number }\nexport interface Small { a: number; b?: string }";
+        let i = scan_interfaces(ts, "tsx");
+        assert_eq!(i.len(), 2);
+        assert_eq!((i[0].0.as_str(), i[0].1, i[0].2.clone()), ("Store", 1, vec!["get".to_string(), "size".into(), "on".into()]));
+        assert_eq!(i[1].2, ["a", "b"]);
+        let rs = "pub trait Repo<T>: Send {\n    fn load(&self, id: &str) -> Result<T>;\n    fn save(&mut self, t: T);\n}\ntrait Private {}";
+        assert_eq!(scan_interfaces(rs, "rs"), [("Repo".to_string(), 1, vec!["load".to_string(), "save".into()])]);
+        assert_eq!(implementers("impl<T> Repo<T> for FileRepo<T> {}\nimpl Other for X {}", "Repo"), ["FileRepo"]);
+        assert_eq!(implementers("export class MemStore extends Base implements Store, Other {", "Store"), ["MemStore"]);
+    }
+
+    #[test]
+    fn modules_have_names_not_paths() {
+        assert_eq!(module_name("src/ledger/service.rs"), "service");
+        assert_eq!(module_name("src/ledger/mod.rs"), "ledger");
+        assert_eq!(module_name("web/src/"), "src");
+        let paths = ["web/components".to_string(), "server/components".to_string(), "src/core".to_string()];
+        let n = module_names(&paths);
+        assert_eq!((n[&paths[0]].as_str(), n[&paths[1]].as_str(), n[&paths[2]].as_str()), ("web components", "server components", "core"));
+        assert!(n.values().all(|v| !v.contains('/')));
+    }
+
+    #[test]
     fn tests_and_untested_functions() {
         let root = std::env::temp_dir().join(format!("archeture-graph-tests-{}", std::process::id()));
         fs::create_dir_all(root.join("src")).unwrap();
@@ -1509,9 +1701,9 @@ mod tests {
         fs::write(root.join("graph.json"), g.to_string()).unwrap();
         let g = Graph::load(&root.join("graph.json"), &root).unwrap();
         let t = g.table("tests", "").unwrap();
-        assert_eq!(t[1..], [["checks_one()", "[src/a.rs ln 5, col 5](code:src/a.rs:5:5)", "one()"].map(String::from).to_vec()]);
+        assert_eq!(t[1..], [["[checks_one()](code:src/a.rs:5:5)", "a", "one()"].map(String::from).to_vec()]);
         let t = g.table("untested", "").unwrap();
-        assert_eq!(t[1..], [["two()", "[src/a.rs ln 2, col 1](code:src/a.rs:2:1)", "0"].map(String::from).to_vec()]);
+        assert_eq!(t[1..], [["[two()](code:src/a.rs:2:1)", "a", "0"].map(String::from).to_vec()]);
     }
 
     #[test]

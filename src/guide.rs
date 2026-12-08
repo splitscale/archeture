@@ -99,6 +99,45 @@ fn prose(md: &str) -> String {
     out
 }
 
+const CODE_EXT: &[&str] = &[
+    "rs", "ts", "tsx", "js", "jsx", "mjs", "py", "go", "java", "kt", "cs", "cpp", "cc", "c", "h", "hpp", "rb", "php", "swift",
+    "toml", "json", "yaml", "yml", "md", "html", "css", "sql", "sh",
+];
+
+/// The first file or folder path in the text outside code blocks, such as `src/app.rs`, web/src/ or main.rs.
+fn find_path(md: &str) -> Option<String> {
+    let mut fence = false;
+    for l in md.lines() {
+        if l.trim_start().starts_with("```") {
+            fence = !fence;
+            continue;
+        }
+        if fence {
+            continue;
+        }
+        for w in l.split(|c: char| c.is_whitespace() || "`()[]<>\"'|,;".contains(c)) {
+            let w = w.trim_end_matches(['.', ':', '!', '?']);
+            if w.contains("://") || w.starts_with('#') || w == "and/or" {
+                continue;
+            }
+            // A code link's target is not text: an export drops it and keeps the link's text.
+            if w.starts_with("code:") {
+                continue;
+            }
+            let w = w.split(':').next().unwrap_or(w);
+            let ext = w.rsplit_once('.').map(|(b, e)| (b, e.to_ascii_lowercase()));
+            let file = ext.is_some_and(|(b, e)| !b.is_empty() && b.chars().all(|c| c.is_alphanumeric() || "_-/.".contains(c)) && CODE_EXT.contains(&e.as_str()));
+            let dir = w.contains('/') && w.split('/').filter(|p| !p.is_empty()).count() >= 2
+                && w.chars().all(|c| c.is_alphanumeric() || "_-/.".contains(c));
+            let folder = w.ends_with('/') && w.len() > 1 && w.chars().all(|c| c.is_alphanumeric() || "_-/.".contains(c));
+            if file || dir || folder {
+                return Some(w.to_string());
+            }
+        }
+    }
+    None
+}
+
 fn check_text(md: &str) -> Vec<String> {
     let text = prose(md);
     let lower = text.to_lowercase();
@@ -122,7 +161,15 @@ fn check_text(md: &str) -> Vec<String> {
     for (w, better) in AVOID.iter().filter(|(w, _)| has_word(&lower, w)) {
         notes.push(if better.is_empty() { format!("Remove \"{w}\".") } else { format!("Replace \"{w}\" with {better}.") });
     }
+    if let Some(p) = find_path(md) {
+        notes.push(format!("Do not write file paths ({p}). Name the module or the feature."));
+    }
     notes
+}
+
+#[cfg(test)]
+pub fn diagram_notes(src: &str) -> Vec<String> {
+    check_diagram(src)
 }
 
 fn check_diagram(src: &str) -> Vec<String> {
@@ -218,6 +265,13 @@ mod tests {
         assert!(n.iter().any(|x| x.contains("utilizes")));
         assert!(n.iter().any(|x| x.contains("shall")));
         assert!(check_text("```\na; b don't must\n```\n\n| A | mustard |\n| --- | --- |").is_empty());
+        assert!(check_text("The parser lives in `src/app.rs`.")[0].contains("src/app.rs"));
+        assert!(check_text("See web/src/ for the UI.")[0].contains("web/src/"));
+        assert!(check_text("Edit main.rs first.")[0].contains("main.rs"));
+        assert!(check_text("See [Doc::write](code:src/doc.rs:131:5).").is_empty());
+        assert!(check_text("See [src/doc.rs](code:src/doc.rs).")[0].contains("src/doc.rs"));
+        assert!(check_text("The export feature writes a PDF, or a file at https://a.b/c.json, e.g. 1.5 MB and/or more.").iter().all(|n| !n.contains("paths")));
+        assert!(check_text("```\nsrc/app.rs\n```").is_empty());
         // List items are separate sentences.
         let items = "- one two three four five six seven eight nine ten\n".repeat(5);
         assert!(check_text(&items).is_empty());

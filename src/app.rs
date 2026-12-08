@@ -617,12 +617,14 @@ fn mentions(doc: &Doc, g: &Graph, query: &str) -> anyhow::Result<Value> {
             out.push(json!({"group": "Rows", "title": id, "detail": text, "label": id, "href": format!("#id:{id}")}));
         }
         for (name, at, href) in g.find(query, 8) {
-            out.push(json!({"group": "Code", "title": name, "detail": at, "label": at, "href": href}));
+            out.push(json!({"group": "Code", "title": name, "detail": at, "label": name, "href": href}));
         }
     }
     let files = crate::files::list(doc.project_root());
     for f in crate::files::complete(&files, query, 8).into_iter().filter(|f| !f.ends_with('/')) {
-        out.push(json!({"group": "Files", "title": f, "detail": "", "label": f, "href": format!("code:{}", f.replace(' ', "%20"))}));
+        // The text names the module: the document never shows a path. The link still opens the file.
+        let name = f.rsplit('/').next().unwrap_or(&f).split('.').next().unwrap_or(&f).to_string();
+        out.push(json!({"group": "Files", "title": f, "detail": "", "label": name, "href": format!("code:{}", f.replace(' ', "%20"))}));
     }
     Ok(json!(out))
 }
