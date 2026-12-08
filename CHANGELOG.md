@@ -4,6 +4,18 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
+### Added
+
+- Search (Ctrl K, or Search at the top of the side bar): documents and code that match the words, as you type. Documents show the section and the text around the match; code shows the name, file:line and the matching line. Enter opens the result, Tab switches between Documents and Code, and Ctrl Enter asks the agent.
+- Code store: the code graph and a full-text index of the code and the documents, in one SQLite file in the project's local data folder, not in the repo. Each update is one transaction, and only changed files are indexed again. The code watcher, Rebuild graph and `archeture index` keep it current.
+
+### Changed
+
+- query_graph ranks with BM25 over each symbol's name, path and code, so plain words find code whose name does not contain them ("saving" finds save, "save doc" finds saveDoc).
+- The agent's MCP server answers query_graph, get_node and code links from the store, without loading the whole graph. Diagrams and tables still load it.
+
 ## [0.5.2] - 2026-12-08
 
 ### Changed
