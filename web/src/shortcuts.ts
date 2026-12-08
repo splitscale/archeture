@@ -11,6 +11,7 @@ export const SHORTCUTS = {
   open: { keys: ['Mod', 'O'], label: 'Open folder', group: 'Document' },
   newDoc: { keys: ['Mod', 'Alt', 'N'], label: 'New document', group: 'Document' },
   help: { keys: ['Mod', '/'], label: 'Keyboard shortcuts', group: 'Document' },
+  search: { keys: ['Mod', 'K'], label: 'Search the documents and the code', group: 'Document' },
   jot: { keys: ['Mod', 'Alt', 'J'], label: 'Take meeting notes (Project Charter)', group: 'Document' },
   side: { keys: ['['], label: 'Close or open the side bar', group: 'Document' },
   problems: { keys: ['Mod', 'Shift', 'M'], label: 'Problems: what validate found', group: 'Document' },

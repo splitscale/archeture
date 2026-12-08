@@ -97,6 +97,8 @@ interface State {
   toastActions: { label: string; run: () => void }[];
   /** The keyboard shortcuts dialog is open. */
   help: boolean;
+  /** The search box (Ctrl K) is open. */
+  search: boolean;
   /** The bar that adds a line to the meeting notes is open. */
   jot: boolean;
   /** The Problems panel (what validate found) is open. */
@@ -133,6 +135,7 @@ export const S: State = {
   toast: null,
   toastActions: [],
   help: false,
+  search: false,
   jot: false,
   side: startSide(),
   homeExplorer: true,
@@ -637,6 +640,14 @@ function openRow(id: string) {
   if (!el) return;
   // Glide to the row, then mark it: the mark is in <body>, because the editor owns the row's classes.
   glideTo(el, 'center').then(() => markRow(el));
+}
+
+/** Shows a block of a document and marks it for a moment. */
+export async function openBlock(doc: string, id: string) {
+  const other = S.home || doc !== docId;
+  if (other) await openDoc(doc);
+  // Another document: its rich blocks change height while they mount, so wait for them.
+  setTimeout(() => { const el = document.getElementById(id); if (el) glideTo(el, 'center').then(() => markRow(el)); }, other ? 400 : 0);
 }
 
 function markRow(el: HTMLElement) {

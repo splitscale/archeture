@@ -13,6 +13,7 @@ import { trackWriting } from './state';
 import { clearHistory, deleteBlocks, duplicateBlock, highlight, indentBlock, insertBelow, nudgeBlock, redo, regenerate, turnInto, undo } from './actions';
 import { mod, type Shortcut } from './shortcuts';
 import { Keys, ShortcutsDialog } from './Keys';
+import { SearchDialog } from './Search';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent,
@@ -171,6 +172,8 @@ function onShortcut(e: KeyboardEvent) {
   const m = mod(e), key = e.key.toLowerCase();
   const take = (f: () => unknown) => { e.preventDefault(); f(); };
   if (m && !e.altKey && key === '/') return take(() => { S.help = !S.help; update(); });
+  // In a rich text editor Ctrl K adds a link: the editor takes the key first, so this never runs there.
+  if (m && !e.altKey && !e.shiftKey && key === 'k' && S.D?.doc && !S.dialog) return take(() => { S.search = !S.search; update(); });
   if (S.help || S.menu || S.dialog || t.closest('[role="menu"], [role="dialog"]')) return;
   if (m && !e.altKey && !e.shiftKey && key === 'o') return take(pickFolder);
   // [ closes or opens the side bar, outside text fields only: it is a character there.
@@ -321,6 +324,7 @@ export function App() {
       <Tabs />
       <DocDialogs />
       <ShortcutsDialog />
+      <SearchDialog />
       <Toast />
     </>
   );

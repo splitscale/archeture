@@ -5,11 +5,11 @@
 use crate::doc::{Block, Doc, check_render_type, md_table};
 use crate::graph::{Graph, check_mermaid};
 use crate::local::Local;
+use crate::store::Store;
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::time::SystemTime;
 
 /// The tools of a reader: a client that runs `archeture mcp` without --doc in a project with several documents.
 const READ_TOOLS: &[&str] = &["doc_graph", "get_outline", "get_block", "query_graph", "rebuild_graph", "read_file", "get_node", "get_guide", "define_term"];
@@ -54,7 +54,7 @@ fn tools(kind: &str) -> Value {
         tool(
             "query_graph",
             "Token-budgeted slice of the code graph that matches a question. Use it in place of reading source files.",
-            json!({"question": s("string", "Words to match against symbol names and paths"), "budget": s("integer", "Token budget, default 2000")}),
+            json!({"question": s("string", "Words to look for in symbol names, paths and code. Plain words work: save conflict, export pdf"), "budget": s("integer", "Token budget, default 2000")}),
             &["question"]
         ),
         tool(
@@ -359,8 +359,10 @@ struct Server {
     /// No document was chosen: only the read tools work.
     reader: bool,
     doc: Option<String>,
-    graph: Graph,
-    graph_mtime: Option<SystemTime>,
+    /// The code store, opened on the first tool that needs the code.
+    store: Option<Store>,
+    /// The whole graph, loaded from the store only for the tools that need all of it.
+    graph: Option<Graph>,
 }
 
 impl Server {
@@ -368,16 +370,25 @@ impl Server {
         Local::for_project(doc.project_root())
     }
 
-    /// Reloads graph.json when `archeture index` rewrote it.
-    fn refresh(&mut self, doc: &Doc) -> Result<()> {
-        let m = std::fs::metadata(doc.graph_path())
-            .and_then(|m| m.modified())
-            .ok();
-        if m != self.graph_mtime {
-            self.graph = Graph::load(&doc.graph_path(), doc.project_root())?;
-            self.graph_mtime = m;
+    /// The code store, synced first when graph.json is newer, for example after `archeture index`
+    /// or when no app runs its code worker.
+    fn store(&mut self, doc: &Doc) -> Result<&Store> {
+        if self.store.is_none() {
+            self.store = Some(Store::open(doc.project_root())?);
         }
-        Ok(())
+        if self.store.as_mut().unwrap().ensure(&doc.graph_path())? {
+            self.graph = None;
+        }
+        Ok(self.store.as_ref().unwrap())
+    }
+
+    /// The whole graph, for diagrams and tables.
+    fn full_graph(&mut self, doc: &Doc) -> Result<&Graph> {
+        self.store(doc)?;
+        if self.graph.is_none() {
+            self.graph = Some(self.store.as_ref().unwrap().graph()?);
+        }
+        Ok(self.graph.as_ref().unwrap())
     }
 
     fn call(&mut self, name: &str, a: &Value) -> Result<String> {
@@ -385,7 +396,6 @@ impl Server {
             bail!("This server reads the documents only. To write one, start it with --doc <id>.");
         }
         let mut doc = Doc::open(&self.start, self.doc.as_deref())?;
-        self.refresh(&doc)?;
         let str_ = |k: &str| {
             a[k].as_str()
                 .ok_or_else(|| anyhow!("Argument {k} is missing."))
@@ -416,7 +426,7 @@ impl Server {
                     .filter_map(|l| Doc::open(&self.start, Some(l)).ok())
                     .map(|l| json!({"doc": l.id, "title": l.title(), "kind": l.kind().name}))
                     .collect();
-                serde_json::to_string_pretty(&json!({"doc": d.id, "title": d.title(), "linked_documents": links, "sections": d.outline(&self.graph.ids())?}))?
+                serde_json::to_string_pretty(&json!({"doc": d.id, "title": d.title(), "linked_documents": links, "sections": d.outline(&self.store(&doc)?.ids()?)?}))?
             }
             "get_block" => {
                 let b = linked(&doc, &a["doc"])?.block(str_("id")?)?;
@@ -424,17 +434,16 @@ impl Server {
                     &json!({"id": b.id, "section": b.section, "render_as": b.render_as, "lang": b.lang, "cites": b.cites, "origin": b.origin, "rev": b.rev, "content": b.content}),
                 )?
             }
-            "query_graph" => self.graph.query(
-                str_("question")?,
-                a["budget"].as_u64().unwrap_or(2000) as usize,
-            ),
+            "query_graph" => {
+                let budget = a["budget"].as_u64().unwrap_or(2000) as usize;
+                self.store(&doc)?.query(str_("question")?, budget)?
+            }
             "rebuild_graph" => {
                 let sum = crate::graph::rebuild(doc.project_root(), &doc.graph_path().with_file_name(""))?;
-                self.graph_mtime = None;
-                self.refresh(&doc)?;
+                self.store(&doc)?;
                 sum.to_string()
             }
-            "get_node" => serde_json::to_string_pretty(&self.graph.node_detail(str_("id")?)?)?,
+            "get_node" => serde_json::to_string_pretty(&self.store(&doc)?.node_detail(str_("id")?)?)?,
             "get_guide" => crate::guide::topic(str_("topic")?)
                 .ok_or_else(|| anyhow!("Use the topic writing or diagrams."))?
                 .to_string(),
@@ -448,7 +457,7 @@ impl Server {
             "generate_diagram" | "generate_table" => {
                 let b = generate(
                     &doc,
-                    &self.graph,
+                    self.full_graph(&doc)?,
                     str_("block_id")?,
                     name,
                     str_("kind")?,
@@ -628,9 +637,11 @@ impl Server {
             }
             "add_code_ref" => {
                 let node = str_("node_id")?;
-                if self.graph.node(node).is_none() {
+                let store = self.store(&doc)?;
+                if store.node(node)?.is_none() {
                     bail!("Node {node} is not in the graph.");
                 }
+                let print = store.print(node);
                 // A link is not the text: the block keeps its author, and a block of the user its pin.
                 let origin = doc.block(str_("block_id")?)?.origin;
                 done(doc.write(str_("block_id")?, Some(rev()?), &origin, |b| {
@@ -638,8 +649,8 @@ impl Server {
                         b.cites.push(node.into());
                     }
                     // Again on a cite the block has: the text was checked against the code as it is now.
-                    if let Some(p) = self.graph.print(node) {
-                        b.prints.insert(node.into(), p);
+                    if let Some(p) = &print {
+                        b.prints.insert(node.into(), p.clone());
                     }
                     b.checked = Some(crate::doc::text_mark(&b.content));
                     Ok(())
@@ -659,10 +670,11 @@ impl Server {
                 })?)
             }
             "validate" => {
-                let print = |c: &str| self.graph.print(c);
+                let store = self.store(&doc)?;
+                let print = |c: &str| store.print(c);
                 doc.seed_prints(&print)?;
                 let issues: Vec<String> = doc
-                    .validate_with(&self.graph.ids(), &print)?
+                    .validate_with(&store.ids()?, &print)?
                     .iter()
                     .filter(|i| !i.ignored)
                     .map(|i| doc.issue_line(i))
@@ -709,8 +721,8 @@ pub fn serve(start: PathBuf, doc: Option<String>) -> Result<()> {
         start,
         reader,
         doc,
-        graph: Graph::default(),
-        graph_mtime: None,
+        store: None,
+        graph: None,
     };
     let stdout = std::io::stdout();
     for line in std::io::stdin().lock().lines() {

@@ -2,7 +2,7 @@
 // at the foot. It floats: no border, no background. With no panel open, the mark, the tabs and the agents are a column
 // at the left edge.
 import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
-import { ChevronRight, ChevronsDownUp, Copy, Files, FilePlus, PanelLeft, type LucideIcon } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, Copy, Files, FilePlus, PanelLeft, Search, type LucideIcon } from 'lucide-react';
 import type { Section } from './types';
 import { S, copyDoc, invoke, openDoc, setSide, toggleSide, update } from './state';
 import { AgentFoot } from './AgentCard';
@@ -157,6 +157,18 @@ const Brand = () => (
   </span>
 );
 
+const openSearch = () => { S.search = true; update(); };
+
+/** The search box's button, at the top of the open side bar. */
+const SearchField = () => (
+  <button id="search-open" data-slot="search-trigger" type="button" onClick={openSearch} aria-haspopup="dialog"
+    className="mb-2 ml-0.5 flex h-8 shrink-0 items-center gap-2 rounded-lg border border-line px-2 text-[13px] text-muted-foreground hover:bg-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-ring">
+    <Search aria-hidden className="size-4 shrink-0" />
+    <span className="flex-1 text-left">Search</span>
+    <Keys id="search" />
+  </button>
+);
+
 export function Sidebar() {
   const D = S.D!, doc = !!D.doc;
   const [shut, setShut] = useState<Set<string>>(new Set()); // folded sections, kept while the tab changes
@@ -171,7 +183,9 @@ export function Sidebar() {
         {open && <div className="flex-1" />}
         <MainMenu />
         <Tab id="tab-explorer" icon={Files} alt="Explorer" on={open === 'explorer'} disabled={D.no_project} aria-controls="side-panel" onClick={() => setSide('explorer')} />
+        {!open && doc && <IconButton id="search-open" icon={Search} alt="Search" shortcut="search" aria-haspopup="dialog" onClick={openSearch} />}
       </nav>
+      {open && doc && <SearchField />}
       <div id="side-panel" hidden={!open} className="min-h-0 flex-1 overflow-auto">
         {open && <Explorer shut={shut} setShut={setShut} />}
       </div>

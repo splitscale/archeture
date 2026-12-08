@@ -94,7 +94,11 @@ impl App {
         if g.0 != m || m.is_none() {
             *g = (
                 m,
-                Arc::new(Graph::load(&doc.graph_path(), doc.project_root()).map_err(e)?),
+                Arc::new(
+                    crate::store::Store::open_current(doc.project_root(), &doc.graph_path())
+                        .and_then(|s| s.graph())
+                        .map_err(e)?,
+                ),
             );
         }
         Ok(g.1.clone())
@@ -468,11 +472,19 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             Ok(json!(d.id))
         }
         "open_project" => open_project(app, &s("path")?).map(Value::from),
+        // The search box (Ctrl K): documents and code that match the words, from the code store.
+        "search" => {
+            let doc = app.doc(a)?;
+            let mut store = crate::store::Store::open_current(doc.project_root(), &doc.graph_path()).map_err(e)?;
+            store.ensure_docs(&doc.root).map_err(e)?;
+            store.search_all(a["query"].as_str().unwrap_or(""), 30).map_err(e)
+        }
         // Rebuilds the code graph now, from the Settings menu.
         "rebuild_graph" => {
             let root = app.project()?;
             let sum = crate::graph::rebuild(&root, &root.join(".archeture/graph")).map_err(e)?;
             *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
+            sync_store(&root, &root.join(".archeture/graph"));
             Ok(json!(sum.to_string()))
         }
         // Turns the worker that rebuilds the graph on code changes on or off, for this project.
@@ -1001,6 +1013,13 @@ fn start_code_worker(app: &Arc<App>, project: &Path) {
     });
 }
 
+/// Imports graph.json in `out` into the code store: the graph and its search index, in one transaction.
+fn sync_store(root: &Path, out: &Path) {
+    if let Err(err) = crate::store::sync_project(root, &out.join("graph.json")) {
+        eprintln!("The code store could not be updated: {err}");
+    }
+}
+
 /// The git-visible code files, relative to the root.
 fn code_set(root: &Path) -> HashSet<String> {
     crate::files::list(root)
@@ -1070,6 +1089,8 @@ fn code_worker(
     let mut watched = HashSet::new();
     watch_dirs(&mut w, root, &mut watched, &[]);
     let mut known = code_set(root);
+    // The index can be older than the graph: the code changed while the app was closed.
+    sync_store(root, out);
     loop {
         let mut changed = match rx.recv() {
             Ok(CodeMsg::Changed(p)) => vec![p],
@@ -1097,6 +1118,7 @@ fn code_worker(
                 // The browser hears of it from the .archeture watcher, which sees graph.json change.
                 *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
                 println!("Code changed. {sum}");
+                sync_store(root, out);
             }
             Err(err) => eprintln!("The code graph could not be rebuilt: {err}"),
         }

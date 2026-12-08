@@ -11,6 +11,8 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Code search index (FTS5). Same version as graphify-build uses, so SQLite is compiled once.
+rusqlite = { version = "0.31", features = ["bundled"] }
 toml = "0.9"
 merman = "0.11.0"
 graphify-detect = "0.8.0"

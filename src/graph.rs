@@ -2,7 +2,6 @@
 
 use anyhow::{Result, anyhow, bail};
 use serde::Deserialize;
-use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -288,6 +287,62 @@ pub fn fnv(s: &str) -> u64 {
     s.bytes().fold(0xcbf29ce484222325, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
 }
 
+// ---------- one symbol: the code store and the in-memory graph both use these ----------
+
+/// One line for a node: "name [type] file:line".
+pub fn short(n: &Node) -> String {
+    format!(
+        "{} [{}] {}{}",
+        n.label,
+        n.node_type,
+        n.source_file,
+        n.source_location
+            .as_deref()
+            .map(|l| format!(":{}", l.trim_start_matches('L')))
+            .unwrap_or_default()
+    )
+}
+
+/// What a symlink keeps of the code it points at: "<hash> <name> <file>". The hash covers the
+/// symbol's code (the whole file for a file node) without comments, blank lines and indentation,
+/// so a move or a reformat keeps it and a change of what the code does changes it. None for a
+/// node with no code of its own, such as an import.
+pub fn print(root: &Path, n: &Node) -> Option<String> {
+    let src = fs::read_to_string(root.join(&n.source_file)).ok()?;
+    let ext = n.source_file.rsplit('.').next().unwrap_or("");
+    let code = match n.source_location.as_deref() {
+        _ if n.node_type == "file" => src,
+        Some(l) => body(&src, declaration_line(&src, l.trim_start_matches('L').parse().ok()?, &n.label)?, ext),
+        None => return None,
+    };
+    let name = if n.node_type == "file" { n.source_file.rsplit('/').next().unwrap_or(&n.label) } else { n.label.trim_start_matches('.') };
+    Some(format!("{:016x} {} {}", fnv(&normalize(&code, ext)), name.replace(' ', ""), n.source_file))
+}
+
+/// Line number and text of a symbol's declaration.
+fn declaration(root: &Path, n: &Node) -> Option<(usize, String)> {
+    let ln: usize = n.source_location.as_deref()?.trim_start_matches('L').parse().ok()?;
+    let src = fs::read_to_string(root.join(&n.source_file)).ok()?;
+    Some((ln, src.lines().nth(ln.checked_sub(1)?)?.to_string()))
+}
+
+/// Where a symbol is, as documents name it: "src/doc.rs ln 131, col 5".
+pub fn location(root: &Path, n: &Node) -> String {
+    match declaration(root, n) {
+        Some((ln, text)) => {
+            format!("{} ln {ln}, col {}", n.source_file, text.len() - text.trim_start().len() + 1)
+        }
+        None => n.source_file.clone(),
+    }
+}
+
+/// The location as a mention: a Markdown link that the app opens.
+/// Its text is the symbol's name, never the path: an export keeps only the text.
+pub fn mention(root: &Path, n: &Node) -> String {
+    let at = location(root, n).replace(" ln ", ":").replace(", col ", ":");
+    format!("[{}](code:{})", n.label.trim_start_matches('.'), at.replace(' ', "%20"))
+}
+
 impl Graph {
     /// Loads graph.json. A missing file gives an empty graph.
     pub fn load(path: &Path, root: &Path) -> Result<Graph> {
@@ -295,21 +350,26 @@ impl Graph {
             Ok(s) => serde_json::from_str(&s)?,
             Err(_) => RawGraph::default(),
         };
+        Ok(Graph::from_parts(raw.nodes, raw.links, root))
+    }
+
+    /// A graph from its nodes and edges, as the code store keeps them.
+    pub fn from_parts(nodes: Vec<Node>, edges: Vec<Edge>, root: &Path) -> Graph {
         let mut g = Graph {
             root: root.into(),
             ..Default::default()
         };
-        for mut n in raw.nodes {
+        for mut n in nodes {
             n.source_file = n.source_file.trim_start_matches("./").to_string();
             g.idx.insert(n.id.clone(), g.nodes.len());
             g.nodes.push(n);
         }
-        for (i, e) in raw.links.into_iter().enumerate() {
+        for (i, e) in edges.into_iter().enumerate() {
             g.out.entry(e.source.clone()).or_default().push(i);
             g.inc.entry(e.target.clone()).or_default().push(i);
             g.edges.push(e);
         }
-        Ok(g)
+        g
     }
 
     pub fn ids(&self) -> HashSet<String> {
@@ -320,21 +380,9 @@ impl Graph {
         self.idx.get(id).map(|&i| &self.nodes[i])
     }
 
-    /// What a symlink keeps of the code it points at: "<hash> <name> <file>". The hash covers the
-    /// symbol's code (the whole file for a file node) without comments, blank lines and indentation,
-    /// so a move or a reformat keeps it and a change of what the code does changes it. None for a
-    /// node with no code of its own, such as an import.
+    /// The print of a node: see [`print`].
     pub fn print(&self, id: &str) -> Option<String> {
-        let n = self.node(id)?;
-        let src = fs::read_to_string(self.root.join(&n.source_file)).ok()?;
-        let ext = n.source_file.rsplit('.').next().unwrap_or("");
-        let code = match n.source_location.as_deref() {
-            _ if n.node_type == "file" => src,
-            Some(l) => body(&src, declaration_line(&src, l.trim_start_matches('L').parse().ok()?, &n.label)?, ext),
-            None => return None,
-        };
-        let name = if n.node_type == "file" { n.source_file.rsplit('/').next().unwrap_or(&n.label) } else { n.label.trim_start_matches('.') };
-        Some(format!("{:016x} {} {}", fnv(&normalize(&code, ext)), name.replace(' ', ""), n.source_file))
+        print(&self.root, self.node(id)?)
     }
 
     fn degree(&self, id: &str) -> usize {
@@ -365,114 +413,16 @@ impl Graph {
         scope.is_empty() || n.source_file.starts_with(scope)
     }
 
-    fn short(n: &Node) -> String {
-        format!(
-            "{} [{}] {}{}",
-            n.label,
-            n.node_type,
-            n.source_file,
-            n.source_location
-                .as_deref()
-                .map(|l| format!(":{}", l.trim_start_matches('L')))
-                .unwrap_or_default()
-        )
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
-    /// Token-budgeted slice of the graph: nodes that match the question words, then their edges.
-    pub fn query(&self, question: &str, budget: usize) -> String {
-        let words: Vec<String> = question
-            .to_lowercase()
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| {
-                w.len() > 2
-                    && ![
-                        "the", "and", "for", "how", "what", "does", "with", "from", "which",
-                        "where", "that", "this",
-                    ]
-                    .contains(w)
-            })
-            .map(String::from)
-            .collect();
-        let mut hits: Vec<(usize, usize, &Node)> = self
-            .nodes
-            .iter()
-            .filter(|n| n.node_type != "module")
-            .filter_map(|n| {
-                let (l, f) = (n.label.to_lowercase(), n.source_file.to_lowercase());
-                let s: usize = words
-                    .iter()
-                    .map(|w| {
-                        3 * usize::from(l.contains(w.as_str()))
-                            + usize::from(f.contains(w.as_str()))
-                    })
-                    .sum();
-                (s > 0).then(|| (s, self.degree(&n.id), n))
-            })
-            .collect();
-        hits.sort_by_key(|h| std::cmp::Reverse((h.0, h.1)));
-        let limit = budget.max(200) * 4; // ponytail: 4 chars per token, swap in a tokenizer if budgets must be exact
-        let mut out = format!("{} matching nodes for: {question}\n", hits.len());
-        for (_, _, n) in hits {
-            let mut s = format!("\n{} (id {})\n", Self::short(n), n.id);
-            for e in self
-                .out
-                .get(&n.id)
-                .into_iter()
-                .flatten()
-                .map(|&i| &self.edges[i])
-                .filter(|e| e.relation != "imports")
-                .take(8)
-            {
-                if let Some(t) = self.node(&e.target) {
-                    s += &format!("  -{}-> {} [{}]\n", e.relation, t.label, t.node_type);
-                }
-            }
-            if out.len() + s.len() > limit {
-                out += "\n(budget reached)\n";
-                break;
-            }
-            out += &s;
-        }
-        out
-    }
-
-    pub fn node_detail(&self, id: &str) -> Result<Value> {
-        let n = self.node(id).ok_or_else(|| {
-            anyhow!("Node {id} is not in the graph. Use query_graph to find IDs.")
-        })?;
-        let list = |it: Box<dyn Iterator<Item = &Node> + '_>| {
-            it.take(30)
-                .map(|n| json!({"id": n.id, "label": n.label, "type": n.node_type}))
-                .collect::<Vec<_>>()
-        };
-        Ok(json!({
-            "id": n.id, "label": n.label, "type": n.node_type, "file": n.source_file,
-            "mention": self.mention(n),
-            "line": n.source_location.as_deref().map(|l| l.trim_start_matches('L')),
-            "callers": list(Box::new(self.ins(id, "calls"))),
-            "callees": list(Box::new(self.outs(id, "calls"))),
-            "defines": list(Box::new(self.outs(id, "defines"))),
-            "defined_in": list(Box::new(self.ins(id, "defines"))),
-            "uses": list(Box::new(self.outs(id, "uses"))),
-            "used_by": list(Box::new(self.ins(id, "uses"))),
-        }))
-    }
-
-    /// Where a symbol is, as documents name it: "src/doc.rs ln 131, col 5".
     pub fn location(&self, n: &Node) -> String {
-        match self.declaration(n) {
-            Some((ln, text)) => {
-                format!("{} ln {ln}, col {}", n.source_file, text.len() - text.trim_start().len() + 1)
-            }
-            None => n.source_file.clone(),
-        }
+        location(&self.root, n)
     }
 
-    /// The location as a mention: a Markdown link that the app opens.
-    /// Its text is the symbol's name, never the path: an export keeps only the text.
     pub fn mention(&self, n: &Node) -> String {
-        let at = self.location(n).replace(" ln ", ":").replace(", col ", ":");
-        format!("[{}](code:{})", n.label.trim_start_matches('.'), at.replace(' ', "%20"))
+        mention(&self.root, n)
     }
 
     /// Symbols that match a query, best first: (name, its location, the target of its mention).
@@ -499,12 +449,6 @@ impl Graph {
             .collect()
     }
 
-    /// Line number and text of a symbol's declaration.
-    fn declaration(&self, n: &Node) -> Option<(usize, String)> {
-        let ln: usize = n.source_location.as_deref()?.trim_start_matches('L').parse().ok()?;
-        let src = fs::read_to_string(self.root.join(&n.source_file)).ok()?;
-        Some((ln, src.lines().nth(ln.checked_sub(1)?)?.to_string()))
-    }
 
     /// ponytail: by path, name and the attribute above it. Covers Rust, Java, Kotlin, C#, Python, JS, Go.
     fn is_test(&self, n: &Node, lines: &[&str]) -> bool {
@@ -1553,6 +1497,7 @@ fn split_top(s: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
 
     fn fixture(name: &str) -> Graph {
         let root =

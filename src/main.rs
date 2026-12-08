@@ -9,6 +9,7 @@ mod kinds;
 mod local;
 mod mcp;
 mod render;
+mod store;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
@@ -123,6 +124,7 @@ fn main() -> Result<()> {
             let root = doc::find_root(&dir)?;
             // ponytail: full rebuild each time (about 1 s on 200 files). Add --update with graphify's manifest when repos get large.
             let n = graph::index(root.parent().unwrap(), &root.join("graph"))?;
+            store::sync_project(root.parent().unwrap(), &root.join("graph/graph.json"))?;
             println!("Indexed {n} code files.");
         }
         Cmd::Open {
@@ -172,10 +174,10 @@ fn main() -> Result<()> {
             };
             let mut n = 0;
             for d in &docs {
-                let g = graph::Graph::load(&d.graph_path(), d.project_root())?;
+                let g = store::Store::open_current(d.project_root(), &d.graph_path())?;
                 let print = |c: &str| g.print(c);
                 d.seed_prints(&print)?;
-                for i in d.validate_with(&g.ids(), &print)?.iter().filter(|i| !i.ignored) {
+                for i in d.validate_with(&g.ids()?, &print)?.iter().filter(|i| !i.ignored) {
                     let name = if docs.len() > 1 { format!("{}: ", d.id) } else { String::new() };
                     println!("{name}{}", d.issue_line(i));
                     // A hint is shown, and does not fail the check: the text may still be in progress.
