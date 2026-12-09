@@ -1,6 +1,6 @@
 //! Full-text search over the documents: an FTS5 table with one row for each block (its section's
 //! number and title, and its text). The index is rebuilt in one transaction when a document or a
-//! block file changed: the documents are small, so a whole rebuild costs a few milliseconds.
+//! block changed: the documents are small, so a whole rebuild costs a few milliseconds.
 
 use super::{Store, stamp};
 use anyhow::Result;
@@ -14,28 +14,11 @@ pub const MARK: (&str, &str) = ("\u{2}", "\u{3}");
 /// Render types whose text is not prose: their section title is searched, their text is not.
 const NOT_PROSE: &[&str] = &["diagram", "sequence", "code"];
 
-/// The size and modification time of each document file and block file, as one value.
+/// The last write to docs.db: each write takes a higher seq, and a deleted block saves its
+/// document too. The file's size and time also change when git checks out another docs.db.
 fn signature(archeture: &Path) -> String {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    let mut files: Vec<_> = walk(&archeture.join("docs"));
-    files.sort();
-    for f in files {
-        (f.to_string_lossy(), stamp(&f)).hash(&mut h);
-    }
-    format!("{:016x}", h.finish())
-}
-
-/// doc.json and the block files of every document.
-fn walk(docs: &Path) -> Vec<std::path::PathBuf> {
-    let mut out = Vec::new();
-    for d in std::fs::read_dir(docs).into_iter().flatten().flatten() {
-        out.push(d.path().join("doc.json"));
-        for b in std::fs::read_dir(d.path().join("blocks")).into_iter().flatten().flatten() {
-            out.push(b.path());
-        }
-    }
-    out
+    let seq = crate::doc::changes(archeture, i64::MAX).map_or(0, |c| c.2);
+    format!("{seq}:{:?}", stamp(&archeture.join(crate::doc::DB)))
 }
 
 impl Store {

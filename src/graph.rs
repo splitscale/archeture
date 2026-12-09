@@ -117,6 +117,7 @@ pub fn rebuild(root: &Path, out: &Path) -> Result<Summary> {
     let files: Vec<PathBuf> = code_files(root)?.into_iter().map(PathBuf::from).collect();
     let g = graphify_build::build(&[graphify_extract::extract(&files)])?;
     let tmp = out.join(".tmp");
+    fs::create_dir_all(out)?;
     let written = graphify_export::export_json(&g, &tmp)?;
     fs::rename(&written, out.join("graph.json"))?;
     let _ = fs::remove_dir(&tmp);

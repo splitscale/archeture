@@ -67,23 +67,27 @@ The agent follows `src/guide/writing.md` (Simplified Technical English, and the 
 
 The page talks to archeture over HTTP: `POST /api/<command>` runs a command, and `GET /api/events` is a stream of server-sent events (file and chat changes). The server listens on `127.0.0.1` only. The address that archeture prints contains a random access token, and each `/api` request must send it. A request whose `Host` header is not `127.0.0.1` or `localhost` gets a 403 error. Other web pages in the same browser therefore cannot use the server.
 
-While a project is open, a worker thread watches the project's code (`src/app.rs`, `code_worker`). It watches each folder that holds a file that git does not ignore, one level deep, so `.git/`, `.archeture/`, `target/`, `node_modules/` and ignored build output such as `ui/` cost nothing. When no change comes for 3 seconds and a code file changed, appeared or went away, it rebuilds the graph. The new `graph.json` replaces the old one in one rename. The `.archeture/` watcher then sends a `graph` event, and the page reloads the document. `rebuild_graph` and `archeture index` send the same event. `watch_code = false` in `config.toml` turns the worker off. The graph build is AST only (graphify-rs), so the worker starts no AI model.
+While a project is open, a worker thread watches the project's code (`src/app.rs`, `code_worker`). It watches each folder that holds a file that git does not ignore, one level deep, so `.git/`, `.archeture/`, `target/`, `node_modules/` and ignored build output such as `ui/` cost nothing. When no change comes for 3 seconds and a code file changed, appeared or went away, it rebuilds the graph. The new `graph.json` replaces the old one in one rename. The project watcher then sends a `graph` event, and the page reloads the document. `rebuild_graph` and `archeture index` send the same event. `watch_code = false` in `config.toml` turns the worker off. The graph build is AST only (graphify-rs), so the worker starts no AI model.
 
 ## Storage
 
 ```text
 <project>/.archeture/          in the repo, committed
   config.toml                  agent CLI, watch_code
-  docs/<id>/doc.json           kind, title, links, sections, block order, ignored issues
-  docs/<id>/blocks/blk_4f2a.md one file for each block: TOML front matter, then the body
-  graph/graph.json             graphify-rs output
+  docs.db                      SQLite, DELETE journal. docs: each document's JSON (kind, title,
+                               links, sections, block order, ignored issues). blocks: each block's
+                               TOML front matter, then the body. seq tells the app what changed.
   export/                      exports (ignored by git)
 
 <app data>/archeture/<project>-<hash>/    on this computer only, never in the repo
   comments/c_*.json            comment threads
   sessions/chat_*.jsonl        chat transcripts
   context.json                 the current selection
+  graph/graph.json             graphify-rs output
+  code.db                      code store: the graph and the search indexes
 ```
+
+Projects of v0.6 and before kept each document in `docs/<id>/` and the graph in `graph/graph.json`. `doc::find_root` moves them on the first open: the files into docs.db in one transaction, removed only after the commit, and graph.json to the app data folder.
 
 `<app data>/archeture/recent.json` holds the last 10 projects that you opened. `<app data>` is `~/.local/share` on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows.
 

@@ -107,13 +107,13 @@ fn main() -> Result<()> {
                 bail!("{} already exists. To add a document, run `archeture new <kind>`.", dir.join(".archeture").display());
             }
             let doc = new_document(&dir, &kind, &title, &[])?;
-            println!("Created {} and indexed the code.", doc.dir.display());
+            println!("Created {} in {} and indexed the code.", doc.id, doc.root.join(doc::DB).display());
             println!("Open it: archeture -C {} open", dir.display());
         }
         Cmd::New { kind, title, link } => {
             let root = doc::find_root(&dir)?;
             let doc = new_document(root.parent().unwrap(), &kind, &title, &link)?;
-            println!("Created {}.", doc.dir.display());
+            println!("Created {} in {}.", doc.id, doc.root.join(doc::DB).display());
         }
         Cmd::List => {
             for d in doc::list(&doc::find_root(&dir)?) {
@@ -123,8 +123,9 @@ fn main() -> Result<()> {
         Cmd::Index => {
             let root = doc::find_root(&dir)?;
             // ponytail: full rebuild each time (about 1 s on 200 files). Add --update with graphify's manifest when repos get large.
-            let n = graph::index(root.parent().unwrap(), &root.join("graph"))?;
-            store::sync_project(root.parent().unwrap(), &root.join("graph/graph.json"))?;
+            let out = doc::graph_dir(root.parent().unwrap());
+            let n = graph::index(root.parent().unwrap(), &out)?;
+            store::sync_project(root.parent().unwrap(), &out.join("graph.json"))?;
             println!("Indexed {n} code files.");
         }
         Cmd::Open {

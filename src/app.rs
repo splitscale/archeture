@@ -482,7 +482,7 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
         // Rebuilds the code graph now, from the Settings menu.
         "rebuild_graph" => {
             let root = app.project()?;
-            let sum = crate::graph::rebuild(&root, &root.join(".archeture/graph")).map_err(e)?;
+            let sum = crate::graph::rebuild(&root, &crate::doc::graph_dir(&root)).map_err(e)?;
             *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
             sync_store(&root, &root.join(".archeture/graph"));
             Ok(json!(sum.to_string()))
@@ -892,9 +892,12 @@ fn activate(app: &Arc<App>, root: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Pushes file changes to the browser: "block" (id), "outline" and "comments".
+/// Pushes file changes to the browser: "block" (id), "outline", "graph" and "comments".
 fn watch(app: Arc<App>, dir: &Path, local: &Local) -> notify::Result<notify::RecommendedWatcher> {
     use notify::{RecursiveMode, Watcher};
+    let archeture = dir.to_path_buf();
+    // docs.db rows written after this seq are news to the browser.
+    let mut seq = crate::doc::changes(&archeture, i64::MAX).map_or(0, |c| c.2);
     let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(ev) = res else { return };
         if ev.kind.is_access() {
@@ -911,11 +914,23 @@ fn watch(app: Arc<App>, dir: &Path, local: &Local) -> notify::Result<notify::Rec
                 .and_then(|d| d.file_name())
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let msg = match (parent.as_str(), name.as_str()) {
-                ("blocks", n) if n.ends_with(".md") => {
-                    ("block", n.trim_end_matches(".md").to_string())
+            if name == crate::doc::DB {
+                let Ok((mut docs, mut blocks, last)) = crate::doc::changes(&archeture, seq) else { continue };
+                if last < seq {
+                    // Another docs.db, for example after a git checkout: all of it is new.
+                    let Ok(all) = crate::doc::changes(&archeture, 0) else { continue };
+                    (docs, blocks) = (all.0, all.1);
                 }
-                (_, "doc.json") => ("outline", String::new()),
+                seq = last;
+                let msgs = blocks.into_iter().map(|b| ("block", b));
+                for msg in msgs.chain((!docs.is_empty()).then(|| ("outline", String::new()))) {
+                    if sent.insert(msg.clone()) {
+                        app.emit(msg.0, json!(msg.1));
+                    }
+                }
+                continue;
+            }
+            let msg = match (parent.as_str(), name.as_str()) {
                 // graph.json replaced by the code worker, rebuild_graph or `archeture index`.
                 ("graph", "graph.json") => ("graph", String::new()),
                 ("comments", n) if n.ends_with(".json") => ("comments", String::new()),
@@ -928,6 +943,9 @@ fn watch(app: Arc<App>, dir: &Path, local: &Local) -> notify::Result<notify::Rec
     })?;
     w.watch(dir, RecursiveMode::Recursive)?;
     w.watch(&local.dir.join("comments"), RecursiveMode::NonRecursive)?;
+    let graph = local.dir.join("graph");
+    std::fs::create_dir_all(&graph)?;
+    w.watch(&graph, RecursiveMode::NonRecursive)?;
     Ok(w)
 }
 
@@ -1004,7 +1022,7 @@ fn start_code_worker(app: &Arc<App>, project: &Path) {
     let (a, root, out) = (
         app.clone(),
         project.to_path_buf(),
-        project.join(".archeture/graph"),
+        crate::doc::graph_dir(project),
     );
     std::thread::spawn(move || {
         if let Err(err) = code_worker(&a, &root, &out, tx, rx) {
@@ -1115,7 +1133,7 @@ fn code_worker(
         }
         match crate::graph::rebuild(root, out) {
             Ok(sum) => {
-                // The browser hears of it from the .archeture watcher, which sees graph.json change.
+                // The browser hears of it from the project watcher, which sees graph.json change.
                 *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
                 println!("Code changed. {sum}");
                 sync_store(root, out);

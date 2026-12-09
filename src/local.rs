@@ -88,7 +88,10 @@ pub fn recent() -> Vec<PathBuf> {
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
     list.into_iter()
-        .filter(|p| p.join(".archeture/docs").is_dir() || p.join(".archeture/doc.json").exists())
+        .filter(|p| {
+            let a = p.join(".archeture");
+            a.join(crate::doc::DB).exists() || a.join("docs").is_dir() || a.join("doc.json").exists()
+        })
         .collect()
 }
 
@@ -103,20 +106,23 @@ pub fn add_recent(root: &Path) -> Result<()> {
     atomic_write(&path, &serde_json::to_string_pretty(&list)?)
 }
 
+/// `<app data>/archeture/<folder name>-<FNV-1a hash of the project path>/`, without creating it.
+pub fn dir_of(root: &Path) -> PathBuf {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in root.to_string_lossy().bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x100000001b3);
+    }
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    data_dir().join("archeture").join(format!("{name}-{h:016x}"))
+}
+
 impl Local {
     /// `<app data>/archeture/<folder name>-<FNV-1a hash of the project path>/`
     pub fn for_project(root: &Path) -> Result<Local> {
-        let mut h: u64 = 0xcbf29ce484222325;
-        for b in root.to_string_lossy().bytes() {
-            h = (h ^ u64::from(b)).wrapping_mul(0x100000001b3);
-        }
-        let name = root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let dir = data_dir()
-            .join("archeture")
-            .join(format!("{name}-{h:016x}"));
+        let dir = dir_of(root);
         fs::create_dir_all(dir.join("comments"))?;
         fs::create_dir_all(dir.join("sessions"))?;
         Ok(Local { dir })

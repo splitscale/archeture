@@ -1,8 +1,13 @@
-//! Document model and block store: `.archeture/docs/<id>/doc.json` and `blocks/`.
+//! Document model and block store: `.archeture/docs.db`, one SQLite file that git tracks.
 //! One project holds any number of documents. They share the code graph and the configuration.
+//!
+//! Each row keeps the text that the files of v0.6 and before held: a document's doc.json, and a
+//! block's front matter and Markdown. `find_root` moves those files into the file in one
+//! transaction, and moves the code graph out of the repo into the local data folder.
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
+use rusqlite::OptionalExtension;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::hash::{BuildHasher, Hasher, RandomState};
@@ -204,9 +209,130 @@ pub struct Doc {
     /// `.archeture/`
     pub root: PathBuf,
     pub id: String,
-    /// `.archeture/docs/<id>/`
-    pub dir: PathBuf,
     pub file: DocFile,
+}
+
+/// The documents' file in `.archeture/`.
+pub const DB: &str = "docs.db";
+
+/// DELETE journal: between writes the file is whole, with no -wal file beside it, so git always
+/// commits all of it. `seq` grows with each write, so the app can tell which rows changed.
+const SCHEMA: &str = "
+    PRAGMA journal_mode = DELETE;
+    CREATE TABLE IF NOT EXISTS docs (
+        id TEXT PRIMARY KEY, json TEXT NOT NULL, seq INTEGER NOT NULL, changed INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS blocks (
+        doc TEXT NOT NULL, id TEXT NOT NULL, raw TEXT NOT NULL, seq INTEGER NOT NULL,
+        changed INTEGER NOT NULL, PRIMARY KEY (doc, id)
+    );
+";
+
+const NEXT_SEQ: &str =
+    "(SELECT coalesce(max(s), 0) + 1 FROM (SELECT max(seq) s FROM docs UNION ALL SELECT max(seq) FROM blocks))";
+
+/// Opens docs.db in `root` (`.archeture/`), and creates it when it is not there.
+pub fn db(root: &Path) -> Result<rusqlite::Connection> {
+    let c = rusqlite::Connection::open(root.join(DB))?;
+    c.busy_timeout(std::time::Duration::from_secs(10))?;
+    c.execute_batch(SCHEMA)?;
+    Ok(c)
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn put_doc(c: &rusqlite::Connection, id: &str, json: &str, changed: u64) -> Result<()> {
+    c.execute(
+        &format!("INSERT OR REPLACE INTO docs (id, json, seq, changed) VALUES (?1, ?2, {NEXT_SEQ}, ?3)"),
+        rusqlite::params![id, json, changed],
+    )?;
+    Ok(())
+}
+
+fn put_block(c: &rusqlite::Connection, doc: &str, id: &str, raw: &str, changed: u64) -> Result<()> {
+    c.execute(
+        &format!("INSERT OR REPLACE INTO blocks (doc, id, raw, seq, changed) VALUES (?1, ?2, ?3, {NEXT_SEQ}, ?4)"),
+        rusqlite::params![doc, id, raw, changed],
+    )?;
+    Ok(())
+}
+
+/// What changed in docs.db after `seq`: the documents and the blocks, and the last seq.
+pub fn changes(root: &Path, seq: i64) -> Result<(Vec<String>, Vec<String>, i64)> {
+    let c = db(root)?;
+    let ids = |sql: &str| -> Result<Vec<String>> {
+        Ok(c.prepare(sql)?.query_map([seq], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    };
+    let docs = ids("SELECT id FROM docs WHERE seq > ?1")?;
+    let blocks = ids("SELECT id FROM blocks WHERE seq > ?1")?;
+    let last = c.query_row(&format!("SELECT {NEXT_SEQ} - 1"), [], |r| r.get(0))?;
+    Ok((docs, blocks, last))
+}
+
+fn mtime(p: &Path) -> u64 {
+    fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Moves the documents of v0.6 and before, `docs/<id>/doc.json` and `docs/<id>/blocks/*.md`, into
+/// docs.db in one transaction. The files go only after the commit, so an interrupted move runs
+/// again the next time. Only the files that it moved go: anything else in docs/ stays.
+fn import_files(root: &Path) -> Result<()> {
+    let mut c = db(root)?;
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let mut moved = Vec::new();
+    for d in fs::read_dir(root.join("docs"))?.flatten() {
+        let Some(id) = d.file_name().to_str().map(String::from) else { continue };
+        let json_path = d.path().join("doc.json");
+        let Ok(json) = fs::read_to_string(&json_path) else { continue };
+        put_doc(&tx, &id, &json, mtime(&json_path))?;
+        for b in fs::read_dir(d.path().join("blocks")).into_iter().flatten().flatten() {
+            let name = b.file_name().to_string_lossy().into_owned();
+            let Some(bid) = name.strip_suffix(".md") else { continue };
+            put_block(&tx, &id, bid, &fs::read_to_string(b.path())?, mtime(&b.path()))?;
+            moved.push(b.path());
+        }
+        moved.push(json_path);
+    }
+    tx.commit()?;
+    for f in &moved {
+        fs::remove_file(f)?;
+    }
+    // Empty folders only: remove_dir refuses a folder that still holds a file.
+    for d in fs::read_dir(root.join("docs"))?.flatten() {
+        let _ = fs::remove_dir(d.path().join("blocks"));
+        let _ = fs::remove_dir(d.path());
+    }
+    let _ = fs::remove_dir(root.join("docs"));
+    // SQLite's journal exists only during a write; git must never pick up half of one.
+    let ignore = root.join(".gitignore");
+    let have = fs::read_to_string(&ignore).unwrap_or_default();
+    if !have.lines().any(|l| l.trim() == "docs.db-journal") {
+        let sep = if have.is_empty() || have.ends_with('\n') { "" } else { "\n" };
+        fs::write(&ignore, format!("{have}{sep}docs.db-journal\n"))?;
+    }
+    Ok(())
+}
+
+/// Moves graph.json of v0.6 and before from `.archeture/graph/` to the local data folder, where
+/// the code store imports it. It changed with every rebuild, so it does not belong in the repo.
+fn move_graph(root: &Path) -> Result<()> {
+    let old = root.join("graph/graph.json");
+    let new = crate::local::dir_of(root.parent().unwrap()).join("graph/graph.json");
+    if !new.exists() {
+        fs::create_dir_all(new.parent().unwrap())?;
+        fs::copy(&old, &new)?;
+    }
+    fs::remove_file(&old)?;
+    let _ = fs::remove_dir(root.join("graph"));
+    Ok(())
 }
 
 /// `.archeture/` in `start` or a parent folder. Moves the single document of v0.2 to `docs/sad/`.
@@ -218,6 +344,12 @@ pub fn find_root(start: &Path) -> Result<PathBuf> {
             migrate(&root)?;
         }
         if root.join("docs").is_dir() {
+            import_files(&root)?;
+        }
+        if root.join("graph/graph.json").exists() {
+            move_graph(&root)?;
+        }
+        if root.join(DB).exists() {
             return Ok(root);
         }
         p = d.parent();
@@ -241,17 +373,23 @@ fn migrate(root: &Path) -> Result<()> {
 
 /// The documents, in the order of the life cycle (see kinds::SOURCES), then by title.
 pub fn list(root: &Path) -> Vec<Doc> {
-    let mut out: Vec<Doc> = fs::read_dir(root.join("docs"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| Doc::load(root, e.file_name().to_str()?).ok())
-        .collect();
+    if !root.join(DB).exists() {
+        return Vec::new();
+    }
+    let ids: Vec<String> = db(root)
+        .and_then(|c| Ok(c.prepare("SELECT id FROM docs")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?))
+        .unwrap_or_default();
+    let mut out: Vec<Doc> = ids.iter().filter_map(|id| Doc::load(root, id).ok()).collect();
     out.sort_by_key(|d| (crate::kinds::order(&d.kind().id), d.title().to_lowercase()));
     out
 }
 
-/// A folder name from a title.
+/// Where graphify writes graph.json for the project in `project`: the local data folder.
+pub fn graph_dir(project: &Path) -> PathBuf {
+    crate::local::dir_of(project).join("graph")
+}
+
+/// A document ID from a title.
 pub fn slug(title: &str) -> String {
     let s: String = title
         .to_lowercase()
@@ -277,17 +415,17 @@ fn check_title(root: &Path, title: &str, own: Option<&str>) -> Result<String> {
     Ok(t)
 }
 
-/// A new folder for a document with this title.
-fn new_dir(root: &Path, title: &str) -> (String, PathBuf) {
+/// A new document ID for this title.
+fn new_id(root: &Path, title: &str) -> Result<String> {
+    let c = db(root)?;
     let base = slug(title);
     let mut id = base.clone();
     let mut n = 2;
-    while root.join("docs").join(&id).exists() {
+    while c.query_row("SELECT 1 FROM docs WHERE id = ?1", [&id], |_| Ok(())).is_ok() {
         id = format!("{base}-{n}");
         n += 1;
     }
-    let dir = root.join("docs").join(&id);
-    (id, dir)
+    Ok(id)
 }
 
 impl Doc {
@@ -314,12 +452,12 @@ impl Doc {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             bail!("Document ID {id} is not valid.");
         }
-        let dir = root.join("docs").join(id);
-        let raw = fs::read_to_string(dir.join("doc.json"))
+        let raw: String = db(root)?
+            .query_row("SELECT json FROM docs WHERE id = ?1", [id], |r| r.get(0))
             .with_context(|| format!("Document {id} does not exist."))?;
         let file: DocFile = serde_json::from_str(&raw).context("doc.json is not valid")?;
         crate::kinds::get(&file.kind)?;
-        Ok(Doc { root: root.to_path_buf(), id: id.into(), dir, file })
+        Ok(Doc { root: root.to_path_buf(), id: id.into(), file })
     }
 
     pub fn kind(&self) -> &'static crate::kinds::Kind {
@@ -332,24 +470,27 @@ impl Doc {
 
     /// When the document last changed, as Unix time.
     pub fn changed(&self) -> u64 {
-        fs::read_dir(self.dir.join("blocks"))
-            .into_iter()
+        db(&self.root)
+            .and_then(|c| {
+                Ok(c.query_row(
+                    "SELECT max(t) FROM (SELECT changed t FROM docs WHERE id = ?1 UNION ALL SELECT changed FROM blocks WHERE doc = ?1)",
+                    [&self.id],
+                    |r| r.get::<_, Option<u64>>(0),
+                )?)
+            })
+            .ok()
             .flatten()
-            .flatten()
-            .map(|f| f.path())
-            .chain([self.dir.join("doc.json")])
-            .filter_map(|p| fs::metadata(p).ok()?.modified().ok())
-            .max()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_secs())
+            .unwrap_or(0)
     }
 
     pub fn project_root(&self) -> &Path {
         self.root.parent().unwrap()
     }
 
+    /// graphify's output, in the project's local data folder: the code store imports it, and git
+    /// never sees it.
     pub fn graph_path(&self) -> PathBuf {
-        self.root.join("graph/graph.json")
+        graph_dir(self.project_root()).join("graph.json")
     }
 
     /// Adds a document of `kind` to the project in `project`, with the kind's outline.
@@ -367,7 +508,7 @@ impl Doc {
         for l in links {
             Doc::load(&root, l)?;
         }
-        fs::create_dir_all(root.join("docs"))?;
+        fs::create_dir_all(&root)?;
         if !root.join("config.toml").exists() {
             atomic_write(
                 &root.join("config.toml"),
@@ -375,14 +516,12 @@ impl Doc {
             )?;
         }
         if !root.join(".gitignore").exists() {
-            fs::write(root.join(".gitignore"), "export/\n")?;
+            fs::write(root.join(".gitignore"), "export/\ndocs.db-journal\n")?;
         }
-        let (id, dir) = new_dir(&root, &title);
-        fs::create_dir_all(dir.join("blocks"))?;
+        let id = new_id(&root, &title)?;
         let mut doc = Doc {
             root,
             id,
-            dir,
             file: DocFile { kind: kind.id.clone(), title, links: links.to_vec(), ..DocFile::default() },
         };
         for ks in &kind.sections {
@@ -423,17 +562,22 @@ impl Doc {
             title = format!("{} copy {n}", self.title());
             n += 1;
         }
-        let (id, dir) = new_dir(&self.root, &title);
-        fs::create_dir_all(dir.join("blocks"))?;
-        for f in fs::read_dir(self.dir.join("blocks"))? {
-            let f = f?;
-            fs::copy(f.path(), dir.join("blocks").join(f.file_name()))?;
-        }
+        let id = new_id(&self.root, &title)?;
         let raw = serde_json::to_string(&self.file)?;
         let mut file: DocFile = serde_json::from_str(&raw)?;
         file.title = title;
-        let doc = Doc { root: self.root.clone(), id, dir, file };
-        doc.save()?;
+        let doc = Doc { root: self.root.clone(), id, file };
+        let mut c = db(&self.root)?;
+        let tx = c.transaction()?;
+        let rows: Vec<(String, String)> = tx
+            .prepare("SELECT id, raw FROM blocks WHERE doc = ?1")?
+            .query_map([&self.id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (bid, raw) in rows {
+            put_block(&tx, &doc.id, &bid, &raw, now())?;
+        }
+        put_doc(&tx, &doc.id, &serde_json::to_string_pretty(&doc.file)?, now())?;
+        tx.commit()?;
         Ok(doc)
     }
 
@@ -502,10 +646,7 @@ impl Doc {
     }
 
     pub fn save(&self) -> Result<()> {
-        atomic_write(
-            &self.dir.join("doc.json"),
-            &serde_json::to_string_pretty(&self.file)?,
-        )
+        put_doc(&db(&self.root)?, &self.id, &serde_json::to_string_pretty(&self.file)?, now())
     }
 
     pub fn section(&self, id: &str) -> Result<&Section> {
@@ -516,16 +657,18 @@ impl Doc {
             .ok_or_else(|| anyhow!("Section {id} does not exist."))
     }
 
-    fn block_path(&self, id: &str) -> PathBuf {
-        self.dir.join("blocks").join(format!("{id}.md"))
+    /// The block as stored: TOML front matter, then the Markdown.
+    fn block_raw(&self, id: &str) -> Result<Option<String>> {
+        Ok(db(&self.root)?
+            .query_row("SELECT raw FROM blocks WHERE doc = ?1 AND id = ?2", [&self.id, id], |r| r.get(0))
+            .optional()?)
     }
 
     pub fn block(&self, id: &str) -> Result<Block> {
         if !id.starts_with("blk_") || !id[4..].chars().all(|c| c.is_ascii_alphanumeric()) {
             bail!("Block ID {id} is not valid.");
         }
-        let raw = fs::read_to_string(self.block_path(id))
-            .with_context(|| format!("Block {id} does not exist."))?;
+        let raw = self.block_raw(id)?.ok_or_else(|| anyhow!("Block {id} does not exist."))?;
         let rest = raw
             .strip_prefix("+++\n")
             .ok_or_else(|| anyhow!("Block {id} has no front matter."))?;
@@ -539,7 +682,7 @@ impl Doc {
 
     fn save_block(&self, b: &Block) -> Result<()> {
         let s = format!("+++\n{}+++\n\n{}", toml::to_string(b)?, b.content);
-        atomic_write(&self.block_path(&b.id), &s)
+        put_block(&db(&self.root)?, &self.id, &b.id, &s, now())
     }
 
     /// Adds a block at the end of a section and saves both.
@@ -558,7 +701,7 @@ impl Doc {
                 "blk_{:04x}",
                 RandomState::new().build_hasher().finish() & 0xffff
             );
-            if !self.block_path(&id).exists() && !self.file.deleted.contains(&id) {
+            if self.block_raw(&id)?.is_none() && !self.file.deleted.contains(&id) {
                 break id;
             }
         };
@@ -723,7 +866,7 @@ impl Doc {
         self.file.sections[si].blocks.remove(bi);
         self.file.deleted.push(id.into());
         self.save()?;
-        fs::remove_file(self.block_path(id))?;
+        db(&self.root)?.execute("DELETE FROM blocks WHERE doc = ?1 AND id = ?2", [&self.id, id])?;
         Ok(())
     }
 
@@ -1472,17 +1615,48 @@ mod tests {
         assert!(err.to_string().contains("Current content:\na"));
     }
 
+    /// Writes the document as the files of v0.6 and before into `dir`, and removes docs.db.
+    fn to_files(doc: &Doc, dir: &Path) {
+        fs::create_dir_all(dir.join("blocks")).unwrap();
+        fs::write(dir.join("doc.json"), serde_json::to_string_pretty(&doc.file).unwrap()).unwrap();
+        for s in &doc.file.sections {
+            for id in &s.blocks {
+                fs::write(dir.join("blocks").join(format!("{id}.md")), doc.block_raw(id).unwrap().unwrap()).unwrap();
+            }
+        }
+        fs::remove_file(doc.root.join(DB)).unwrap();
+    }
+
     #[test]
     fn single_document_of_v02_moves_to_docs() {
         let doc = tmp_doc("migrate");
         let root = doc.root.clone();
-        fs::rename(doc.dir.join("doc.json"), root.join("doc.json")).unwrap();
-        fs::rename(doc.dir.join("blocks"), root.join("blocks")).unwrap();
-        fs::remove_dir_all(root.join("docs")).unwrap();
+        to_files(&doc, &root);
         let d = Doc::open(doc.project_root(), None).unwrap();
         assert_eq!((d.id.as_str(), d.title()), ("sad", "Software Architecture Document"));
         assert!(d.block(&d.section("1.1").unwrap().blocks[0]).is_ok());
         assert!(!root.join("doc.json").exists());
+    }
+
+    #[test]
+    fn files_of_v06_move_into_the_db() {
+        let mut doc = tmp_doc("import");
+        let root = doc.root.clone();
+        let id = doc.section("1.1").unwrap().blocks[0].clone();
+        doc.write(&id, None, "user", |b| { b.content = "Kept text.".into(); Ok(()) }).unwrap();
+        doc.rename("Kept title").unwrap();
+        to_files(&doc, &root.join("docs").join(&doc.id));
+        fs::write(root.join("docs/notes.txt"), "not a document").unwrap();
+        fs::create_dir_all(root.join("graph")).unwrap();
+        fs::write(root.join("graph/graph.json"), "{}").unwrap();
+        let d = Doc::open(doc.project_root(), None).unwrap();
+        assert_eq!(d.title(), "Kept title");
+        assert_eq!(d.block(&id).unwrap().content, "Kept text.");
+        assert!(!root.join(format!("docs/{}", d.id)).exists());
+        assert!(root.join("docs/notes.txt").exists(), "files that are not documents stay");
+        assert!(!root.join("graph").exists());
+        assert!(d.graph_path().exists());
+        let _ = fs::remove_dir_all(graph_dir(d.project_root()).parent().unwrap());
     }
 
     #[test]
@@ -1648,7 +1822,7 @@ mod tests {
         doc.write(&plain, None, "user", |b| { b.content = "The client wants invoices paid in 2 days.".into(); Ok(()) }).unwrap();
         assert_eq!(doc.seed_prints(&|_| Some("x".into())).unwrap(), 0);
         // Front matter keeps the prints, and a file name with a space.
-        let raw = fs::read_to_string(doc.block_path(&id)).unwrap();
+        let raw = doc.block_raw(&id).unwrap().unwrap();
         assert!(raw.contains("[prints]"), "{raw}");
         let b = doc.block(&id).unwrap();
         assert_eq!(cite_name(&b, "a"), "`a()` in `src/x y.rs`");
@@ -1656,7 +1830,7 @@ mod tests {
         doc.write(&id, None, "agent", |b| { b.cites.retain(|c| c == "b"); Ok(()) }).unwrap();
         assert_eq!(doc.block(&id).unwrap().prints.keys().collect::<Vec<_>>(), ["b"]);
         // A block without prints writes no [prints] table.
-        assert!(!fs::read_to_string(doc.block_path(&plain)).unwrap().contains("prints"));
+        assert!(!doc.block_raw(&plain).unwrap().unwrap().contains("prints"));
     }
 
 

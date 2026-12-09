@@ -110,7 +110,7 @@ Press **Write with agent** at the foot of the side bar. The agent reads the code
 - **The links.** A block links to the code it makes a claim about. archeture keeps a fingerprint of that code without comments, blank lines and indentation, so a move or a reformat changes nothing. When what the code does changes, or the code goes, the text gets a warning. Text without a link is never checked.
 - **The agent.** archeture starts Claude Code or Codex for each chat, connected to its own MCP server, with the built-in tools off. The agent learns about the code only from the graph tools and follows a writing guide based on Simplified Technical English. Set it in `.archeture/config.toml` with `agent = "claude"` or `agent = "codex"`.
 - **Your own agent can read the docs.** Run `claude mcp add archeture -- archeture -C /path/to/project mcp`. Its `doc_graph` tool gives all documents as a compact graph, about a third of the size of the text.
-- **Where the docs live.** `.archeture/docs/` has one folder for each document, with one Markdown file for each block. Commit it with your code. Comments, chat transcripts and the recent-projects list stay on your computer.
+- **Where the docs live.** `.archeture/docs.db` is one SQLite file with every document of the project. Commit it with your code. The code graph is rebuilt from the code and stays on your computer. Comments, chat transcripts and the recent-projects list stay on your computer.
 
 # Commands
 
