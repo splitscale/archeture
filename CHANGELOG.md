@@ -4,6 +4,17 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+### Changed
+
+- Documents live in one SQLite file, `.archeture/docs.db`, that you commit with your code. Each row keeps the text that the document and block files held.
+- The code graph (graph.json) is no longer in the repo. It stays in the project's local data folder, so a rebuild no longer changes thousands of lines in a commit.
+
+### Migration
+
+- The first open of a project of v0.6 or before moves `.archeture/docs/` into docs.db in one transaction, and removes the files only after the commit. It moves `.archeture/graph/graph.json` to the local data folder. Commit the result once.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added
