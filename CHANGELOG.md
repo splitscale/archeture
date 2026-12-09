@@ -4,6 +4,16 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-09
+
+### Added
+
+- `archeture migrate` moves a project of v0.6 or before to the layout of v0.7 and says what it moved. Any other command still does the move on its own.
+
+### Fixed
+
+- Search, validate and the agent's code lookups no longer crash when the code graph is older than the code and a file got shorter since.
+
 ## [0.7.0] - 2026-12-09
 
 ### Changed
