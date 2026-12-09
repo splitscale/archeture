@@ -45,6 +45,11 @@ pub struct DocFile {
     /// IDs of deleted blocks. New blocks never reuse them.
     #[serde(default)]
     pub deleted: Vec<String>,
+    /// This document's own icon and color, over its kind's. Empty: the kind's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub color: String,
 }
 
 fn default_kind() -> String {
@@ -226,10 +231,13 @@ const SCHEMA: &str = "
         doc TEXT NOT NULL, id TEXT NOT NULL, raw TEXT NOT NULL, seq INTEGER NOT NULL,
         changed INTEGER NOT NULL, PRIMARY KEY (doc, id)
     );
+    CREATE TABLE IF NOT EXISTS kinds (
+        id TEXT PRIMARY KEY, toml TEXT NOT NULL, seq INTEGER NOT NULL, changed INTEGER NOT NULL
+    );
 ";
 
 const NEXT_SEQ: &str =
-    "(SELECT coalesce(max(s), 0) + 1 FROM (SELECT max(seq) s FROM docs UNION ALL SELECT max(seq) FROM blocks))";
+    "(SELECT coalesce(max(s), 0) + 1 FROM (SELECT max(seq) s FROM docs UNION ALL SELECT max(seq) FROM blocks UNION ALL SELECT max(seq) FROM kinds))";
 
 /// Opens docs.db in `root` (`.archeture/`), and creates it when it is not there.
 pub fn db(root: &Path) -> Result<rusqlite::Connection> {
@@ -261,13 +269,28 @@ fn put_block(c: &rusqlite::Connection, doc: &str, id: &str, raw: &str, changed: 
     Ok(())
 }
 
-/// What changed in docs.db after `seq`: the documents and the blocks, and the last seq.
+/// Saves a kind of the project, as TOML (see `kinds`).
+pub fn put_kind(root: &Path, id: &str, toml: &str) -> Result<()> {
+    db(root)?.execute(
+        &format!("INSERT OR REPLACE INTO kinds (id, toml, seq, changed) VALUES (?1, ?2, {NEXT_SEQ}, ?3)"),
+        rusqlite::params![id, toml, now()],
+    )?;
+    Ok(())
+}
+
+pub fn delete_kind(root: &Path, id: &str) -> Result<()> {
+    db(root)?.execute("DELETE FROM kinds WHERE id = ?1", [id])?;
+    Ok(())
+}
+
+/// What changed in docs.db after `seq`: the documents (a changed kind counts as one, so the app
+/// reloads the list), the blocks, and the last seq.
 pub fn changes(root: &Path, seq: i64) -> Result<(Vec<String>, Vec<String>, i64)> {
     let c = db(root)?;
     let ids = |sql: &str| -> Result<Vec<String>> {
         Ok(c.prepare(sql)?.query_map([seq], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     };
-    let docs = ids("SELECT id FROM docs WHERE seq > ?1")?;
+    let docs = ids("SELECT id FROM docs WHERE seq > ?1 UNION ALL SELECT id FROM kinds WHERE seq > ?1")?;
     let blocks = ids("SELECT id FROM blocks WHERE seq > ?1")?;
     let last = c.query_row(&format!("SELECT {NEXT_SEQ} - 1"), [], |r| r.get(0))?;
     Ok((docs, blocks, last))
@@ -456,12 +479,21 @@ impl Doc {
             .query_row("SELECT json FROM docs WHERE id = ?1", [id], |r| r.get(0))
             .with_context(|| format!("Document {id} does not exist."))?;
         let file: DocFile = serde_json::from_str(&raw).context("doc.json is not valid")?;
-        crate::kinds::get(&file.kind)?;
         Ok(Doc { root: root.to_path_buf(), id: id.into(), file })
     }
 
+    /// The document's kind. A project's own kind that is gone, for example after a merge, reads as a
+    /// plain document, so the document still opens.
     pub fn kind(&self) -> &'static crate::kinds::Kind {
-        crate::kinds::get(&self.file.kind).expect("load checks the kind")
+        crate::kinds::get_in(&self.root, &self.file.kind).unwrap_or_else(|_| crate::kinds::unknown())
+    }
+
+    /// Gives the document its own icon and color. Empty: its kind's.
+    pub fn set_look(&mut self, icon: &str, color: &str) -> Result<()> {
+        crate::kinds::check_look(icon, color)?;
+        self.file.icon = icon.into();
+        self.file.color = color.into();
+        self.save()
     }
 
     pub fn title(&self) -> &str {
@@ -502,8 +534,8 @@ impl Doc {
         links: &[String],
         meta: &[(String, String)],
     ) -> Result<Doc> {
-        let kind = crate::kinds::creatable(kind)?;
         let root = project.join(".archeture");
+        let kind = crate::kinds::creatable_in(&root, kind)?;
         let title = check_title(&root, if title.trim().is_empty() { &kind.name } else { title }, None)?;
         for l in links {
             Doc::load(&root, l)?;

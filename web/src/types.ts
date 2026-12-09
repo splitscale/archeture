@@ -57,6 +57,9 @@ export interface DocInfo {
   kind: string;
   tag: string;
   title: string;
+  /** The document's own icon (a name in components/KindIcon) and color (#rrggbb). Empty: its kind's. */
+  icon?: string;
+  color?: string;
   /** Required sections with content, and all of them. */
   done: number;
   total: number;
@@ -72,6 +75,16 @@ export interface Kind {
   sections: { num: string; title: string; blocks: RenderType[]; source: 'graph' | 'agent' | 'you' }[];
   /** How to write it, in plain words. Missing from a server older than the guides. */
   guide?: { gist?: string; best?: string; skip?: string; phase: string; what: string; when: string; who: string; steps: string[]; done: string };
+  /** The message of "Write with agent", and the start of the agent's instructions. */
+  write?: string;
+  prompt?: string;
+  /** Starter text of new documents, by section number. */
+  init?: Record<string, string>;
+  /** The project's icon and color for the kind. Empty: the app's. */
+  icon?: string;
+  color?: string;
+  /** Made by this project, in docs.db: it can be edited and deleted. */
+  custom?: boolean;
 }
 
 export interface RecentDoc {
@@ -114,6 +127,8 @@ export interface LoadResult {
   agent_name: string;
   /** The server rebuilds the code graph when the code changes. */
   watch_code: boolean;
+  /** The agent may search the web and read pages. */
+  web?: boolean;
   sections: Section[];
   threads: Thread[];
   chats: { id: string; title: string; running: boolean }[];

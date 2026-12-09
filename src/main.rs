@@ -236,7 +236,7 @@ fn main() -> Result<()> {
 
 /// Adds a document to the project, and indexes the code when the project has no graph.
 pub fn new_document(project: &Path, kind: &str, title: &str, links: &[String]) -> Result<doc::Doc> {
-    let doc = doc::Doc::create(project, kind, title, links, &metadata(project, kinds::creatable(kind)?))?;
+    let doc = doc::Doc::create(project, kind, title, links, &metadata(project, kinds::creatable_in(&project.join(".archeture"), kind)?))?;
     if !doc.graph_path().exists() {
         graph::index(project, &doc.graph_path().with_file_name(""))?;
     }

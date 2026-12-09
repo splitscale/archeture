@@ -73,10 +73,12 @@ While a project is open, a worker thread watches the project's code (`src/app.rs
 
 ```text
 <project>/.archeture/          in the repo, committed
-  config.toml                  agent CLI, watch_code
+  config.toml                  agent CLI, watch_code, web
   docs.db                      SQLite, DELETE journal. docs: each document's JSON (kind, title,
                                links, sections, block order, ignored issues). blocks: each block's
-                               TOML front matter, then the body. seq tells the app what changed.
+                               TOML front matter, then the body. kinds: the project's own kinds,
+                               and the icon and color of built-in ones, as TOML (src/kinds.rs).
+                               seq tells the app what changed.
   export/                      exports (ignored by git)
 
 <app data>/archeture/<project>-<hash>/    on this computer only, never in the repo

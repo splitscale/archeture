@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { BatteryLow, Check, CircleHelp, CircleX, Clock, LoaderCircle, Timer, Plus, Settings, Sparkles, TriangleAlert, EllipsisVertical, Bot } from 'lucide-react';
 import { A, EFFORTS, MODELS, effortName, modelName, refreshAgent, refreshAgents, setPref, type AgentStatus } from './Agent';
 import {
-  S, call, docTablesFit, openCompose, reopenChat, runOpts, setDocTablesFit, setTheme, setWatchCode, themeSetting, toast, setShowCodeRefs, showCodeRefs, type Theme } from './state';
+  S, call, docTablesFit, openCompose, reopenChat, runOpts, setDocTablesFit, setTheme, setWatchCode, setWeb, themeSetting, toast, setShowCodeRefs, showCodeRefs, type Theme } from './state';
 import { rebuildGraph } from './MainMenu';
 import { IconButton } from './IconButton';
 import { Button } from '@/components/ui/button';
@@ -392,6 +392,7 @@ function SettingsItems() {
               <DropdownMenuLabel>Project</DropdownMenuLabel>
               <DropdownMenuCheckboxItem disabled={!doc} checked={doc && docTablesFit()} onCheckedChange={setDocTablesFit}>Wrap all tables to fit</DropdownMenuCheckboxItem>
               <DropdownMenuCheckboxItem checked={D.watch_code} onCheckedChange={setWatchCode}>Rebuild the graph when code changes</DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem checked={D.web !== false} onCheckedChange={setWeb}>Let the agent search the web</DropdownMenuCheckboxItem>
               <DropdownMenuItem id="rebuild-graph" onClick={rebuildGraph}>Rebuild the graph now</DropdownMenuItem>
             </DropdownMenuGroup>
           </>

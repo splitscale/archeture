@@ -1,7 +1,7 @@
 // App state as one external store (React's useSyncExternalStore pattern) plus the actions that change it.
 // Components read S during render; actions mutate S and call update(), which re-renders subscribers.
 import { useSyncExternalStore } from 'react';
-import type { Anchor, Block, Caret, Chat, ChatEvent, Chip, CodeRef, Context, LoadResult, Issue, Menu, RenderType, Section, TextRange, Thread } from './types';
+import type { Anchor, Block, Caret, Chat, ChatEvent, Chip, CodeRef, Context, Kind, LoadResult, Issue, Menu, RenderType, Section, TextRange, Thread } from './types';
 
 // The access token comes in the address that archeture prints (?token=...). Keep it for reloads
 // of this tab, and take it out of the address bar.
@@ -79,7 +79,8 @@ interface State {
   /** The start screen, while a project is open. */
   home: boolean;
   issues: Issue[];
-  dialog: { kind: 'new'; pick?: string } | { kind: 'code'; path: string; line?: number } | { kind: 'rename'; id: string } | { kind: 'guide'; id?: string } | null;
+  dialog: { kind: 'new'; pick?: string } | { kind: 'code'; path: string; line?: number } | { kind: 'rename'; id: string } | { kind: 'guide'; id?: string }
+    | { kind: 'template'; doc: string } | { kind: 'kinds'; id?: string; back?: boolean } | null;
   ctx: Context;
   chips: Chip[];
   editing: string | null;
@@ -724,6 +725,31 @@ export async function renameDoc(id: string, title: string) {
   await reload();
 }
 
+/** A document's own icon and color. Empty values give it back its kind's. */
+export async function setDocLook(id: string, icon: string, color: string) {
+  await invoke('set_doc_look', { id, icon, color });
+  await reload();
+}
+
+/** Saves a kind of the project, or the icon and color of a built-in one. Returns its ID. */
+export async function saveKind(kind: Kind): Promise<string> {
+  const id = await invoke<string>('save_kind', { kind });
+  await reload();
+  return id;
+}
+
+export async function deleteKind(id: string) {
+  await invoke('delete_kind', { id });
+  await reload();
+}
+
+/** Save as template: a new kind from a document's outline. With `text`, new documents start with its text. */
+export async function kindFromDoc(doc: string, text: boolean, kind: { name: string; tag: string; summary: string; prompt: string; icon: string; color: string }): Promise<string> {
+  const id = await invoke<string>('kind_from_doc', { doc, text, kind });
+  await reload();
+  return id;
+}
+
 /** Copies a document and shows the copy. */
 export async function copyDoc(id: string): Promise<string> {
   if (!(await flush())) throw 'Not saved';
@@ -854,6 +880,12 @@ export function nextInQueue(id: string) {
 export async function closeChat(id: string | null) {
   if (id && id !== 'new') { await call('chat_close', { chat: id }); S.chats.delete(id); }
   if (S.active === id) S.active = null;
+  update();
+}
+
+export async function setWeb(on: boolean) {
+  if (!(await call('set_web', { on }).then(() => true, () => false))) return;
+  S.D!.web = on;
   update();
 }
 

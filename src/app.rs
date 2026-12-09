@@ -466,6 +466,40 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             app.emit("docs", Value::Null);
             Ok(Value::Null)
         }
+        // The icon and color of one document; empty values give it back its kind's.
+        "set_doc_look" => {
+            let mut d = app.doc_id(&s("id")?)?;
+            d.set_look(a["icon"].as_str().unwrap_or(""), a["color"].as_str().unwrap_or("")).map_err(e)?;
+            app.emit("docs", Value::Null);
+            Ok(Value::Null)
+        }
+        // A project's own kind, new or changed, or the icon and color of a built-in one.
+        "save_kind" => {
+            let root = crate::doc::find_root(&app.project()?).map_err(e)?;
+            let k: crate::kinds::Kind = serde_json::from_value(a["kind"].clone()).map_err(e)?;
+            let id = crate::kinds::save(&root, k).map_err(e)?;
+            app.emit("docs", Value::Null);
+            Ok(json!(id))
+        }
+        "delete_kind" => {
+            let root = crate::doc::find_root(&app.project()?).map_err(e)?;
+            crate::kinds::delete(&root, &s("id")?).map_err(e)?;
+            app.emit("docs", Value::Null);
+            Ok(Value::Null)
+        }
+        // Save as template: a new kind from a document's outline, with the name and the rest from the dialog.
+        "kind_from_doc" => {
+            let d = app.doc_id(&s("doc")?)?;
+            let mut k = crate::kinds::from_doc(&d, a["text"] == true).map_err(e)?;
+            let f = |key: &str| a["kind"][key].as_str().unwrap_or("").to_string();
+            (k.name, k.tag, k.summary, k.icon, k.color) = (f("name"), f("tag"), f("summary"), f("icon"), f("color"));
+            if !f("prompt").trim().is_empty() {
+                k.prompt = f("prompt");
+            }
+            let id = crate::kinds::save(&d.root, k).map_err(e)?;
+            app.emit("docs", Value::Null);
+            Ok(json!(id))
+        }
         "copy_doc" => {
             let d = app.doc_id(&s("id")?)?.copy().map_err(e)?;
             app.emit("docs", Value::Null);
@@ -484,8 +518,15 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
             let root = app.project()?;
             let sum = crate::graph::rebuild(&root, &crate::doc::graph_dir(&root)).map_err(e)?;
             *app.graph.lock().unwrap() = (None, Arc::new(Graph::default()));
-            sync_store(&root, &root.join(".archeture/graph"));
+            sync_store(&root, &crate::doc::graph_dir(&root));
             Ok(json!(sum.to_string()))
+        }
+        // Lets the agent search the web and read pages, or not, for this project.
+        "set_web" => {
+            let root = app.project()?;
+            let on = a["on"].as_bool().ok_or("Argument on is missing.")?;
+            set_web(&root.join(".archeture"), on).map_err(e)?;
+            Ok(json!(on))
         }
         // Turns the worker that rebuilds the graph on code changes on or off, for this project.
         "set_watch_code" => {
@@ -546,7 +587,8 @@ fn call(app: &Arc<App>, cmd: &str, a: &Value) -> R<Value> {
 /// The documents of the project, and the one that the request names. Without a name: the one that
 /// changed last. `home` asks for the list only.
 fn load(app: &Arc<App>, a: &Value) -> R<Value> {
-    let kinds = json!(crate::kinds::all());
+    let root = app.project().ok().and_then(|p| crate::doc::find_root(&p).ok());
+    let kinds = crate::kinds::for_project(root.as_deref());
     let Ok(project) = app.project() else {
         return Ok(json!({"no_project": true, "kinds": kinds, "docs": []}));
     };
@@ -556,7 +598,7 @@ fn load(app: &Arc<App>, a: &Value) -> R<Value> {
         .map(|d| {
             let has = |s: &&crate::doc::Section| d.blocks(s).is_ok_and(|b| b.iter().any(|b| !b.content.trim().is_empty()));
             let req = || d.file.sections.iter().filter(|s| s.required);
-            json!({"id": d.id, "kind": d.file.kind, "tag": d.kind().tag, "title": d.title(), "done": req().filter(has).count(), "total": req().count()})
+            json!({"id": d.id, "kind": d.file.kind, "tag": d.kind().tag, "title": d.title(), "icon": d.file.icon, "color": d.file.color, "done": req().filter(has).count(), "total": req().count()})
         })
         .collect();
     let base = json!({
@@ -593,7 +635,7 @@ fn load(app: &Arc<App>, a: &Value) -> R<Value> {
         .collect();
     let mut v = json!({
         "doc": {"id": doc.id, "kind": doc.file.kind, "title": doc.title(), "write": doc.kind().write},
-        "agent": agent, "agent_name": agent::display_name(&agent), "watch_code": watch_code(&doc.root), "limits": app.limits.lock().unwrap().clone(),
+        "agent": agent, "agent_name": agent::display_name(&agent), "watch_code": watch_code(&doc.root), "web": agent::web(&doc.root), "limits": app.limits.lock().unwrap().clone(),
         "sections": sections, "threads": app.local()?.threads(&doc.id).map_err(e)?, "chats": chats,
         "render_types": crate::doc::RENDER_TYPES,
     });
@@ -980,6 +1022,22 @@ fn set_watch_code(archeture_dir: &Path, on: bool) -> io::Result<()> {
         .collect();
     if !on {
         lines.extend([WATCH_NOTE, "watch_code = false"]);
+    }
+    std::fs::write(&path, lines.join("\n") + "\n")
+}
+
+const WEB_NOTE: &str = "# Let the agent search the web and read pages. Default true.";
+
+/// Writes the setting as one line, so the other lines and their comments stay.
+fn set_web(archeture_dir: &Path, on: bool) -> io::Result<()> {
+    let path = archeture_dir.join("config.toml");
+    let old = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<&str> = old
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("web ") && !l.trim_start().starts_with("web=") && *l != WEB_NOTE)
+        .collect();
+    if !on {
+        lines.extend([WEB_NOTE, "web = false"]);
     }
     std::fs::write(&path, lines.join("\n") + "\n")
 }

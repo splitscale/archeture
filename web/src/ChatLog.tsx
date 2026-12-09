@@ -59,6 +59,8 @@ function stepLabel(ev: ChatEvent, done: boolean): string {
     get_comments: ['Reading', 'Read', 'the comments'],
     rebuild_graph: ['Rebuilding', 'Rebuilt', 'the code graph'],
     query_graph: ['Searching', 'Searched', `the code for “${str('question')}”`],
+    WebSearch: ['Searching', 'Searched', `the web for “${str('query')}”`],
+    WebFetch: ['Reading', 'Read', str('url')],
     get_node: ['Looking up', 'Looked up', str('id')],
     get_guide: ['Reading', 'Read', `the guide to ${str('topic')}`],
     define_term: ['Looking up', 'Looked up', `the term ${str('term')}`],

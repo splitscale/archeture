@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Menu } from 'lucide-react';
 import type { RecentDoc } from './types';
 import {
-  S, ago, call, copyDoc, docTablesFit, goHome, openCompose, openProject, pickFolder, saveNow, setDocTablesFit, setTheme, setWatchCode,
+  S, ago, call, copyDoc, docTablesFit, goHome, openCompose, openProject, pickFolder, saveNow, setDocTablesFit, setTheme, setWatchCode, setWeb,
   themeSetting, toast, update, type Theme,
 } from './state';
 import { redo, undo } from './actions';
@@ -76,6 +76,8 @@ export function MainMenu() {
           <Item keys="save" off={none} run={saveNow}>Save now</Item>
           <Item off={none} run={() => openDialog({ kind: 'rename', id: doc!.id })}>Rename…</Item>
           <Item off={none} run={async () => { const id = await copyDoc(doc!.id); openDialog({ kind: 'rename', id }); }}>Duplicate</Item>
+          <Item off={none} run={() => openDialog({ kind: 'template', doc: doc!.id })}>Save as template…</Item>
+          <Item off={D.no_project} run={() => openDialog({ kind: 'kinds' })}>Document kinds…</Item>
           <Sub label="Export" off={none}>
             <Item run={() => exportAs('pdf')}>PDF</Item><Item run={() => exportAs('md')}>Markdown</Item><Item run={() => exportAs('html')}>HTML</Item>
           </Sub>
@@ -101,6 +103,7 @@ export function MainMenu() {
           <DropdownMenuSeparator />
           <Item run={rebuildGraph}>Rebuild the graph now</Item>
           <DropdownMenuCheckboxItem checked={D.watch_code} onCheckedChange={setWatchCode}>Rebuild the graph when code changes</DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={D.web !== false} onCheckedChange={setWeb}>Let the agent search the web</DropdownMenuCheckboxItem>
         </Sub>
         <Sub label="Help">
           <Item run={() => openDialog({ kind: 'guide' })}>Document guide</Item>

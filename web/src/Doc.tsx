@@ -14,6 +14,7 @@ import { BlockIssues, IssueDescriptions, Squiggle, sectionIssues } from './Issue
 import { NotesDock, TakeNotesButton } from './Jot';
 import { RichBlock, useLiveBlock } from './RichEditor';
 import { IconButton } from './IconButton';
+import { DocLookButton } from '@/components/LookPicker';
 import { treeRow } from './Sidebar';
 import { useMermaid } from './mermaid';
 import { insertBelow, moveBlock } from './actions';
@@ -195,7 +196,10 @@ export function Doc() {
   return (
     <main className="w-[860px] max-w-full min-w-0 px-10 pt-6 pb-20 pl-20">
       <article ref={article} id="doc" className="relative max-w-[760px]">
-        <h1 className="mt-2 mb-4 border-b border-divider pb-3 text-[30px] font-bold"><DocTitle key={S.D!.doc!.id + S.D!.doc!.title} /></h1>
+        <h1 className="mt-2 mb-4 flex items-center gap-2 border-b border-divider pb-3 text-[30px] font-bold">
+          <HeaderLook />
+          <DocTitle key={S.D!.doc!.id + S.D!.doc!.title} />
+        </h1>
         {S.D!.sections.map((s) => {
           const vp = vps[`${s.num} ${s.title}`];
           const sub = s.num.includes('.');
@@ -299,6 +303,12 @@ const BlockSkeleton = () => (
 
 /** The title of the open document, editable in place. Enter or leaving the field renames the document,
     Esc puts the title back. Its folder keeps its name, so links to it keep working. */
+/** The open document's icon in its header, as in the Explorer: a click opens the icon and color picker. */
+function HeaderLook() {
+  const d = S.D!.docs.find((x) => x.id === S.D!.doc!.id);
+  return d ? <DocLookButton doc={d} size={22} box="size-9 -ml-1.5" /> : null;
+}
+
 function DocTitle() {
   const doc = S.D!.doc!;
   const [text, setText] = useState(doc.title);

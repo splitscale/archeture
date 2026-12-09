@@ -6,7 +6,7 @@ import { ChevronRight, ChevronsDownUp, Copy, Files, FilePlus, PanelLeft, Search,
 import type { Section } from './types';
 import { S, copyDoc, invoke, openDoc, setSide, toggleSide, update } from './state';
 import { AgentFoot } from './AgentCard';
-import { kindIcon } from '@/components/KindIcon';
+import { DocLookButton } from '@/components/LookPicker';
 import { MainMenu } from './MainMenu';
 import { Outline, SectionTree } from './Doc';
 import { openDialog } from './Docs';
@@ -74,7 +74,7 @@ function Explorer({ shut, setShut }: { shut: Set<string>; setShut: (s: Set<strin
       </>}>{D.project}</PanelTitle>
       <ul className="m-0 list-none p-0">
         {D.docs.map((d) => {
-          const here = d.id === cur?.id, Icon = kindIcon(d.kind), isOpen = open.has(d.id);
+          const here = d.id === cur?.id, isOpen = open.has(d.id);
           return (
             <li key={d.id}>
               {/* One highlight at a time: an unfolded open document hands it to its current section, and keeps only
@@ -84,9 +84,9 @@ function Explorer({ shut, setShut }: { shut: Set<string>; setShut: (s: Set<strin
                   className="grid h-6 w-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-muted-foreground">
                   <ChevronRight size={14} aria-hidden="true" className={'transition-transform duration-150 ' + (isOpen ? 'rotate-90' : '')} />
                 </button>
+                <DocLookButton doc={d} />
                 <button onClick={() => openDoc(d.id)} aria-current={here ? 'page' : undefined} title={d.title}
                   className="flex h-auto min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent p-0 text-left text-inherit hover:bg-transparent">
-                  <Icon size={15} aria-hidden="true" className="shrink-0 text-muted-foreground" />
                   <span className="min-w-0 truncate">{d.title}</span>
                 </button>
               </div>
