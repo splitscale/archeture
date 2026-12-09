@@ -4,6 +4,18 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-09
+
+### Added
+
+- Your own kinds of document. File › Save as template makes one from a document's outline, with its text as starter text if you want. New document › Custom document starts one from scratch. File › Document kinds edits a kind: name, tag, sections, block types, who fills each section, and the agent's instructions. A kind in use cannot be deleted; editing a kind does not change existing documents.
+- Icon and color. Click a document's icon, in the Explorer or its header, to pick one of 45 icons and 9 colors for that document. Document kinds sets them for a whole kind, built-in ones too.
+- The agent can search the web and read pages (Claude Code: WebSearch and WebFetch; Codex: live search), for public facts such as standards, laws and vendors. It names each source as a link. Agent › Let the agent search the web, or `web = false` in config.toml, turns it off for the project.
+
+### Fixed
+
+- Rebuild the graph now updates the code search at once. Since 0.7.0 it read graph.json from the old folder.
+
 ## [0.7.1] - 2026-12-09
 
 ### Added
