@@ -80,7 +80,8 @@ pub(super) fn sync(c: &Connection, graph: &Graph) -> Result<usize> {
                         .iter()
                         .map(|s| s.saturating_sub(1))
                         .find(|&e| e > start)
-                        .unwrap_or(lines.len());
+                        .unwrap_or(lines.len())
+                        .min(lines.len());
                     words_of(&lines[start..end.min(start + 200)].join("\n"))
                 }
                 None => String::new(),

@@ -55,7 +55,11 @@ enum Cmd {
     },
     /// List the documents of the project.
     List,
-    /// Rebuild the code graph in .archeture/graph/.
+    /// Move a project of v0.6 or before to the layout of v0.7: the documents into
+    /// .archeture/docs.db, graph.json to the local data folder. Any command does this; this one
+    /// says what it moved.
+    Migrate,
+    /// Rebuild the code graph in the local data folder.
     Index,
     /// Open the document in the browser. Runs a local server until Ctrl+C.
     Open {
@@ -118,6 +122,28 @@ fn main() -> Result<()> {
         Cmd::List => {
             for d in doc::list(&doc::find_root(&dir)?) {
                 println!("{}\t{}\t{}", d.id, d.kind().tag, d.title());
+            }
+        }
+        Cmd::Migrate => {
+            let Some(root) = dir.ancestors().map(|d| d.join(".archeture")).find(|r| r.is_dir()) else {
+                bail!("No .archeture/ found. Run `archeture init` in the project folder.");
+            };
+            let old = root.join("doc.json").exists()
+                || std::fs::read_dir(root.join("docs")).into_iter().flatten().flatten().any(|d| d.path().join("doc.json").exists());
+            let graph = root.join("graph/graph.json").exists();
+            doc::find_root(&dir)?;
+            if !old && !graph {
+                println!("{} is already in the layout of v0.7.", root.display());
+            } else {
+                if old {
+                    let docs = doc::list(&root);
+                    let blocks: usize = docs.iter().flat_map(|d| &d.file.sections).map(|s| s.blocks.len()).sum();
+                    println!("Moved {} documents and {blocks} blocks into {}.", docs.len(), root.join(doc::DB).display());
+                }
+                if graph {
+                    println!("Moved graph.json to {}.", doc::graph_dir(root.parent().unwrap()).display());
+                }
+                println!("Commit the change once: git add -A {}", root.display());
             }
         }
         Cmd::Index => {
