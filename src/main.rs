@@ -9,6 +9,7 @@ mod kinds;
 mod local;
 mod mcp;
 mod render;
+mod semantic;
 mod store;
 
 use anyhow::{Result, bail};

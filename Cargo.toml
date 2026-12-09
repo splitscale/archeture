@@ -23,6 +23,9 @@ comrak = { version = "1", default-features = false }
 typst-as-lib = { version = "0.18", features = ["typst-kit-fonts", "typst-kit-embed-fonts"] }
 typst-pdf = "0.15"
 notify = "8"
+# Local semantic model (Model2Vec static embeddings) for the doc graph's related links. fancy-regex in
+# place of the default onig: no C library to compile.
+model2vec-rs = { version = "0.6", default-features = false, features = ["hf-hub", "fancy-regex"] }
 include_dir = "0.7"
 # Native folder dialog. xdg-portal: the desktop's own dialog over D-Bus, no GTK linked.
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }

@@ -17,7 +17,13 @@ struct Node {
 
 const LEGEND: &str = "Lines: DOC <id>, SEC <doc>/<section id>, BLK <doc>/<block id> (read it with get_block), \
 ROW <doc>/<ID> (a table row or a test case, by its ID), then EDGE <from> -> <to> <relation>. \
-code:<path>:<line> is a place in the code.";
+code:<path>:<line> is a place in the code. A related edge joins blocks that a local model finds say related things.";
+
+/// Similarity from which two blocks are related, and how many related blocks each one gets. Set on
+/// real documents: at 0.65 and above the pairs are about the same thing, below it noise comes in.
+const RELATED: (f32, usize) = (0.65, 2);
+/// Blocks that a query means without sharing its words: the nearest few at or above this similarity.
+const MEANS: (f32, usize) = (0.25, 3);
 
 /// A short line about a block: the case ID and objective, the row IDs of a table, or its first words.
 fn summary(content: &str, render_as: &str) -> String {
@@ -77,6 +83,8 @@ fn links(doc: &str, md: &str) -> Vec<(String, &'static str)> {
 pub fn render(docs: &[Doc], query: &str, budget: usize) -> anyhow::Result<String> {
     let mut nodes: Vec<Node> = vec![];
     let mut edges: BTreeSet<(String, String, &'static str)> = BTreeSet::new();
+    // Each block's node and its words for the local model.
+    let mut prose: Vec<(usize, String)> = vec![];
     for d in docs {
         let dk = d.id.clone();
         let blocks: usize = d.file.sections.iter().map(|s| s.blocks.len()).sum();
@@ -100,6 +108,9 @@ pub fn render(docs: &[Doc], query: &str, budget: usize) -> anyhow::Result<String
                     continue;
                 }
                 let bk = format!("{dk}/{}", b.id);
+                if !matches!(b.render_as.as_str(), "diagram" | "sequence" | "code") {
+                    prose.push((nodes.len(), crate::semantic::text(&b.content, &b.render_as)));
+                }
                 nodes.push(Node {
                     key: bk.clone(),
                     line: format!("BLK {bk} in {} {} ({} chars): {}", if s.num.is_empty() { &s.title } else { &s.num }, b.render_as, b.content.len(), summary(&b.content, &b.render_as)),
@@ -146,6 +157,16 @@ pub fn render(docs: &[Doc], query: &str, budget: usize) -> anyhow::Result<String
             }
         }
     }
+    // Semantic links: blocks that say related things where no link joins them yet.
+    let space = crate::semantic::Space::new(&prose.iter().map(|p| p.1.clone()).collect::<Vec<_>>());
+    if let Some(sp) = &space {
+        for (i, j) in sp.pairs(RELATED.1, RELATED.0) {
+            let (a, b) = (&nodes[prose[i].0].key, &nodes[prose[j].0].key);
+            if !edges.iter().any(|(x, y, _)| (x == a && y == b) || (x == b && y == a)) {
+                edges.insert((a.clone(), b.clone(), "related"));
+            }
+        }
+    }
     let keys: HashMap<&str, usize> = nodes.iter().enumerate().map(|(i, n)| (n.key.as_str(), i)).collect();
     // Links to a row of another block resolve to that row; a link to nothing known stays, so a dead link shows.
     let mut pick: Vec<bool> = vec![query.trim().is_empty(); nodes.len()];
@@ -162,6 +183,12 @@ pub fn render(docs: &[Doc], query: &str, budget: usize) -> anyhow::Result<String
         for (s, i) in scored {
             if s == best || s * 2 > best {
                 pick[i] = true;
+            }
+        }
+        // Blocks that mean the query in other words.
+        if let Some(sp) = &space {
+            for i in sp.nearest(query, MEANS.1, MEANS.0) {
+                pick[prose[i].0] = true;
             }
         }
         // Neighbors along edges, then the parents up to the document, so each line has its place.
