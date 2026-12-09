@@ -4,6 +4,12 @@ All notable changes to archeture. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
+### Added
+
+- Semantic links in the doc graph, from a small local model (Model2Vec potion-base-8M, about 30 MB, CPU only, no API cost). doc_graph joins blocks that say related things with a related edge, and a query also finds blocks that mean it in other words. The model is downloaded once, the first time the doc graph is built. After an edit only the changed block is encoded again. `ARCHETURE_SEMANTIC=0` turns it off; without the model the doc graph is as before.
+
 ## [0.8.0] - 2026-12-09
 
 ### Added
